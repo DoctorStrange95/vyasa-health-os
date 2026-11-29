@@ -1,6 +1,6 @@
 #!/bin/bash
-# Cloudflare Pages deploy — called by the Cloudflare build pipeline
-# Uses `wrangler pages deploy` which correctly deploys a Pages project
-# (NOT `wrangler deploy` which deploys a Worker)
-echo "✅ Build output ready — deploying to Cloudflare Pages"
-npx wrangler pages deploy dist --project-name vyasa-health-os
+# Cloudflare Pages post-build hook.
+# Pages automatically deploys the dist/ folder after `npm run build` completes.
+# This script intentionally does nothing — just exits cleanly.
+echo "✅ Build complete. Cloudflare Pages will deploy dist/ automatically."
+exit 0
