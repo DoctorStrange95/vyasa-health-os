@@ -223,7 +223,11 @@ function EmailComposeModal({
   async function doSend() {
     setState(s => ({ ...s, sending: true }));
     try {
-      await sendDirectEmail(state.doc.email, state.subject, state.body);
+      // sendDirectEmail reports failure by returning false, not by throwing —
+      // so the result must be checked, or a failed send shows "Sent" and gets
+      // written to the email log as if it had been delivered.
+      const ok = await sendDirectEmail(state.doc.email, state.subject, state.body);
+      if (!ok) throw new Error('send failed');
       setState(s => ({ ...s, sending: false, sent: true }));
       onSent?.({
         recipient_id: state.doc.id,
@@ -235,6 +239,7 @@ function EmailComposeModal({
       setTimeout(onClose, 1500);
     } catch {
       setState(s => ({ ...s, sending: false }));
+      window.alert(`Email to ${state.doc.email} was NOT sent. Check your connection and try again.`);
     }
   }
 

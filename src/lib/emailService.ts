@@ -1,4 +1,7 @@
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
+// Sends go through the authenticated api client. /api/send-email requires a
+// signed-in user; the previous bare fetch() never sent a token, so every send
+// was rejected with 401 while the UI reported success.
+import { api } from '@/lib/api';
 
 const EMAIL_HEADER = `
 <div style="font-family:Arial,Helvetica,sans-serif;max-width:620px;margin:0 auto;background:#f1f5f9;padding:20px 16px;">
@@ -358,18 +361,8 @@ export async function sendEmail(
     // Wrap plain-text body in branded HTML email shell
     const htmlBody = EMAIL_HEADER + body.replace(/\n/g, '<br>') + EMAIL_FOOTER;
 
-    const response = await fetch(`${API_BASE}/api/send-email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        to: email,
-        subject,
-        body: htmlBody,
-        templateName
-      })
-    });
-
-    return response.ok;
+    await api.post('/api/send-email', { to: email, subject, body: htmlBody, templateName });
+    return true;
   } catch (error) {
     console.error('Failed to send email:', error);
     return false;
@@ -384,12 +377,8 @@ export async function sendDirectEmail(
 ): Promise<boolean> {
   try {
     const htmlBody = EMAIL_HEADER + body.replace(/\n/g, '<br>') + EMAIL_FOOTER;
-    const response = await fetch(`${API_BASE}/api/send-email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: email, subject, body: htmlBody, templateName: 'direct' })
-    });
-    return response.ok;
+    await api.post('/api/send-email', { to: email, subject, body: htmlBody, templateName: 'direct' });
+    return true;
   } catch (error) {
     console.error('Failed to send email:', error);
     return false;
