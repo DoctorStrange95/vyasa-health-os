@@ -17,7 +17,7 @@ type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' |
 
 export default function PatientDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, appointments, nursingPhotos, addVitals, addPrescription, addLabOrder, updateLabResult, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits, setPatients } = useAppStore();
+  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, appointments, nursingPhotos, addVitals, addPrescription, addLabOrder, updateLabResult, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -182,7 +182,9 @@ export default function PatientDetailPage() {
     setDeleting(true);
     try {
       if (isApiEnabled()) await api.del(`/patients/${id}`);
-      setPatients(patients.filter(p => p.id !== id));
+      // forgetPatient also clears queued saves for this patient — leaving one
+      // behind is what re-created deleted patients from the outbox.
+      useAppStore.getState().forgetPatient(id);
       showToast('Patient deleted', 'success');
       navigate('/app/patients');
     } catch (e) {

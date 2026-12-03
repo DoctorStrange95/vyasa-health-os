@@ -24,6 +24,27 @@ export function clearTokens() {
 
 export function getAccessToken() { return accessToken; }
 
+// Errors carry their HTTP status so callers can decide whether a failure is
+// permanent by status code. Deciding by searching the message text for "40"
+// failed whenever the server's message was plain English ("Patient not found"),
+// and a rejected write was then retried forever.
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+// 4xx means the server will never accept this write as sent — except 408
+// (timeout) and 429 (rate limit), which are worth retrying. Network errors and
+// 5xx are transient.
+export function isPermanentFailure(e: unknown): boolean {
+  return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+}
+
 // Notified only when the server genuinely rejects our credentials, so the UI
 // can stop pretending to be signed in. Never fires for transient failures.
 let onAuthLost: (() => void) | null = null;
@@ -83,7 +104,7 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
   // Raise the flag so the app says so, instead of every screen silently
   // falling back to whatever happens to be cached on this device.
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText })) as { error?: string };
+    const err = await res.json().catch(() => ({ error: res.statusText })) as { error?: string; code?: string };
     // Only the auth middleware's own rejections mean the session is gone.
     // Other 401s carry a business meaning (wrong current password on
     // change-password, a bad Google token at sign-in) and must not sign the
@@ -92,7 +113,7 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
       clearTokens();
       onAuthLost?.();
     }
-    throw new Error(err.error ?? `HTTP ${res.status}`);
+    throw new ApiError(err.error ?? `HTTP ${res.status}`, res.status, err.code);
   }
 
   // Handle 204 No Content
@@ -115,12 +136,22 @@ export const isApiEnabled = () => Boolean(accessToken);
 // Retries a backend write with exponential backoff (1s, 2s, 4s) — handles
 // Render free-tier cold starts and transient network blips. Skips retry on
 // 4xx client errors (duplicate/conflict), which won't succeed on retry.
-export function withRetry(op: () => Promise<unknown>, label: string, onExhausted?: (msg: string) => void): void {
+// onExhausted: transient failures outlasted every retry — worth queueing.
+// onRejected: the server refused the write for good (4xx) — queueing it would
+// only replay a request that can never succeed, so it is reported instead.
+export function withRetry(
+  op: () => Promise<unknown>,
+  label: string,
+  onExhausted?: (msg: string) => void,
+  onRejected?: (e: unknown) => void,
+): void {
   const attempt = (n: number) =>
     op().catch((e) => {
       const msg = e instanceof Error ? e.message : String(e);
-      const is4xx = msg.includes('40') || msg.includes('Conflict') || msg.includes('duplicate');
-      if (!is4xx && n < 3) {
+      if (isPermanentFailure(e)) {
+        console.warn(`[${label} sync] rejected by server:`, msg);
+        onRejected?.(e);
+      } else if (n < 3) {
         setTimeout(() => attempt(n + 1), 1000 * Math.pow(2, n));
       } else {
         console.warn(`[${label} sync] failed (all retries exhausted):`, msg);

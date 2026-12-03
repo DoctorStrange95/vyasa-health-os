@@ -82,6 +82,7 @@ interface AppState {
   recoverable: OutboxOp[];
   recoverUnsynced: () => Promise<void>;
   dismissRecoverable: () => void;
+  forgetPatient: (id: string) => void;
 }
 
 export interface Toast {
@@ -243,8 +244,15 @@ export const useAppStore = create<AppState>()(
     }));
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
-      withRetry(() => api.post('/patients', p), 'patient', () =>
-        get().enqueueOutbox({ key: `patient:${p.id}`, method: 'post', path: '/patients', body: p, label: 'Patient' })
+      withRetry(
+        () => api.post('/patients', p),
+        'patient',
+        () => get().enqueueOutbox({ key: `patient:${p.id}`, method: 'post', path: '/patients', body: p, label: 'Patient' }),
+        (e) => {
+          // 410: someone deleted this patient. Don't resurrect it locally either.
+          if ((e as { status?: number })?.status === 410) get().forgetPatient(p.id);
+          else get().showToast(`Patient not saved: ${e instanceof Error ? e.message : 'rejected by server'}`, 'error');
+        },
       );
     });
   },
@@ -523,20 +531,25 @@ export const useAppStore = create<AppState>()(
     const queue = get().outbox;
     if (!queue.length) return;
 
+    const { isPermanentFailure } = await import('@/lib/api');
     const stillFailing: OutboxOp[] = [];
+    const forget: string[] = [];
     for (const op of queue) {
       try {
         if (op.method === 'patch') await api.patch(op.path, op.body);
         else await api.post(op.path, op.body);
       } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        // A 4xx means the server will never accept it (duplicate/invalid) —
-        // keeping it would retry forever. Anything else is worth another go.
-        const permanent = msg.includes('40') || msg.includes('Conflict') || msg.includes('duplicate');
-        if (!permanent) stillFailing.push(op);
+        // Decide by HTTP status, not by searching the message: server messages
+        // are plain English ("Patient not found"), so the old text match kept
+        // rejected writes in the queue forever.
+        if (!isPermanentFailure(e)) { stillFailing.push(op); continue; }
+        if ((e as { status?: number }).status === 410 && op.key.startsWith('patient:')) {
+          forget.push(op.key.slice('patient:'.length));
+        }
       }
     }
     set({ outbox: stillFailing });
+    for (const pid of forget) get().forgetPatient(pid);
     const sent = queue.length - stillFailing.length;
     if (sent > 0) get().showToast(`${sent} offline record${sent > 1 ? 's' : ''} synced to your account`, 'success');
   },
@@ -553,9 +566,32 @@ export const useAppStore = create<AppState>()(
 
   dismissRecoverable: () => set({ recoverable: [] }),
 
+  // Drop a deleted patient from this device, together with every queued save
+  // that would otherwise re-create it or attach records to it.
+  forgetPatient: (pid) => set(s => {
+    const touches = (o: OutboxOp) =>
+      o.key === `patient:${pid}` || (o.body as { patientId?: string } | null)?.patientId === pid;
+    return {
+      patients: s.patients.filter(p => p.id !== pid),
+      outbox: s.outbox.filter(o => !touches(o)),
+      recoverable: s.recoverable.filter(o => !touches(o)),
+    };
+  }),
+
   syncFromBackend: async () => {
     const { isApiEnabled, api } = await import('@/lib/api');
     if (!isApiEnabled()) return;
+
+    // Apply deletions made on other devices first, so the flush below cannot
+    // replay a queued save that would re-create a patient someone deleted.
+    try {
+      const deleted = await api.get<string[]>('/patients/deleted');
+      const local = new Set(get().patients.map(p => p.id));
+      const queued = new Set(get().outbox.map(o => o.key));
+      for (const pid of deleted) {
+        if (local.has(pid) || queued.has(`patient:${pid}`)) get().forgetPatient(pid);
+      }
+    } catch { /* older backend without the endpoint — the 410 on replay still protects */ }
 
     // Flush anything that previously failed to reach the server before pulling,
     // so the pull below reflects those records too.
