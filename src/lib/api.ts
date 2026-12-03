@@ -24,6 +24,11 @@ export function clearTokens() {
 
 export function getAccessToken() { return accessToken; }
 
+// Notified only when the server genuinely rejects our credentials, so the UI
+// can stop pretending to be signed in. Never fires for transient failures.
+let onAuthLost: (() => void) | null = null;
+export function setAuthLostHandler(fn: () => void) { onAuthLost = fn; }
+
 async function refreshAccessToken(): Promise<boolean> {
   if (!refreshToken) return false;
   try {
@@ -32,13 +37,23 @@ async function refreshAccessToken(): Promise<boolean> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken }),
     });
-    if (!res.ok) { clearTokens(); return false; }
-    const data = await res.json() as { accessToken: string };
-    accessToken = data.accessToken;
-    localStorage.setItem('vyasa_access_token', accessToken);
-    return true;
-  } catch {
+    if (res.ok) {
+      const data = await res.json() as { accessToken: string };
+      accessToken = data.accessToken;
+      localStorage.setItem('vyasa_access_token', accessToken);
+      return true;
+    }
+    // Only a genuine auth rejection may destroy the session. A 5xx (Render
+    // free-tier cold start) or any other error must NOT — wiping tokens there
+    // silently drops the app into local-only mode with no way back, which is
+    // how unsynced data used to pile up on one device.
+    if (res.status === 401 || res.status === 403) {
+      clearTokens();
+      onAuthLost?.();
+    }
     return false;
+  } catch {
+    return false; // network error — keep tokens, try again later
   }
 }
 

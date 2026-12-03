@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { StaffUser, Role } from '@/types';
-import { api, setTokens, clearTokens } from '@/lib/api';
+import { api, setTokens, clearTokens, setAuthLostHandler } from '@/lib/api';
 
 export interface RecentAccount {
   name: string;
@@ -15,6 +15,7 @@ interface AuthState {
   user: StaffUser | null;
   token: string | null;
   isDemo: boolean;
+  sessionExpired: boolean;
   approvalStatus: 'pending' | 'approved' | 'rejected' | 'suspended' | null;
   consentGivenAt: string | null;
   recentAccount: RecentAccount | null;
@@ -103,6 +104,7 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       token: null,
       isDemo: false,
+      sessionExpired: false,
       approvalStatus: null,
       consentGivenAt: null,
       recentAccount: null,
@@ -119,6 +121,7 @@ export const useAuthStore = create<AuthState>()(
           user: staffUser,
           token: data.accessToken,
           isDemo: false,
+          sessionExpired: false,
           approvalStatus: (data.user.approvalStatus ?? 'approved') as AuthState['approvalStatus'],
           consentGivenAt: backendConsent ?? get().consentGivenAt,
           recentAccount: { name: staffUser.name, email: staffUser.email, role: staffUser.role, specialty: staffUser.specialty, loginMethod: 'email' },
@@ -142,6 +145,7 @@ export const useAuthStore = create<AuthState>()(
           user: toStaffUser(data.user),
           token: data.accessToken,
           isDemo: false,
+          sessionExpired: false,
           approvalStatus: (data.user.approvalStatus ?? 'pending') as AuthState['approvalStatus'],
         });
         // New user — start with clean local state
@@ -172,6 +176,7 @@ export const useAuthStore = create<AuthState>()(
           user: staffUser,
           token: r.accessToken,
           isDemo: false,
+          sessionExpired: false,
           approvalStatus: (r.user.approvalStatus ?? 'approved') as AuthState['approvalStatus'],
           consentGivenAt: backendConsent ?? get().consentGivenAt,
           recentAccount: { name: staffUser.name, email: staffUser.email, role: staffUser.role, specialty: staffUser.specialty, loginMethod: 'google' },
@@ -200,6 +205,7 @@ export const useAuthStore = create<AuthState>()(
           user: toStaffUser(data.user),
           token: data.accessToken,
           isDemo: false,
+          sessionExpired: false,
           approvalStatus: (data.user.approvalStatus ?? 'pending') as AuthState['approvalStatus'],
         });
         import('./useAppStore').then(({ useAppStore }) =>
@@ -227,7 +233,7 @@ export const useAuthStore = create<AuthState>()(
         clearTokens();
         import('./useAppStore').then(({ useAppStore }) => useAppStore.getState().resetStore());
         // recentAccount intentionally kept — used for quick re-login on the login page
-        set(s => ({ user: null, token: null, isDemo: false, approvalStatus: null, recentAccount: s.recentAccount, subscriptionPaidAt: null, subscriptionPaymentId: null }));
+        set(s => ({ user: null, token: null, isDemo: false, sessionExpired: false, approvalStatus: null, recentAccount: s.recentAccount, subscriptionPaidAt: null, subscriptionPaymentId: null }));
       },
 
       // ─── Record consent (Privacy Policy + Terms) ─────────────────────────
@@ -259,7 +265,16 @@ export const useAuthStore = create<AuthState>()(
         if (!('subscriptionPaymentId' in s)) s.subscriptionPaymentId = null;
         return s;
       },
-      partialize: (s) => ({ user: s.user, token: s.token, isDemo: s.isDemo, approvalStatus: s.approvalStatus, consentGivenAt: s.consentGivenAt, recentAccount: s.recentAccount, subscriptionPaidAt: s.subscriptionPaidAt, subscriptionPaymentId: s.subscriptionPaymentId }),
+      partialize: (s) => ({ user: s.user, token: s.token, isDemo: s.isDemo, sessionExpired: s.sessionExpired, approvalStatus: s.approvalStatus, consentGivenAt: s.consentGivenAt, recentAccount: s.recentAccount, subscriptionPaidAt: s.subscriptionPaidAt, subscriptionPaymentId: s.subscriptionPaymentId }),
     }
   )
 );
+
+// The server rejected our credentials for real (401/403), so the API layer has
+// dropped the tokens. Flag it instead of calling logout(): logout() runs
+// resetStore(), which would destroy local records that never reached the
+// backend. Keeping the data lets the next successful login push it up.
+setAuthLostHandler(() => {
+  if (useAuthStore.getState().isDemo) return;
+  useAuthStore.setState({ sessionExpired: true });
+});

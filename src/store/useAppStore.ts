@@ -76,12 +76,31 @@ interface AppState {
   resetStore: () => void;
   syncFromBackend: () => Promise<void>;
   refreshAppointments: () => Promise<void>;
+  outbox: OutboxOp[];
+  enqueueOutbox: (op: Omit<OutboxOp, 'failedAt'>) => void;
+  flushOutbox: () => Promise<void>;
+  recoverable: OutboxOp[];
+  recoverUnsynced: () => Promise<void>;
+  dismissRecoverable: () => void;
 }
 
 export interface Toast {
   id: string;
   message: string;
   type: 'success' | 'error' | 'warning' | 'info';
+}
+
+// A write that never reached the server. Persisted, so it survives a reload
+// and is retried on the next successful sync. Only genuinely-failed writes go
+// in here — we never re-push records the server simply doesn't have, since
+// that would resurrect anything deleted from another device.
+export interface OutboxOp {
+  key: string;                   // stable record identity, e.g. "prescription:RX123"
+  method: 'post' | 'patch';
+  path: string;
+  body: unknown;
+  label: string;
+  failedAt: string;
 }
 
 const now = () => new Date().toISOString();
@@ -206,6 +225,8 @@ const EMPTY_STATE = {
   quickRegisterOpen: false,
   quickRxModalOpen: false,
   toasts: [] as Toast[],
+  outbox: [] as OutboxOp[],
+  recoverable: [] as OutboxOp[],
 };
 
 export const useAppStore = create<AppState>()(
@@ -223,7 +244,7 @@ export const useAppStore = create<AppState>()(
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
       withRetry(() => api.post('/patients', p), 'patient', () =>
-        get().showToast(`Patient sync failed — check connection`, 'error')
+        get().enqueueOutbox({ key: `patient:${p.id}`, method: 'post', path: '/patients', body: p, label: 'Patient' })
       );
     });
   },
@@ -240,7 +261,7 @@ export const useAppStore = create<AppState>()(
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
       withRetry(() => api.post('/vitals', v), 'vitals', () =>
-        get().showToast(`Vitals sync failed — check connection`, 'error')
+        get().enqueueOutbox({ key: `vitals:${v.id}`, method: 'post', path: '/vitals', body: v, label: 'Vitals' })
       );
     });
     import('@/lib/socket').then(({ emitVitalsUpdate }) => emitVitalsUpdate(v)).catch(() => {});
@@ -255,7 +276,7 @@ export const useAppStore = create<AppState>()(
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
       withRetry(() => api.post('/prescriptions', rx), 'prescription', () =>
-        get().showToast(`Prescription sync failed — check connection`, 'error')
+        get().enqueueOutbox({ key: `prescription:${rx.id}`, method: 'post', path: '/prescriptions', body: rx, label: 'Prescription' })
       );
     });
   },
@@ -265,7 +286,7 @@ export const useAppStore = create<AppState>()(
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
       withRetry(() => api.post('/labs', lab), 'lab order', () =>
-        get().showToast(`Lab order sync failed — check connection`, 'error')
+        get().enqueueOutbox({ key: `lab:${lab.id}`, method: 'post', path: '/labs', body: lab, label: 'Lab order' })
       );
     });
   },
@@ -287,7 +308,11 @@ export const useAppStore = create<AppState>()(
         reportDataUrl: patch.reportDataUrl,
         status: patch.status ?? 'resulted',
       }), 'lab result', () =>
-        get().showToast(`Lab result sync failed — check connection`, 'error')
+        get().enqueueOutbox({ key: `labresult:${id}`, method: 'patch', path: `/labs/${id}/result`, body: {
+          result: patch.result, unit: patch.unit, refRange: patch.refRange,
+          critical: patch.critical, resultTime: patch.resultTime,
+          reportDataUrl: patch.reportDataUrl, status: patch.status ?? 'resulted',
+        }, label: 'Lab result' })
       );
     });
   },
@@ -299,7 +324,7 @@ export const useAppStore = create<AppState>()(
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
       withRetry(() => api.post('/nursing-notes', note), 'nursing note', () =>
-        get().showToast(`Nursing note sync failed — check connection`, 'error')
+        get().enqueueOutbox({ key: `note:${note.id}`, method: 'post', path: '/nursing-notes', body: note, label: 'Nursing note' })
       );
     });
   },
@@ -332,8 +357,8 @@ export const useAppStore = create<AppState>()(
     set(s => ({ appointments: [...s.appointments, a] }));
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
-      withRetry(() => api.post('/appointments', a), 'appointment', (err) =>
-        get().showToast(`Appointment sync failed: ${err}`, 'error')
+      withRetry(() => api.post('/appointments', a), 'appointment', () =>
+        get().enqueueOutbox({ key: `appointment:${a.id}`, method: 'post', path: '/appointments', body: a, label: 'Appointment' })
       );
     });
   },
@@ -341,8 +366,8 @@ export const useAppStore = create<AppState>()(
     set(s => ({ appointments: s.appointments.map(a => a.id === id ? { ...a, ...patch } : a) }));
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
-      withRetry(() => api.patch(`/appointments/${id}`, patch), 'appointment update', (err) =>
-        get().showToast(`Appointment update failed: ${err}`, 'error')
+      withRetry(() => api.patch(`/appointments/${id}`, patch), 'appointment update', () =>
+        get().enqueueOutbox({ key: `appointment-update:${id}`, method: 'patch', path: `/appointments/${id}`, body: patch, label: 'Appointment update' })
       );
     });
   },
@@ -398,8 +423,8 @@ export const useAppStore = create<AppState>()(
     }));
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
-      withRetry(() => api.post('/visits', v), 'visit', (err) =>
-        get().showToast(`Visit sync failed: ${err}`, 'error')
+      withRetry(() => api.post('/visits', v), 'visit', () =>
+        get().enqueueOutbox({ key: `visit:${v.id}`, method: 'post', path: '/visits', body: v, label: 'Consultation' })
       );
     });
   },
@@ -416,7 +441,7 @@ export const useAppStore = create<AppState>()(
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
       withRetry(() => api.patch(`/visits/${id}`, patch), 'visit update', () =>
-        get().showToast(`Visit update sync failed — check connection`, 'error')
+        get().enqueueOutbox({ key: `visit-update:${id}`, method: 'patch', path: `/visits/${id}`, body: patch, label: 'Consultation update' })
       );
     });
   },
@@ -429,7 +454,7 @@ export const useAppStore = create<AppState>()(
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
       withRetry(() => api.patch(`/patients/${patientId}`, { assignedNurseId: nurseId, assignedNurseName: nurseName }), 'nurse assign', () =>
-        get().showToast(`Nurse assignment sync failed — check connection`, 'error')
+        get().enqueueOutbox({ key: `nurse-assign:${patientId}`, method: 'patch', path: `/patients/${patientId}`, body: { assignedNurseId: nurseId, assignedNurseName: nurseName }, label: 'Nurse assignment' })
       );
     });
   },
@@ -484,9 +509,57 @@ export const useAppStore = create<AppState>()(
 
   resetStore: () => set({ ...EMPTY_STATE }),
 
+  enqueueOutbox: (op) => {
+    set(s => ({
+      outbox: [...s.outbox.filter(o => o.key !== op.key), { ...op, failedAt: now() }],
+    }));
+    get().showToast(`${op.label} saved on this device — will sync automatically`, 'warning');
+  },
+
+  // Retries every write that previously failed. Runs before each pull.
+  flushOutbox: async () => {
+    const { isApiEnabled, api } = await import('@/lib/api');
+    if (!isApiEnabled()) return;
+    const queue = get().outbox;
+    if (!queue.length) return;
+
+    const stillFailing: OutboxOp[] = [];
+    for (const op of queue) {
+      try {
+        if (op.method === 'patch') await api.patch(op.path, op.body);
+        else await api.post(op.path, op.body);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        // A 4xx means the server will never accept it (duplicate/invalid) —
+        // keeping it would retry forever. Anything else is worth another go.
+        const permanent = msg.includes('40') || msg.includes('Conflict') || msg.includes('duplicate');
+        if (!permanent) stillFailing.push(op);
+      }
+    }
+    set({ outbox: stillFailing });
+    const sent = queue.length - stillFailing.length;
+    if (sent > 0) get().showToast(`${sent} offline record${sent > 1 ? 's' : ''} synced to your account`, 'success');
+  },
+
+  // Uploads records this device holds that the server has never seen. Only
+  // ever runs on explicit user confirmation, because a record missing from the
+  // server might have been deleted from another device rather than lost.
+  recoverUnsynced: async () => {
+    const list = get().recoverable;
+    if (!list.length) return;
+    set(s => ({ outbox: [...s.outbox, ...list], recoverable: [] }));
+    await get().flushOutbox();
+  },
+
+  dismissRecoverable: () => set({ recoverable: [] }),
+
   syncFromBackend: async () => {
     const { isApiEnabled, api } = await import('@/lib/api');
     if (!isApiEnabled()) return;
+
+    // Flush anything that previously failed to reach the server before pulling,
+    // so the pull below reflects those records too.
+    await get().flushOutbox();
 
     // Fetch each independently so one failure doesn't wipe everything
     const [patientsResult, visitsResult, appointmentsResult, prescriptionsResult, labsResult, staffResult] = await Promise.allSettled([
@@ -499,6 +572,10 @@ export const useAppStore = create<AppState>()(
     ]);
 
     const update: Partial<typeof EMPTY_STATE> = {};
+    // Records this device holds that the server has never seen. Surfaced to
+    // the user for confirmation rather than uploaded automatically.
+    const found: OutboxOp[] = [];
+    const queued = new Set(get().outbox.map(o => o.key));
 
     if (patientsResult.status === 'fulfilled') {
       const backendIds = new Set(patientsResult.value.map(p => p.id));
@@ -506,6 +583,9 @@ export const useAppStore = create<AppState>()(
       // Keep any locally-created patients whose POST hasn't landed on the backend
       // yet (cold-start race, network blip). Backend patients always win on conflict.
       const localOnly = local.filter(p => !backendIds.has(p.id));
+      for (const p of localOnly) {
+        if (!queued.has(`patient:${p.id}`)) found.push({ key: `patient:${p.id}`, method: 'post', path: '/patients', body: p, label: 'Patient', failedAt: now() });
+      }
       update.patients = [...patientsResult.value, ...localOnly];
     } else {
       console.warn('[vyasa] patients sync failed:', patientsResult.reason);
@@ -522,6 +602,9 @@ export const useAppStore = create<AppState>()(
       for (const [pid, list] of Object.entries(localVisits)) {
         const backendVisitIds = new Set((visitsMap[pid] ?? []).map(v => v.id));
         const localOnly = list.filter(v => !backendVisitIds.has(v.id));
+        for (const v of localOnly) {
+          if (!queued.has(`visit:${v.id}`)) found.push({ key: `visit:${v.id}`, method: 'post', path: '/visits', body: v, label: 'Consultation', failedAt: now() });
+        }
         if (localOnly.length) visitsMap[pid] = [...(visitsMap[pid] ?? []), ...localOnly];
       }
       update.visits = visitsMap;
@@ -532,7 +615,12 @@ export const useAppStore = create<AppState>()(
     if (appointmentsResult.status === 'fulfilled') {
       const backendAptIds = new Set(appointmentsResult.value.map(a => a.id));
       const localApts = get().appointments;
+      // BR-* ids are server-side booking requests rendered as appointments,
+      // not local creations — uploading them would create phantom rows.
       const localOnly = localApts.filter(a => !backendAptIds.has(a.id));
+      for (const a of localOnly) {
+        if (!a.id.startsWith('BR-') && !queued.has(`appointment:${a.id}`)) found.push({ key: `appointment:${a.id}`, method: 'post', path: '/appointments', body: a, label: 'Appointment', failedAt: now() });
+      }
       update.appointments = [...appointmentsResult.value, ...localOnly];
     } else {
       console.warn('[vyasa] appointments sync failed:', appointmentsResult.reason);
@@ -554,6 +642,9 @@ export const useAppStore = create<AppState>()(
       for (const [pid, list] of Object.entries(localRx)) {
         const backendIds = new Set((rxMap[pid] ?? []).map(r => r.id));
         const localOnly = list.filter(r => !backendIds.has(r.id));
+        for (const r of localOnly) {
+          if (!queued.has(`prescription:${r.id}`)) found.push({ key: `prescription:${r.id}`, method: 'post', path: '/prescriptions', body: { ...r, patientId: pid }, label: 'Prescription', failedAt: now() });
+        }
         if (localOnly.length) rxMap[pid] = [...(rxMap[pid] ?? []), ...localOnly];
       }
       update.prescriptions = rxMap;
@@ -573,6 +664,9 @@ export const useAppStore = create<AppState>()(
       for (const [pid, list] of Object.entries(localLabs)) {
         const backendIds = new Set((labMap[pid] ?? []).map(l => l.id));
         const localOnly = list.filter(l => !backendIds.has(l.id));
+        for (const l of localOnly) {
+          if (!queued.has(`lab:${l.id}`)) found.push({ key: `lab:${l.id}`, method: 'post', path: '/labs', body: l, label: 'Lab order', failedAt: now() });
+        }
         if (localOnly.length) labMap[pid] = [...(labMap[pid] ?? []), ...localOnly];
       }
       update.labOrders = labMap;
@@ -587,6 +681,15 @@ export const useAppStore = create<AppState>()(
     }
 
     if (Object.keys(update).length > 0) set(update);
+
+    // Only trust this list when the relevant pulls actually succeeded —
+    // otherwise "server unreachable" looks identical to "server has nothing".
+    const pullsOk = patientsResult.status === 'fulfilled'
+      && visitsResult.status === 'fulfilled'
+      && prescriptionsResult.status === 'fulfilled'
+      && labsResult.status === 'fulfilled'
+      && appointmentsResult.status === 'fulfilled';
+    set({ recoverable: pullsOk ? found : [] });
   },
     }),
     {
@@ -608,6 +711,9 @@ export const useAppStore = create<AppState>()(
         nursingPhotos: s.nursingPhotos,
         bookingSlots: s.bookingSlots,
         sidebarCollapsed: s.sidebarCollapsed,
+        // Must survive a reload, or a write that failed just before the tab
+        // was closed would never be retried.
+        outbox: s.outbox,
       }),
     }
   )

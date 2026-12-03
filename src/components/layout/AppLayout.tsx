@@ -16,7 +16,11 @@ import { cn } from '@/lib/utils';
 
 export function AppLayout() {
   const { sidebarCollapsed, mobileSidebarOpen, closeMobileSidebar, quickRegisterOpen, quickRxModalOpen } = useAppStore();
-  const { user, isDemo } = useAuthStore();
+  const { user, isDemo, sessionExpired } = useAuthStore();
+  const recoverable = useAppStore(s => s.recoverable);
+  const outboxCount = useAppStore(s => s.outbox.length);
+  const recoverUnsynced = useAppStore(s => s.recoverUnsynced);
+  const dismissRecoverable = useAppStore(s => s.dismissRecoverable);
   const syncClinicsFromApi = usePadStore(s => s.syncClinicsFromApi);
   const syncPadFromApi = usePadStore(s => s.syncPadFromApi);
   const refreshAppointments = useAppStore(s => s.refreshAppointments);
@@ -80,6 +84,44 @@ export function AppLayout() {
         )}
       >
         <Topbar />
+        {!isDemo && recoverable.length > 0 && (
+          <div className="bg-teal-50 border-b border-teal-300 px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+            <span className="font-medium text-teal-900">
+              {recoverable.length} record{recoverable.length > 1 ? 's' : ''} on this device{' '}
+              {recoverable.length > 1 ? 'are' : 'is'} not in your account yet.
+            </span>
+            <button
+              onClick={() => { void recoverUnsynced(); }}
+              className="font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-md px-3 py-1"
+            >
+              Upload now
+            </button>
+            <button
+              onClick={dismissRecoverable}
+              className="text-teal-800 underline underline-offset-2 hover:text-teal-600"
+            >
+              Not now
+            </button>
+          </div>
+        )}
+        {!isDemo && outboxCount > 0 && (
+          <div className="bg-slate-100 border-b border-slate-300 px-4 py-2 text-sm text-slate-700">
+            {outboxCount} record{outboxCount > 1 ? 's' : ''} waiting to sync — retrying automatically.
+          </div>
+        )}
+        {sessionExpired && !isDemo && (
+          <div className="bg-amber-50 border-b border-amber-300 px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+            <span className="font-medium text-amber-900">
+              Your session ended — new records are saving to this device only.
+            </span>
+            <a
+              href="/login"
+              className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700"
+            >
+              Sign in again to sync
+            </a>
+          </div>
+        )}
         <main className="flex-1 overflow-y-auto">
           {/* Extra bottom padding on mobile so content clears the bottom nav */}
           <div
