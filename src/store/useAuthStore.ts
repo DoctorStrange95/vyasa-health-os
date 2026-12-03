@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { StaffUser, Role } from '@/types';
-import { api, setTokens, clearTokens, setAuthLostHandler } from '@/lib/api';
+import { api, setTokens, clearTokens, setAuthLostHandler, getAccessToken } from '@/lib/api';
 
 export interface RecentAccount {
   name: string;
@@ -300,3 +300,16 @@ setAuthLostHandler(() => {
   if (useAuthStore.getState().isDemo) return;
   useAuthStore.setState({ sessionExpired: true });
 });
+
+// A device can hold a saved user but no server token (storage partly cleared,
+// an older build, a token dropped by a since-fixed bug). Every sync and load
+// then skips quietly and the app shows an empty device as if it were the
+// account. Catch that state at start-up so the sign-in banner appears.
+function flagTokenlessSession() {
+  const { user, isDemo, sessionExpired } = useAuthStore.getState();
+  if (user && !isDemo && !sessionExpired && !getAccessToken()) {
+    useAuthStore.setState({ sessionExpired: true });
+  }
+}
+if (useAuthStore.persist.hasHydrated()) flagTokenlessSession();
+else useAuthStore.persist.onFinishHydration(flagTokenlessSession);

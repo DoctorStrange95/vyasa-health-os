@@ -78,6 +78,15 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
     }
   }
 
+  // Still 401 after any refresh attempt — including when there was no refresh
+  // token to try — means this device is no longer signed in to the server.
+  // Raise the flag so the app says so, instead of every screen silently
+  // falling back to whatever happens to be cached on this device.
+  if (res.status === 401 && path !== '/auth/login' && path !== '/auth/refresh') {
+    clearTokens();
+    onAuthLost?.();
+  }
+
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText })) as { error?: string };
     throw new Error(err.error ?? `HTTP ${res.status}`);

@@ -32,7 +32,7 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 export default function ProfilePage() {
-  const { user, approvalStatus } = useAuthStore();
+  const { user, approvalStatus, isDemo } = useAuthStore();
   const { settings: padSettings } = usePadStore();
   const [tab, setTab] = useState<Tab>('profile');
   const [showPhotoMenu, setShowPhotoMenu] = useState(false);
@@ -103,7 +103,10 @@ export default function ProfilePage() {
   // still fails say so instead of showing an empty form as though it were
   // the truth.
   const loadPubProfile = useCallback(() => {
-    if (!['clinic_admin', 'doctor'].includes(user?.role ?? '') || !isApiEnabled()) return () => {};
+    if (!['clinic_admin', 'doctor'].includes(user?.role ?? '')) return () => {};
+    // Not signed in to the server on this device: say the profile could not
+    // load, rather than rendering blank fields as though they were empty.
+    if (!isApiEnabled()) { if (!isDemo) setPubLoadFailed(true); return () => {}; }
     let cancelled = false;
     setPubLoading(true);
     setPubLoadFailed(false);
@@ -119,7 +122,7 @@ export default function ProfilePage() {
     };
     attempt(0);
     return () => { cancelled = true; };
-  }, [user?.role]);
+  }, [user?.role, isDemo]);
 
   useEffect(() => loadPubProfile(), [loadPubProfile]);
 
