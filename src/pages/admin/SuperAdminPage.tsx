@@ -1162,6 +1162,8 @@ export default function SuperAdminPage() {
   const [emailsSent, setEmailsSent] = useState(0);
   const [customTemplates, setCustomTemplates] = useState<CustomTemplate[]>(() => loadCustomTemplates());
   const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);
+  // True total from the server; emailLogs holds at most the latest 500 rows.
+  const [emailTotal, setEmailTotal] = useState<number | null>(null);
   const [adminToast, setAdminToast] = useState('');
   const [adminToastType, setAdminToastType] = useState<'success'|'error'>('success');
   function showAdminMsg(msg: string, type: 'success'|'error' = 'success') {
@@ -1170,6 +1172,7 @@ export default function SuperAdminPage() {
   }
 
   const loadEmailLogs = useCallback(async () => {
+    api.get<{ total: number }>('/admin/email-logs/count').then(r => setEmailTotal(r.total)).catch(() => {});
     try {
       setEmailLogs(await api.get<EmailLog[]>('/admin/email-logs'));
     } catch {
@@ -1184,6 +1187,7 @@ export default function SuperAdminPage() {
 
   async function handleEmailSent(log: Pick<EmailLog, 'recipient_id' | 'recipient_email' | 'recipient_name' | 'template_name' | 'subject'>) {
     setEmailsSent(n => n + 1);
+    setEmailTotal(t => (t ?? 0) + 1);
     try {
       await api.post('/admin/email-logs', log);
       // Optimistically add to local list
@@ -1604,7 +1608,7 @@ export default function SuperAdminPage() {
           </button>
         </div>
         <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-700">
-          <Send className="w-3.5 h-3.5" /> {emailLogs.length} email{emailLogs.length !== 1 ? 's' : ''} sent
+          <Send className="w-3.5 h-3.5" /> {emailTotal ?? emailLogs.length} email{(emailTotal ?? emailLogs.length) !== 1 ? 's' : ''} sent
           {emailsSent > 0 && <span className="text-emerald-500 font-normal">· {emailsSent} this session</span>}
         </div>
       </div>
@@ -1788,7 +1792,7 @@ export default function SuperAdminPage() {
                 { label: 'Total Bookings', value: realDoctors.reduce((s, d) => s + Number(d.total_bookings), 0), color: 'text-violet-600', bg: 'bg-violet-50' },
                 { label: 'Total Consults', value: realDoctors.reduce((s, d) => s + Number(d.total_visits), 0), color: 'text-emerald-600', bg: 'bg-emerald-50' },
                 { label: 'Inactive / Dormant', value: inactiveCount, color: 'text-amber-600', bg: 'bg-amber-50' },
-                { label: 'Emails Sent', value: emailLogs.length, color: 'text-rose-600', bg: 'bg-rose-50' },
+                { label: 'Emails Sent', value: emailTotal ?? emailLogs.length, color: 'text-rose-600', bg: 'bg-rose-50' },
               ].map(c => (
                 <div key={c.label} className={cn('card p-4 text-center', c.bg, 'border-0')}>
                   <div className={cn('text-2xl font-bold', c.color)}>{c.value}</div>

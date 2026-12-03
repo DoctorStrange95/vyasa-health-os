@@ -82,13 +82,16 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
   // token to try — means this device is no longer signed in to the server.
   // Raise the flag so the app says so, instead of every screen silently
   // falling back to whatever happens to be cached on this device.
-  if (res.status === 401 && path !== '/auth/login' && path !== '/auth/refresh') {
-    clearTokens();
-    onAuthLost?.();
-  }
-
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText })) as { error?: string };
+    // Only the auth middleware's own rejections mean the session is gone.
+    // Other 401s carry a business meaning (wrong current password on
+    // change-password, a bad Google token at sign-in) and must not sign the
+    // user out.
+    if (res.status === 401 && (err.error === 'Missing token' || err.error === 'Invalid or expired token')) {
+      clearTokens();
+      onAuthLost?.();
+    }
     throw new Error(err.error ?? `HTTP ${res.status}`);
   }
 
