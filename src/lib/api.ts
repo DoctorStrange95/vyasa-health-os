@@ -85,6 +85,24 @@ export const api = {
 
 export const isApiEnabled = () => Boolean(accessToken);
 
+// Retries a backend write with exponential backoff (1s, 2s, 4s) — handles
+// Render free-tier cold starts and transient network blips. Skips retry on
+// 4xx client errors (duplicate/conflict), which won't succeed on retry.
+export function withRetry(op: () => Promise<unknown>, label: string, onExhausted?: (msg: string) => void): void {
+  const attempt = (n: number) =>
+    op().catch((e) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      const is4xx = msg.includes('40') || msg.includes('Conflict') || msg.includes('duplicate');
+      if (!is4xx && n < 3) {
+        setTimeout(() => attempt(n + 1), 1000 * Math.pow(2, n));
+      } else {
+        console.warn(`[${label} sync] failed (all retries exhausted):`, msg);
+        onExhausted?.(msg);
+      }
+    });
+  attempt(0);
+}
+
 // Fire-and-forget event tracking — implemented in lib/analytics (auto-tags
 // user/session/path, batches, captures errors). Re-exported for compatibility.
 export { trackEvent, trackPageView, trackError, installAnalytics } from './analytics';

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Clinic, DaySchedule, FavDrug, FavPrescription, Medication } from '@/types';
-import { api, isApiEnabled } from '@/lib/api';
+import { api, isApiEnabled, withRetry } from '@/lib/api';
 
 export interface PadSettings {
   doctorName: string;
@@ -158,12 +158,12 @@ export const usePadStore = create<PadStore>()(
       resetSettings: () => set({ settings: DEFAULT }),
       addClinic: (c) => {
         set(state => ({ clinics: [...state.clinics, c] }));
-        if (isApiEnabled()) api.post('/clinics', c).catch(() => {});
+        if (isApiEnabled()) withRetry(() => api.post('/clinics', c), 'clinic');
       },
       updateClinic: (c) => {
         set(state => ({ clinics: state.clinics.map(x => x.id === c.id ? c : x) }));
         // POST upserts on the backend, so it works for clinics not yet synced
-        if (isApiEnabled()) api.post('/clinics', c).catch(() => {});
+        if (isApiEnabled()) withRetry(() => api.post('/clinics', c), 'clinic');
       },
       removeClinic: async (id) => {
         const prev = get().clinics;
@@ -189,7 +189,12 @@ export const usePadStore = create<PadStore>()(
         try {
           const rows = await api.get<Clinic[]>('/clinics');
           if (Array.isArray(rows)) {
-            set({ clinics: rows.map(r => ({ ...r, schedule: r.schedule ?? [] })) });
+            const backend = rows.map(r => ({ ...r, schedule: r.schedule ?? [] }));
+            // Keep any locally-created clinic whose POST hasn't landed yet
+            // (cold-start race) — same protection as prescriptions/labs.
+            const backendIds = new Set(backend.map(c => c.id));
+            const localOnly = get().clinics.filter(c => !backendIds.has(c.id));
+            set({ clinics: [...backend, ...localOnly] });
           }
         } catch { /* offline / demo — keep local clinics */ }
       },

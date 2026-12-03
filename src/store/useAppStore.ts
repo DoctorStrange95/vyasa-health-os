@@ -220,23 +220,11 @@ export const useAppStore = create<AppState>()(
         ? s.patients.map(x => x.id === p.id ? p : x)
         : [...s.patients, p]
     }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
-      // Retry up to 3 times with exponential backoff — handles Render cold starts
-      const attempt = (n: number) =>
-        api.post('/patients', p).catch((e) => {
-          const msg = e instanceof Error ? e.message : String(e);
-          // Don't retry on 4xx client errors (e.g. 409 Conflict / duplicate MRN)
-          const is4xx = msg.includes('40') || msg.includes('Conflict') || msg.includes('duplicate');
-          if (!is4xx && n < 3) {
-            setTimeout(() => attempt(n + 1), 1000 * Math.pow(2, n)); // 1s, 2s, 4s
-          } else {
-            const err = e instanceof Error ? e.message : String(e);
-            console.warn('Patient save error (all retries exhausted):', err);
-            get().showToast(`Patient sync failed — check connection`, 'error');
-          }
-        });
-      attempt(0);
+      withRetry(() => api.post('/patients', p), 'patient', () =>
+        get().showToast(`Patient sync failed — check connection`, 'error')
+      );
     });
   },
   setAlerts: (a) => set({ alerts: a }),
@@ -249,8 +237,11 @@ export const useAppStore = create<AppState>()(
     set(s => ({
       vitals: { ...s.vitals, [v.patientId]: [v, ...(s.vitals[v.patientId] || [])] }
     }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) api.post('/vitals', v).catch((e: unknown) => console.warn('[vitals sync]', e instanceof Error ? e.message : e));
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.post('/vitals', v), 'vitals', () =>
+        get().showToast(`Vitals sync failed — check connection`, 'error')
+      );
     });
     import('@/lib/socket').then(({ emitVitalsUpdate }) => emitVitalsUpdate(v)).catch(() => {});
   },
@@ -261,19 +252,21 @@ export const useAppStore = create<AppState>()(
     set(s => ({
       prescriptions: { ...s.prescriptions, [rx.patientId!]: [rx, ...(s.prescriptions[rx.patientId!] || [])] }
     }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) {
-        api.post('/prescriptions', rx).catch((e) => {
-          console.warn('Prescription sync error:', e instanceof Error ? e.message : e);
-        });
-      }
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.post('/prescriptions', rx), 'prescription', () =>
+        get().showToast(`Prescription sync failed — check connection`, 'error')
+      );
     });
   },
   setLabOrders: (pid, labs) => set(s => ({ labOrders: { ...s.labOrders, [pid]: labs } })),
   addLabOrder: (lab) => {
     set(s => ({ labOrders: { ...s.labOrders, [lab.patientId]: [lab, ...(s.labOrders[lab.patientId] || [])] } }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) api.post('/labs', lab).catch((e: unknown) => console.warn('[labs sync]', e));
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.post('/labs', lab), 'lab order', () =>
+        get().showToast(`Lab order sync failed — check connection`, 'error')
+      );
     });
   },
   updateLabResult: (id, patientId, patch) => {
@@ -283,8 +276,9 @@ export const useAppStore = create<AppState>()(
         [patientId]: (s.labOrders[patientId] || []).map(l => l.id === id ? { ...l, ...patch } : l),
       },
     }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) api.patch(`/labs/${id}/result`, {
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.patch(`/labs/${id}/result`, {
         result: patch.result,
         unit: patch.unit,
         refRange: patch.refRange,
@@ -292,7 +286,9 @@ export const useAppStore = create<AppState>()(
         resultTime: patch.resultTime,
         reportDataUrl: patch.reportDataUrl,
         status: patch.status ?? 'resulted',
-      }).catch((e: unknown) => console.warn('[labs result sync]', e));
+      }), 'lab result', () =>
+        get().showToast(`Lab result sync failed — check connection`, 'error')
+      );
     });
   },
   setNursingNotes: (pid, notes) => set(s => ({ nursingNotes: { ...s.nursingNotes, [pid]: notes } })),
@@ -300,8 +296,11 @@ export const useAppStore = create<AppState>()(
     set(s => ({
       nursingNotes: { ...s.nursingNotes, [note.patientId]: [note, ...(s.nursingNotes[note.patientId] || [])] }
     }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) api.post('/nursing-notes', note).catch((e: unknown) => console.warn('[nursing-notes sync]', e instanceof Error ? e.message : e));
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.post('/nursing-notes', note), 'nursing note', () =>
+        get().showToast(`Nursing note sync failed — check connection`, 'error')
+      );
     });
   },
   setChatMessages: (pid, msgs) => set(s => ({ chatMessages: { ...s.chatMessages, [pid]: msgs } })),
@@ -331,26 +330,20 @@ export const useAppStore = create<AppState>()(
 
   addAppointment: (a) => {
     set(s => ({ appointments: [...s.appointments, a] }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) {
-        api.post('/appointments', a).catch((e) => {
-          const err = e instanceof Error ? e.message : String(e);
-          console.warn('Appointment save error:', err);
-          get().showToast(`Appointment sync failed: ${err}`, 'error');
-        });
-      }
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.post('/appointments', a), 'appointment', (err) =>
+        get().showToast(`Appointment sync failed: ${err}`, 'error')
+      );
     });
   },
   updateAppointment: (id, patch) => {
     set(s => ({ appointments: s.appointments.map(a => a.id === id ? { ...a, ...patch } : a) }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) {
-        api.patch(`/appointments/${id}`, patch).catch((e) => {
-          const err = e instanceof Error ? e.message : String(e);
-          console.warn('Appointment update error:', err);
-          get().showToast(`Appointment update failed: ${err}`, 'error');
-        });
-      }
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.patch(`/appointments/${id}`, patch), 'appointment update', (err) =>
+        get().showToast(`Appointment update failed: ${err}`, 'error')
+      );
     });
   },
   refreshAppointments: async () => {
@@ -403,14 +396,11 @@ export const useAppStore = create<AppState>()(
     set(s => ({
       visits: { ...s.visits, [v.patientId]: [v, ...(s.visits[v.patientId] ?? [])] },
     }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) {
-        api.post('/visits', v).catch((e) => {
-          const err = e instanceof Error ? e.message : String(e);
-          console.warn('Visit save error:', err);
-          get().showToast(`Visit sync failed: ${err}`, 'error');
-        });
-      }
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.post('/visits', v), 'visit', (err) =>
+        get().showToast(`Visit sync failed: ${err}`, 'error')
+      );
     });
   },
   updateVisit: (id, patch) => {
@@ -423,13 +413,11 @@ export const useAppStore = create<AppState>()(
       ),
     }));
     // Push update to backend so other devices get the latest version
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) {
-        api.patch(`/visits/${id}`, patch).catch((e) => {
-          const err = e instanceof Error ? e.message : String(e);
-          console.warn('Visit update sync error:', err);
-        });
-      }
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.patch(`/visits/${id}`, patch), 'visit update', () =>
+        get().showToast(`Visit update sync failed — check connection`, 'error')
+      );
     });
   },
   setTodayAvailability: (a) => set({ todayAvailability: a }),
@@ -438,11 +426,11 @@ export const useAppStore = create<AppState>()(
       patients: s.patients.map(p => p.id === patientId ? { ...p, assignedNurseId: nurseId, assignedNurseName: nurseName } : p),
       queue: s.queue.map(q => q.patientId === patientId ? { ...q, assignedNurse: nurseName } : q),
     }));
-    import('@/lib/api').then(({ isApiEnabled, api }) => {
-      if (isApiEnabled()) {
-        api.patch(`/patients/${patientId}`, { assignedNurseId: nurseId, assignedNurseName: nurseName })
-          .catch((e: unknown) => console.warn('[nurse assign sync]', e instanceof Error ? e.message : e));
-      }
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.patch(`/patients/${patientId}`, { assignedNurseId: nurseId, assignedNurseName: nurseName }), 'nurse assign', () =>
+        get().showToast(`Nurse assignment sync failed — check connection`, 'error')
+      );
     });
   },
 
@@ -558,6 +546,16 @@ export const useAppStore = create<AppState>()(
         if (!rxMap[pid]) rxMap[pid] = [];
         rxMap[pid].push(rx);
       }
+      // Keep any locally-created prescriptions whose POST hasn't landed on the
+      // backend yet (cold-start race, network blip) — same protection as
+      // patients/visits/appointments above. Without this, a prescription
+      // created just before a failed sync gets silently erased on the next pull.
+      const localRx = get().prescriptions;
+      for (const [pid, list] of Object.entries(localRx)) {
+        const backendIds = new Set((rxMap[pid] ?? []).map(r => r.id));
+        const localOnly = list.filter(r => !backendIds.has(r.id));
+        if (localOnly.length) rxMap[pid] = [...(rxMap[pid] ?? []), ...localOnly];
+      }
       update.prescriptions = rxMap;
     } else {
       console.warn('[vyasa] prescriptions sync failed:', prescriptionsResult.reason);
@@ -569,6 +567,13 @@ export const useAppStore = create<AppState>()(
         if (!lab.patientId) continue;
         if (!labMap[lab.patientId]) labMap[lab.patientId] = [];
         labMap[lab.patientId].push(lab);
+      }
+      // Same local-only protection as prescriptions above.
+      const localLabs = get().labOrders;
+      for (const [pid, list] of Object.entries(localLabs)) {
+        const backendIds = new Set((labMap[pid] ?? []).map(l => l.id));
+        const localOnly = list.filter(l => !backendIds.has(l.id));
+        if (localOnly.length) labMap[pid] = [...(labMap[pid] ?? []), ...localOnly];
       }
       update.labOrders = labMap;
     } else {
