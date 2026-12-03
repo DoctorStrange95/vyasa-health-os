@@ -1534,6 +1534,26 @@ export default function ConsultPage() {
         {/* 8. Prescription */}
         <Section id="s-rx" title="Prescription" icon={Pill} filled={filled.rx}>
           <div className="pt-4 space-y-3">
+            {/* Known allergies — asked here, where the drugs are chosen. The only
+                other place to record them is Past History, which IPD never shows
+                and OPD doctors often scroll past, yet the printout states the
+                allergy status. Same draft field, so both places stay in sync. */}
+            <div className={cn('rounded-xl px-4 py-3 border',
+              draft.allergiesNote.trim() && !/^(none|nil|nkda|no known)/i.test(draft.allergiesNote.trim())
+                ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200')}>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs font-semibold text-rose-800">Known Drug Allergies</span>
+                <button type="button" onClick={() => set('allergiesNote', 'No known drug allergies')}
+                  className="text-[10px] font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-300 rounded px-1.5 py-0.5">
+                  None known
+                </button>
+              </div>
+              <input value={draft.allergiesNote}
+                onChange={e => set('allergiesNote', e.target.value)}
+                className="input text-sm w-full bg-white"
+                placeholder="Ask the patient — e.g. Penicillin, Sulpha, NSAIDs" />
+            </div>
+
             {/* Ongoing / current medications — quick summary at top of Rx for all patients */}
             <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
               <div className="flex items-center justify-between mb-1.5">

@@ -172,8 +172,10 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
     const ptName = esc(patient.name || '');
     const ptAgeGender = [patientAge ? `${patientAge} Yrs` : '', patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : patient.gender || ''].filter(Boolean).join(', ');
-    const allergies = esc(draft.allergiesNote || patient.allergies?.join(', ') || 'None');
-    const currentMeds = esc(draft.currentMeds || 'None');
+    // Empty means nobody asked — print that, not 'None'. On a signed
+    // prescription 'None' asserts the patient has no allergies.
+    const allergies = esc(draft.allergiesNote || patient.allergies?.join(', ') || 'Not recorded');
+    const currentMeds = esc(draft.currentMeds || 'Not recorded');
     const consultTypeLabel = draft.consultationType === 'video' ? 'Video Consultation' : draft.consultationType === 'offline' ? 'In-Person Visit' : '';
 
     const patientHtml = `
@@ -674,10 +676,10 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
                   </div>
                 )}
                 <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>
-                  <strong>Drug Allergies</strong> • {draft.allergiesNote || (patient.allergies?.join(', ')) || 'None'}
+                  <strong>Drug Allergies</strong> • {draft.allergiesNote || (patient.allergies?.join(', ')) || 'Not recorded'}
                 </div>
                 <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                  <strong>Ongoing Medication</strong> • {draft.currentMeds || 'None'}
+                  <strong>Ongoing Medication</strong> • {draft.currentMeds || 'Not recorded'}
                 </div>
               </div>
               <div style={{ textAlign: 'right', fontSize: 12, color: '#475569', flexShrink: 0, whiteSpace: 'nowrap' }}>
