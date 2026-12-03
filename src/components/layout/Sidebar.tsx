@@ -228,7 +228,11 @@ export function Sidebar() {
       )}
 
       <aside className={cn(
-        'fixed left-0 top-0 h-screen flex flex-col z-40 transition-all duration-200',
+        // z-50 on mobile: the bottom nav is also fixed at z-40 and painted
+        // later, so at equal z it covered the bottom of the open drawer —
+        // exactly where Logout and Need help live. 100dvh, not 100vh, so the
+        // drawer fits the visible area under mobile browser chrome.
+        'fixed left-0 top-0 h-[100dvh] flex flex-col z-50 lg:z-40 transition-all duration-200',
         'bg-white border-r border-slate-100',
         sidebarCollapsed ? 'lg:w-16' : 'lg:w-60',
         'w-72',
@@ -402,9 +406,20 @@ export function Sidebar() {
         </div>
 
         {/* ── Logout ── */}
-        <div className="px-3 pb-4 border-t border-slate-100 pt-3">
+        <div className="px-3 pb-4 border-t border-slate-100 pt-3" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
           <button
-            onClick={() => { logout(); closeMobileSidebar(); }}
+            onClick={() => {
+              // Logging out clears this device's local store. Anything that
+              // never reached the server would be destroyed, so say so first.
+              const { outbox, recoverable } = useAppStore.getState();
+              const unsynced = outbox.length + recoverable.length;
+              if (unsynced > 0 && !window.confirm(
+                `${unsynced} record${unsynced > 1 ? 's' : ''} on this device ${unsynced > 1 ? 'have' : 'has'} not reached the server yet. ` +
+                'Logging out will delete them from this device.\n\nSign in again instead to keep them. Log out anyway?'
+              )) return;
+              logout();
+              closeMobileSidebar();
+            }}
             className={cn(
               'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors',
               'text-red-500 hover:bg-red-50 hover:text-red-600',
