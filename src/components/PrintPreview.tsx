@@ -177,15 +177,15 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     const consultTypeLabel = draft.consultationType === 'video' ? 'Video Consultation' : draft.consultationType === 'offline' ? 'In-Person Visit' : '';
 
     const patientHtml = `
-      <div style="padding:12px 20px 8px;display:flex;justify-content:space-between;align-items:flex-start;">
-        <div>
+      <div style="padding:12px 20px 8px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+        <div style="flex:1;min-width:0;">
           <div style="font-size:14px;font-weight:700;color:#0f172a;">${ptName}</div>
           <div style="font-size:12px;color:#64748b;margin-top:1px;">${esc(ptAgeGender)}</div>
           ${consultTypeLabel ? `<div style="font-size:11px;color:#0d9488;margin-top:3px;font-weight:600;">◉ ${esc(consultTypeLabel)}</div>` : ''}
           <div style="font-size:12px;color:#475569;margin-top:8px;"><strong>Drug Allergies</strong> • ${allergies}</div>
           <div style="font-size:12px;color:#475569;margin-top:2px;"><strong>Ongoing Medication</strong> • ${currentMeds}</div>
         </div>
-        <div style="text-align:right;font-size:12px;color:#475569;">
+        <div style="text-align:right;font-size:12px;color:#475569;flex-shrink:0;white-space:nowrap;">
           <strong>Date : ${esc(dateStr)}</strong>
           ${patient.mrn ? `<div style="color:#94a3b8;font-size:11px;margin-top:2px;">MRN: ${esc(patient.mrn)}</div>` : ''}
         </div>
@@ -421,36 +421,42 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
   function doPrint() {
     trackEvent('rx_printed', { rx_count: draft.rxRows.filter(r => r.drug.trim()).length });
     const html = buildPrintHtml();
-    // Use a hidden iframe so it works on mobile Safari (no popup blocking) and desktop.
+    // Render into an off-screen iframe sized like an A4 page, then open the
+    // system print dialog for it (printer, Save as PDF, AirPrint on iPhone).
+    // Earlier version: a 0x0 frame, print() fired twice (onload and a timer),
+    // and the frame removed 2s later — while a phone's print sheet was still
+    // open — which gave blank or failed prints. Now: print exactly once, after
+    // the logo/QR images load, and remove the frame only after printing ends.
     const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    Object.assign(iframe.style, {
+      position: 'fixed', left: '-10000px', top: '0', width: '794px', height: '1123px', border: '0',
+    });
     document.body.appendChild(iframe);
-    const doc = iframe.contentWindow?.document;
-    if (!doc) { document.body.removeChild(iframe); return; }
+    const win = iframe.contentWindow;
+    const doc = win?.document;
+    if (!win || !doc) { iframe.remove(); return; }
     doc.open();
     doc.write(html);
     doc.close();
-    const win = iframe.contentWindow!;
-    // Use onload instead of a fixed timeout — works on slow mobile connections
-    const cleanup = () => { setTimeout(() => { try { document.body.removeChild(iframe); } catch {} }, 2000); };
-    win.onload = () => {
+
+    let printed = false;
+    const remove = () => { try { iframe.remove(); } catch { /* already gone */ } };
+    const go = () => {
+      if (printed) return;
+      printed = true;
+      win.addEventListener('afterprint', () => setTimeout(remove, 500));
       win.focus();
       win.print();
-      cleanup();
     };
-    // Fallback: if onload doesn't fire within 1.5s, trigger print anyway
-    setTimeout(() => {
-      if (document.body.contains(iframe)) {
-        win.focus();
-        win.print();
-        cleanup();
-      }
-    }, 1500);
+    const pending = Array.from(doc.images).filter(img => !img.complete);
+    if (pending.length === 0) go();
+    else {
+      Promise.all(pending.map(img => new Promise(res => { img.onload = img.onerror = res; }))).then(go);
+      setTimeout(go, 3000); // don't let one slow image block printing
+    }
+    // Last-resort cleanup if afterprint never fires.
+    setTimeout(remove, 120000);
   }
 
   // Generate a PDF blob from the prescription HTML and share via Web Share API
@@ -544,29 +550,32 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     <div className="rx-print-modal fixed inset-0 z-50 flex bg-black/60" onClick={onClose}>
       <div className="ml-auto w-full max-w-2xl bg-white h-full overflow-y-auto shadow-2xl flex flex-col"
         onClick={e => e.stopPropagation()}>
-        {/* Preview toolbar */}
-        <div className="sticky top-0 bg-white border-b px-4 py-3 flex items-center justify-between z-10">
-          <span className="font-semibold text-slate-800">Prescription Preview</span>
-          <div className="flex items-center gap-2">
-            <button onClick={doPrint} className="btn-primary btn-sm">
-              <Printer className="w-3.5 h-3.5" /> Print / PDF
+        {/* Preview toolbar — two rows so it fits a phone: title + close, then
+            the actions sharing the width equally. One row used to overflow. */}
+        <div className="sticky top-0 bg-white border-b px-4 py-3 z-10 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-slate-800">Prescription Preview</span>
+            <div className="flex items-center gap-1.5">
+              {onEndConsult && (
+                <button onClick={onEndConsult} className="text-sm font-semibold px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-1.5 whitespace-nowrap transition-colors">
+                  End Consultation
+                </button>
+              )}
+              <button onClick={onClose} aria-label="Close preview" className="btn-ghost p-1.5 rounded-lg">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={doPrint} className="btn-primary btn-sm flex-1 justify-center whitespace-nowrap">
+              <Printer className="w-3.5 h-3.5" /> Print
             </button>
-            <button onClick={doSharePdf} className="btn-secondary btn-sm text-indigo-700 border-indigo-300 hover:bg-indigo-50">
+            <button onClick={doSharePdf} className="btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-indigo-700 border-indigo-300 hover:bg-indigo-50">
               <Share2 className="w-3.5 h-3.5" /> Share PDF
             </button>
             {onWhatsApp && (
-              <button onClick={() => { onClose(); onWhatsApp(); }} className="btn-secondary btn-sm text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+              <button onClick={() => { onClose(); onWhatsApp(); }} className="btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-emerald-700 border-emerald-300 hover:bg-emerald-50">
                 <Send className="w-3.5 h-3.5" /> WhatsApp
-              </button>
-            )}
-            {onEndConsult && (
-              <button onClick={onEndConsult} className="btn-sm text-sm font-semibold px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-1.5 transition-colors">
-                <X className="w-3.5 h-3.5" /> End Consultation
-              </button>
-            )}
-            {!onEndConsult && (
-              <button onClick={onClose} className="btn-ghost p-1.5 rounded-lg">
-                <X className="w-4 h-4" />
               </button>
             )}
           </div>
@@ -651,8 +660,10 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             </div>
 
             {/* ── Patient Info ── */}
-            <div style={{ padding: '12px 20px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
+            <div style={{ padding: '12px 20px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+              {/* Details may wrap; the date column keeps its natural width so it
+                  isn't squeezed to one word per line on a phone. */}
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{patient.name}</div>
                 <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
                   {[patientAge ? `${patientAge} Yrs` : '', patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : patient.gender || ''].filter(Boolean).join(', ')}
@@ -669,7 +680,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
                   <strong>Ongoing Medication</strong> • {draft.currentMeds || 'None'}
                 </div>
               </div>
-              <div style={{ textAlign: 'right', fontSize: 12, color: '#475569' }}>
+              <div style={{ textAlign: 'right', fontSize: 12, color: '#475569', flexShrink: 0, whiteSpace: 'nowrap' }}>
                 <strong>Date : {today}</strong>
                 {patient.mrn && <div style={{ color: '#94a3b8', fontSize: 11, marginTop: 2 }}>MRN: {patient.mrn}</div>}
               </div>

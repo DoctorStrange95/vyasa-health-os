@@ -78,7 +78,12 @@ export function DrugAutocomplete({ value, onChange, placeholder, autoFocus, curr
   }, []);
 
   useEffect(() => {
-    setOpen(merged.length > 0 || value.length >= 2);
+    // Only the field being typed in may open its suggestions. Rows are also
+    // filled programmatically (Ready-Mix, favourites, reopening a saved visit);
+    // opening on every value change left a dropdown open on each of those rows,
+    // with no blur ever coming to close them — they floated over the preview.
+    const focused = typeof document !== 'undefined' && document.activeElement === inputRef.current;
+    setOpen(focused && (merged.length > 0 || value.length >= 2));
     setCursor(0);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (value.length >= 2) {
