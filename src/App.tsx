@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useAuthStore, subscriptionIsActive } from '@/store/useAuthStore';
+import { useAuthStore, subscriptionIsActive, PAYWALL_DISMISSED_KEY } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PWAUpdateBanner } from '@/components/PWAUpdateBanner';
@@ -74,10 +74,10 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   // which is why it kept reappearing. sessionStorage means it shows once when
   // the app is opened and then stays out of the way until it is opened afresh.
   const [paywallDismissed, setPaywallDismissed] = useState(
-    () => { try { return sessionStorage.getItem('vyasa_paywall_dismissed') === '1'; } catch { return false; } }
+    () => { try { return sessionStorage.getItem(PAYWALL_DISMISSED_KEY) === '1'; } catch { return false; } }
   );
   const dismissPaywall = () => {
-    try { sessionStorage.setItem('vyasa_paywall_dismissed', '1'); } catch { /* private mode */ }
+    try { sessionStorage.setItem(PAYWALL_DISMISSED_KEY, '1'); } catch { /* private mode */ }
     setPaywallDismissed(true);
   };
 

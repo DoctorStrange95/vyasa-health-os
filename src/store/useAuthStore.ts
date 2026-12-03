@@ -70,6 +70,14 @@ export function subscriptionIsActive(paidAt: string | null): boolean {
   return Date.now() - new Date(paidAt).getTime() < 31 * 24 * 60 * 60 * 1000;
 }
 
+// "Remind me later" on the paywall is remembered per browser tab. Clearing it on
+// every login and logout makes the paywall show again after each sign-in, instead
+// of staying hidden for the rest of the tab once someone dismissed it.
+export const PAYWALL_DISMISSED_KEY = 'vyasa_paywall_dismissed';
+function resetPaywallDismissal() {
+  try { sessionStorage.removeItem(PAYWALL_DISMISSED_KEY); } catch { /* private mode */ }
+}
+
 const DEMO_STAFF: Record<Role, StaffUser> = {
   doctor:          { id: 1,  name: 'Dr. Arjun Mehta',  role: 'doctor',          email: 'arjun@vyasa.health',   specialty: 'Internal Medicine', department: 'Medicine' },
   clinic_admin:    { id: 9,  name: 'Dr. Nilanjan Roy',  role: 'clinic_admin',    email: 'nilanjan@vyasa.health', specialty: 'General Medicine',  department: 'OPD' },
@@ -122,6 +130,7 @@ export const useAuthStore = create<AuthState>()(
       // ─── Real backend login ────────────────────────────────────────────────
       login: async (email, password, geo) => {
         const data = await api.post<BackendAuthResponse>('/auth/login', { email, password, ...geo });
+        resetPaywallDismissal();
         setTokens(data.accessToken, data.refreshToken);
         const staffUser = toStaffUser(data.user);
         const backendConsent = (data.user as { consentGivenAt?: string | null }).consentGivenAt ?? null;
@@ -148,6 +157,7 @@ export const useAuthStore = create<AuthState>()(
       // ─── Real backend register ─────────────────────────────────────────────
       register: async (payload) => {
         const data = await api.post<BackendAuthResponse>('/auth/register', payload);
+        resetPaywallDismissal();
         setTokens(data.accessToken, data.refreshToken);
         set({
           user: toStaffUser(data.user),
@@ -177,6 +187,7 @@ export const useAuthStore = create<AuthState>()(
         }
 
         const r = result as BackendAuthResponse;
+        resetPaywallDismissal();
         setTokens(r.accessToken, r.refreshToken);
         const staffUser = toStaffUser(r.user);
         const backendConsent = (r.user as { consentGivenAt?: string | null }).consentGivenAt ?? null;
@@ -201,6 +212,7 @@ export const useAuthStore = create<AuthState>()(
 
       // ─── Complete Google registration (new user) ──────────────────────────
       completeGoogleRegister: async (payload) => {
+        resetPaywallDismissal();
         // Register with a random secure password (Google handles auth)
         const data = await api.post<BackendAuthResponse>('/auth/register', {
           ...payload,
@@ -223,6 +235,7 @@ export const useAuthStore = create<AuthState>()(
 
       // ─── Demo mode (no backend) ────────────────────────────────────────────
       loginAsDemo: (role) => {
+        resetPaywallDismissal();
         clearTokens();
         set({ user: DEMO_STAFF[role], token: 'demo', isDemo: true, approvalStatus: 'approved' });
         // Restore demo clinics so the pad/prescription system works in demo mode
@@ -236,6 +249,7 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
+        resetPaywallDismissal();
         const rt = localStorage.getItem('vyasa_refresh_token');
         if (rt) api.post('/auth/logout', { refreshToken: rt }).catch(() => {});
         clearTokens();
