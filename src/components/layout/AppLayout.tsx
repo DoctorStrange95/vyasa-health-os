@@ -8,6 +8,7 @@ import { ToastContainer } from '@/components/ui/Toast';
 import { QuickRegisterModal } from '@/components/QuickRegisterModal';
 import { QuickRxModal } from '@/components/QuickRxModal';
 import { ConsentModal } from '@/components/ConsentModal';
+import { PullToRefresh } from '@/components/PullToRefresh';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
@@ -122,7 +123,7 @@ export function AppLayout() {
             </a>
           </div>
         )}
-        <main className="flex-1 overflow-y-auto">
+        <PullToRefresh>
           {/* Extra bottom padding on mobile so content clears the bottom nav */}
           <div
             key={location.pathname}
@@ -132,7 +133,7 @@ export function AppLayout() {
           >
             <Outlet />
           </div>
-        </main>
+        </PullToRefresh>
         <AppFooter />
       </div>
 

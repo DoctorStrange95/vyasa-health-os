@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { User, Mail, Phone, Building2, Stethoscope, Edit3, Save, Shield, Key, Bell, CheckCircle2, Loader2, Globe, Copy, ExternalLink, MessageCircle, LogOut, Eye, EyeOff, Camera, Smartphone, AlertTriangle } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
@@ -61,6 +61,7 @@ export default function ProfilePage() {
   } | null>(null);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [pubLoading, setPubLoading] = useState(false);
+  const [pubLoadFailed, setPubLoadFailed] = useState(false);
   const [pubSaving, setPubSaving] = useState(false);
   const [pubSaved, setPubSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -94,15 +95,33 @@ export default function ProfilePage() {
     marketing: false,
   });
 
-  // Load public profile settings (always for doctor/clinic_admin roles)
-  useEffect(() => {
-    if (!['clinic_admin', 'doctor'].includes(user?.role ?? '') || !isApiEnabled()) return;
+  // Load public profile settings (always for doctor/clinic_admin roles).
+  // This form is server-only — nothing is cached locally — so a failed load
+  // renders every field blank, which reads as "my profile was wiped". The
+  // backend sleeps on Render's free tier and takes 30-50s to wake, so a
+  // single attempt loses that race regularly on a phone. Retry, and if it
+  // still fails say so instead of showing an empty form as though it were
+  // the truth.
+  const loadPubProfile = useCallback(() => {
+    if (!['clinic_admin', 'doctor'].includes(user?.role ?? '') || !isApiEnabled()) return () => {};
+    let cancelled = false;
     setPubLoading(true);
-    api.get<typeof pubProfile>('/auth/me/public-profile')
-      .then(data => setPubProfile(data))
-      .catch(() => {})
-      .finally(() => setPubLoading(false));
+    setPubLoadFailed(false);
+    const attempt = (n: number) => {
+      api.get<typeof pubProfile>('/auth/me/public-profile')
+        .then(data => { if (!cancelled) { setPubProfile(data); setPubLoading(false); } })
+        .catch(() => {
+          if (cancelled) return;
+          if (n < 3) { setTimeout(() => attempt(n + 1), 2000 * Math.pow(2, n)); return; }
+          setPubLoadFailed(true);
+          setPubLoading(false);
+        });
+    };
+    attempt(0);
+    return () => { cancelled = true; };
   }, [user?.role]);
+
+  useEffect(() => loadPubProfile(), [loadPubProfile]);
 
   // Immediately persist a single visibility/accepting field — no extra button click needed
   async function saveVisibilityField(field: 'public_profile_enabled' | 'accepting_patients' | 'show_reg_number', value: boolean) {
@@ -778,6 +797,23 @@ export default function ProfilePage() {
                     </div>
                   </div>
 
+                  {/* A failed load must never look like an empty profile. */}
+                  {pubLoadFailed && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                      <span className="text-amber-900 font-medium">
+                        Could not load your profile — these fields are blank because they did not load, not because they are empty.
+                      </span>
+                      <span className="text-amber-800">Do not save until it loads, or you may overwrite what is stored.</span>
+                      <button
+                        onClick={() => loadPubProfile()}
+                        className="font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-md px-3 py-1"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+
                   {/* Visibility toggles — auto-saved immediately on change */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="border-2 border-slate-200 rounded-xl p-4 relative">
@@ -1022,7 +1058,7 @@ export default function ProfilePage() {
                     </div>
                   )}
 
-                  <button onClick={handleSaveAll} disabled={saving || pubSaving || !isApiEnabled()}
+                  <button onClick={handleSaveAll} disabled={saving || pubSaving || pubLoadFailed || !isApiEnabled()}
                     className="btn-primary w-full">
                     {(saving || pubSaving) ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                     {(saving || pubSaving) ? 'Saving…' : 'Save & Publish All'}

@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { cn } from '@/lib/utils';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
+import { useSyncNow } from '@/lib/useSyncNow';
 
 interface BookingRequest {
   id: number;
@@ -33,9 +34,9 @@ interface TopbarProps {
 
 export function Topbar({ title, subtitle }: TopbarProps) {
   const { user, isDemo } = useAuthStore();
-  const { alerts, toggleMobileSidebar, refreshAppointments, patients, showToast } = useAppStore();
+  const { alerts, toggleMobileSidebar, refreshAppointments, patients } = useAppStore();
   const navigate = useNavigate();
-  const [syncing, setSyncing] = useState(false);
+  const { syncing, sync } = useSyncNow();
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
@@ -274,24 +275,7 @@ export function Topbar({ title, subtitle }: TopbarProps) {
             aria-label="Refresh data"
             title="Sync now"
             disabled={syncing}
-            onClick={async () => {
-              if (syncing) return;
-              setSyncing(true);
-              try {
-                const { usePadStore } = await import('@/store/usePadStore');
-                await Promise.all([
-                  useAppStore.getState().syncFromBackend(),
-                  refreshAppointments(),
-                  usePadStore.getState().syncPadFromApi(),
-                  usePadStore.getState().syncClinicsFromApi(),
-                ]);
-                showToast('Synced', 'success');
-              } catch (e) {
-                showToast(`Sync failed: ${e instanceof Error ? e.message : 'check connection'}`, 'error');
-              } finally {
-                setSyncing(false);
-              }
-            }}
+            onClick={() => { void sync(); }}
             className="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-500 disabled:opacity-60"
           >
             <RefreshCw className={cn('w-4 h-4', syncing && 'animate-spin')} />
