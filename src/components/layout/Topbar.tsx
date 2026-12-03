@@ -292,7 +292,7 @@ export function Topbar({ title, subtitle }: TopbarProps) {
                 setSyncing(false);
               }
             }}
-            className="hidden md:block p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-500 disabled:opacity-60"
+            className="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-500 disabled:opacity-60"
           >
             <RefreshCw className={cn('w-4 h-4', syncing && 'animate-spin')} />
           </button>
