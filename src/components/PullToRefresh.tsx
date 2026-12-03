@@ -89,7 +89,16 @@ export function PullToRefresh({ children, className }: { children: React.ReactNo
         </div>
       </div>
 
-      <div style={{ transform: `translateY(${offset}px)`, transition: pull === 0 ? 'transform 220ms ease' : 'none' }}>
+      {/* Only transform while the finger is actually down. Any transform —
+          even translateY(0) — makes this div the containing block for every
+          position:fixed descendant, which traps page modals inside the scroll
+          area instead of covering the screen. At rest it must be 'none'. */}
+      <div
+        style={{
+          transform: pull > 0 ? `translateY(${pull}px)` : 'none',
+          transition: pull === 0 ? 'transform 220ms ease' : 'none',
+        }}
+      >
         {children}
       </div>
     </main>
