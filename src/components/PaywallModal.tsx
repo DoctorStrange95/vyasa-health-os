@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X, CheckCircle2, Zap, Shield, Smartphone, Users, FileText,
   Activity, FlaskConical, MessageCircle, Lock, Star,
@@ -81,7 +82,11 @@ export function PaywallModal({ onClose }: Props) {
     rzp.open();
   }
 
-  return (
+  // Portalled to <body>: the modal is opened from places that sit inside a
+  // transformed ancestor (the sidebar slides in with translate), and any
+  // transform makes that ancestor the containing block for position:fixed —
+  // which squeezed the full-screen paywall into the 288px sidebar.
+  return createPortal(
     <div className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm">
       <div
         className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
@@ -166,5 +171,5 @@ export function PaywallModal({ onClose }: Props) {
 
       </div>
     </div>
-  );
+  , document.body);
 }
