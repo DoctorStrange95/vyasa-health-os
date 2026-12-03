@@ -46,7 +46,7 @@ interface LiveData {
   recent: { event_type: string; user_name: string; role: string; path: string; metadata: any; created_at: string }[];
 }
 interface Engagement { dau: number; wau: number; mau: number; stickiness: number; trend: { day: string; active_users: number; events: number }[]; }
-interface Feature { event_type: string; total: number; d1: number; d7: number; d30: number; users: number; }
+interface Feature { event_type: string; total: number; d1: number; d7: number; d30: number; users: number; users_d1?: number; users_d7?: number; users_d30?: number; }
 interface UserRow { user_id: number; user_name: string; role: string; last_seen: string; events_total: number; events_7d: number; sessions: number; active_days: number; errors: number; top_feature: string; }
 interface ErrorData { grouped: { message: string; count: number; users: number; last_seen: string }[]; recent: { user_id: number; user_name: string; role: string; path: string; metadata: any; created_at: string }[]; }
 interface Devices { browsers: Bucket[]; os: Bucket[]; device: Bucket[]; }
@@ -257,7 +257,8 @@ function AnalyticsDashboardInner() {
         <div className="space-y-2">
           {features.filter(f => f.event_type !== 'page_view').slice(0, 15).map(f => (
             <BarRow key={f.event_type} label={evLabel(f.event_type)} value={Number(f.d30)} max={featMax}
-              color={f.event_type === 'error' ? 'bg-rose-400' : 'bg-teal-500'} meta={`${fmt(Number(f.users))} users`} />
+              color={f.event_type === 'error' ? 'bg-rose-400' : 'bg-teal-500'}
+              meta={`${fmt(Number(f.users_d30 ?? f.users))} users`} />
           ))}
           {features.length === 0 && <div className="text-xs text-slate-400 py-4 text-center">No feature events yet — usage will appear as doctors work.</div>}
         </div>
