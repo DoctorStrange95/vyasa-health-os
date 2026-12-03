@@ -56,11 +56,20 @@ export function MobileBottomNav() {
     <nav
       className="lg:hidden fixed bottom-0 left-0 right-0 z-40 safe-area-pb"
       aria-label="Main navigation"
+      // The bar floats with a margin, so without this, page content scrolling
+      // past shows sharply through the gutters around it and reads as broken.
+      // Fading to the page background hides it cleanly while keeping the
+      // floating look.
+      style={{
+        background: 'linear-gradient(to top, rgb(248,250,252) 0%, rgb(248,250,252) 62%, rgba(248,250,252,0) 100%)',
+        pointerEvents: 'none',
+      }}
     >
       {/* Glass bar */}
       <div
         className="mx-2 mb-2 rounded-2xl"
         style={{
+          pointerEvents: 'auto', // re-enable; the fading wrapper disables them
           background: 'rgba(255,255,255,0.78)',
           backdropFilter: 'blur(24px) saturate(180%)',
           WebkitBackdropFilter: 'blur(24px) saturate(180%)',

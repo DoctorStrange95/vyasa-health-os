@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAuthStore } from '@/store/useAuthStore';
+import { useAuthStore, subscriptionIsActive } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -10,9 +10,10 @@ import {
   DollarSign, Receipt, UserCheck, BedDouble,
   BarChart3, ScrollText, Settings2, CalendarDays,
   ClipboardCheck, ShieldCheck, MessageSquare, Building2,
-  HelpCircle, ChevronDown, Menu, X, ArrowRightLeft,
+  HelpCircle, ChevronDown, Menu, X, ArrowRightLeft, Zap,
 } from 'lucide-react';
 import type { Role } from '@/types';
+import { PaywallModal } from '@/components/PaywallModal';
 
 interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
@@ -197,7 +198,9 @@ function roleSubtitle(role: Role, specialty?: string): string {
 }
 
 export function Sidebar() {
-  const { user, logout } = useAuthStore();
+  const { user, logout, subscriptionPaidAt } = useAuthStore();
+  const [showPaywall, setShowPaywall] = useState(false);
+  const subscriptionActive = subscriptionIsActive(subscriptionPaidAt);
   const { alerts, openQuickRegister, mobileSidebarOpen, closeMobileSidebar, sidebarCollapsed, toggleSidebar } = useAppStore();
   const location = useLocation();
   const navigate = useNavigate();
@@ -343,6 +346,27 @@ export function Sidebar() {
             </div>
           </div>
         </nav>
+
+        {showPaywall && <PaywallModal onClose={() => setShowPaywall(false)} />}
+
+        {/* ── Upgrade CTA ── */}
+        {!subscriptionActive && (
+          <div className={cn('px-3 pb-3', sidebarCollapsed && 'lg:px-2')}>
+            <button
+              onClick={() => { setShowPaywall(true); closeMobileSidebar(); }}
+              title="Upgrade to Vyasa Pro"
+              className={cn(
+                'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-sm font-bold',
+                'bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500',
+                'text-white transition-all shadow-sm active:scale-[0.98]',
+                sidebarCollapsed && 'lg:justify-center lg:px-2',
+              )}
+            >
+              <Zap className="w-4 h-4 flex-shrink-0" fill="white" />
+              <span className={cn(sidebarCollapsed && 'lg:hidden')}>Upgrade to Pro</span>
+            </button>
+          </div>
+        )}
 
         {/* ── Register Patient CTA ── */}
         {canRegisterPatient && (

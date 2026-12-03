@@ -62,6 +62,14 @@ export interface GoogleRegisterPayload {
   googleId?: string;
 }
 
+// A subscription counts as active for 31 days after the last payment.
+// Shared so the paywall gate and the sidebar's Upgrade button can never
+// disagree about whether a user has paid.
+export function subscriptionIsActive(paidAt: string | null): boolean {
+  if (!paidAt) return false;
+  return Date.now() - new Date(paidAt).getTime() < 31 * 24 * 60 * 60 * 1000;
+}
+
 const DEMO_STAFF: Record<Role, StaffUser> = {
   doctor:          { id: 1,  name: 'Dr. Arjun Mehta',  role: 'doctor',          email: 'arjun@vyasa.health',   specialty: 'Internal Medicine', department: 'Medicine' },
   clinic_admin:    { id: 9,  name: 'Dr. Nilanjan Roy',  role: 'clinic_admin',    email: 'nilanjan@vyasa.health', specialty: 'General Medicine',  department: 'OPD' },

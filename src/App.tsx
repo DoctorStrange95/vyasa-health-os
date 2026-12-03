@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useAuthStore } from '@/store/useAuthStore';
+import { useAuthStore, subscriptionIsActive } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PWAUpdateBanner } from '@/components/PWAUpdateBanner';
@@ -69,14 +69,19 @@ function Spinner() {
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, isDemo, subscriptionPaidAt } = useAuthStore();
   const { patients, loadDemo } = useAppStore();
-  const [paywallDismissed, setPaywallDismissed] = useState(false);
+  // Remembered for the browsing session, not just this component. It used to
+  // be plain state here, so any remount or page refresh re-showed the modal —
+  // which is why it kept reappearing. sessionStorage means it shows once when
+  // the app is opened and then stays out of the way until it is opened afresh.
+  const [paywallDismissed, setPaywallDismissed] = useState(
+    () => { try { return sessionStorage.getItem('vyasa_paywall_dismissed') === '1'; } catch { return false; } }
+  );
+  const dismissPaywall = () => {
+    try { sessionStorage.setItem('vyasa_paywall_dismissed', '1'); } catch { /* private mode */ }
+    setPaywallDismissed(true);
+  };
 
-  // Subscription valid if paid within the last 31 days
-  const subscriptionActive = (() => {
-    if (!subscriptionPaidAt) return false;
-    const paidMs = new Date(subscriptionPaidAt).getTime();
-    return Date.now() - paidMs < 31 * 24 * 60 * 60 * 1000;
-  })();
+  const subscriptionActive = subscriptionIsActive(subscriptionPaidAt);
 
   // Show paywall for ALL logged-in users (demo + real) who haven't subscribed
   const needsPaywall = !!user && !subscriptionActive && !paywallDismissed;
@@ -135,7 +140,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     <>
       {children}
       {needsPaywall && (
-        <PaywallModal onClose={() => setPaywallDismissed(true)} />
+        <PaywallModal onClose={dismissPaywall} />
       )}
     </>
   );

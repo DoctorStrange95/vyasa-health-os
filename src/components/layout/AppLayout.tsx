@@ -126,7 +126,9 @@ export function AppLayout() {
           {/* Extra bottom padding on mobile so content clears the bottom nav */}
           <div
             key={location.pathname}
-            className={cn('p-4 md:p-5 min-h-full animate-page-enter', hasMobileBottomNav && 'pb-20 lg:pb-5')}
+            // The floating nav is ~72px tall plus its own safe-area inset, so
+            // pb-20 left the last row sitting under it. pb-28 clears it.
+            className={cn('p-4 md:p-5 min-h-full animate-page-enter', hasMobileBottomNav && 'pb-28 lg:pb-5')}
           >
             <Outlet />
           </div>
