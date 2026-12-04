@@ -78,6 +78,17 @@ const cleanDrug = (name: string) =>
 const CONC_RE = /\s*\d+(?:\.\d+)?\s*(?:mg|mcg|IU|g)\s*\/\s*\d+(?:\.\d+)?\s*(?:mL|ml|L|g)\b/gi;
 const stripConc = (name: string) => name.replace(CONC_RE, '').replace(/\s+/g, ' ').trim();
 
+// "5 days" -> "5 days", "1 d" -> "1 day"; anything else is left as written.
+// The old regex /(day|days|d)/ matched "day" inside "days" and left the
+// trailing "s", printing "5 day(s)s".
+export function formatDuration(d?: string): string {
+  const t = (d ?? '').trim();
+  const m = /^(\d+)\s*(d|day|days)$/i.exec(t);
+  if (!m) return t;
+  const n = Number(m[1]);
+  return `${n} ${n === 1 ? 'day' : 'days'}`;
+}
+
 // One line for the printed Referral section, built from the consult page's
 // referral form (or a saved visit's referral). The printout only reads
 // draft.referredTo, which the consult page never filled — so a referral
@@ -118,6 +129,18 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     referral: true,
   });
   const [sectionsOpen, setSectionsOpen] = useState(false);
+
+  // A five-column medicine table can't fit a phone: names wrap to three lines
+  // and 'After food' splits in half. Below this width the on-screen preview
+  // lists each medicine on two lines instead; the printed A4 page keeps the table.
+  const NARROW = '(max-width: 520px)';
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
 
   function togglePs(key: keyof PrintSections) {
     setPs(s => ({ ...s, [key]: !s[key] }));
@@ -258,7 +281,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
         const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
         const timing = r.frequency || '';
-        const durationStr = r.duration ? r.duration.replace(/\s*(day|days|d)\s*/i, ' day(s)') : '';
+        const durationStr = formatDuration(r.duration);
         const dosage = [r.route !== 'Oral' && r.route ? r.route : '', r.instructions].filter(Boolean).join(' · ');
         return `
           <tr style="border-bottom:1px solid #f1f5f9;">
@@ -767,6 +790,29 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             {ps.rx && draft.rxRows.filter(r => r.drug.trim()).length > 0 && (
               <div style={{ padding: '14px 20px 0' }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>Medication Advised</div>
+                {narrow ? (
+                  <div>
+                    {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
+                      const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
+                      const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
+                      const details = [
+                        r.frequency,
+                        formatDuration(r.duration),
+                        r.route !== 'Oral' && r.route ? r.route : '',
+                        r.instructions,
+                      ].filter(Boolean).join(' · ');
+                      return (
+                        <div key={r.id} style={{ display: 'flex', gap: 10, padding: '9px 0', borderTop: i === 0 ? '1.5px solid #e2e8f0' : '1px solid #f1f5f9' }}>
+                          <div style={{ fontSize: 12, color: '#94a3b8', width: 16, flexShrink: 0, paddingTop: 1 }}>{i + 1}.</div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', lineHeight: 1.35 }}>{drugName}</div>
+                            {details && <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2, lineHeight: 1.4 }}>{details}</div>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
                 <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
                   <thead>
                     <tr style={{ borderBottom: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
@@ -780,7 +826,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
                       const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
                       const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
                       const dosage = [r.route !== 'Oral' && r.route ? r.route : '', r.instructions].filter(Boolean).join(' · ');
-                      const durationDisplay = r.duration ? r.duration.replace(/\s*(day|days|d)\s*/i, ' day(s)') : '';
+                      const durationDisplay = formatDuration(r.duration);
                       return (
                         <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                           <td style={{ padding: '8px 8px 8px 0', fontSize: 12, color: '#64748b', width: 40 }}>{i + 1}</td>
@@ -793,8 +839,9 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
                     })}
                   </tbody>
                 </table>
-                <div style={{ marginTop: 10, fontSize: 12, color: '#475569' }}>
-                  <strong>Substitution Instruction</strong><br />Apply the generic equivalent wherever applicable
+                )}
+                <div style={{ marginTop: 10, fontSize: 11.5, color: '#64748b' }}>
+                  <strong style={{ color: '#475569' }}>Substitution:</strong> apply the generic equivalent wherever applicable
                 </div>
               </div>
             )}
