@@ -39,6 +39,10 @@ export function MobileBottomNav() {
   const location = useLocation();
 
   if (!user) return null;
+  // The consultation page has its own fixed Save / Print Rx bar in this spot.
+  // Both are fixed to the bottom, and this one (z-40) used to cover it, so on a
+  // phone the only way to save a consultation was a small icon at the top.
+  if (location.pathname.startsWith('/app/consult')) return null;
   const items = NAV_BY_ROLE[user.role];
   if (!items) return null;
 

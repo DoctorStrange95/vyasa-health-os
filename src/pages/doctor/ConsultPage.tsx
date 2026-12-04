@@ -173,6 +173,9 @@ function PreviousVisitsPanel({ visits, labs }: { patientId: string; visits: Visi
 // Context that provides the current sectionOrder so Section/SortableItem can
 // look up their own CSS order index without prop drilling.
 const SectionOrderCtx = createContext<string[]>([]);
+// Quick mode shows only what most OPD visits need; the rest stays one tap away.
+const QUICK_SECTIONS = new Set(['s-cc', 's-dx', 's-rx', 's-advice']);
+const HiddenSectionsCtx = createContext<Set<string>>(new Set());
 
 function Section({ id, title, icon: Icon, filled, children, sectionIdx }: {
   id: string; title: string; icon: typeof Activity; filled: boolean; children: React.ReactNode; sectionIdx?: number;
@@ -184,6 +187,7 @@ function Section({ id, title, icon: Icon, filled, children, sectionIdx }: {
     attributes, listeners, setNodeRef, setActivatorNodeRef,
     transform, transition, isDragging,
   } = useSortable({ id });
+  const hiddenSections = useContext(HiddenSectionsCtx);
 
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -192,6 +196,8 @@ function Section({ id, title, icon: Icon, filled, children, sectionIdx }: {
     zIndex: isDragging ? 50 : undefined,
     order: idx >= 0 ? idx : (sectionIdx ?? 0),
   };
+
+  if (hiddenSections.has(id)) return null;
 
   return (
     <div ref={setNodeRef} style={style} className="card overflow-hidden" id={id}>
@@ -254,7 +260,7 @@ export default function ConsultPage() {
   const navigate = useNavigate();
   const { patients, appointments, queue, prescriptions, labOrders, vitals, visits, addPrescription, addVitals, upsertPatient, addVisit, updateVisit, updateAppointment, showToast, setVitals } = useAppStore();
   const { user } = useAuthStore();
-  const { settings: pad, clinics, recordPrescriptionUsage } = usePadStore();
+  const { settings: pad, clinics, recordPrescriptionUsage, consultLayout, setConsultLayout } = usePadStore();
   const [selectedClinicId, setSelectedClinicId] = useState<string>(clinics[0]?.id ?? '');
   const activeClinic = clinics.find(c => c.id === selectedClinicId) ?? clinics[0];
 
@@ -396,6 +402,7 @@ export default function ConsultPage() {
   const [saving, setSaving] = useState(false);
   const [autoSaved, setAutoSaved] = useState(false);
   const [showPrint, setShowPrint] = useState(false);
+  const [showAllSections, setShowAllSections] = useState(false);
   const [printFromSave, setPrintFromSave] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
   const [showAdmit, setShowAdmit] = useState(false);
@@ -941,6 +948,23 @@ export default function ConsultPage() {
   const patientAge = typeof patient.age === 'number' ? patient.age : '';
   const isIPD = patient.status === 'IPD' || patient.status === 'Critical';
 
+  // Quick mode (OPD only — IPD rounds need the full form). A section is never
+  // hidden once it holds data, e.g. vitals a nurse already recorded.
+  const sectionHasData: Record<string, boolean> = {
+    's-vitals': filled.vitals, 's-hopi': filled.history, 's-past': filled.pastHistory,
+    's-exam': filled.exam || filled.specialty, 's-inv': filled.labs,
+    's-vax': vaccines.length > 0, 's-proc': procedures.length > 0, 's-attach': attachments.length > 0,
+  };
+  const quickHideable = consultLayout === 'quick' && !isIPD
+    ? Object.keys(sectionHasData).filter(sid => !QUICK_SECTIONS.has(sid) && !sectionHasData[sid])
+    : [];
+  const hiddenSections = new Set(showAllSections ? [] : quickHideable);
+
+  // Medicines from the most recent earlier visit, for "Repeat last Rx".
+  const lastVisitWithRx = [...(visits[patientId ?? ''] ?? [])]
+    .filter(v => v.id !== editVisitId && Array.isArray(v.drugs) && v.drugs.some(d => d.drug?.trim()))
+    .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
+
   return (
     <div className="flex flex-col h-full">
       {/* ─── Sticky header ─────────────────────────────────────────────────── */}
@@ -1065,7 +1089,7 @@ export default function ConsultPage() {
               { id: 's-rx',      label: 'Prescription',   dot: filled.rx },
               { id: 's-vax',     label: 'Vaccines',       dot: vaccines.length > 0 },
               { id: 's-proc',    label: 'Procedures',     dot: procedures.length > 0 },
-            ].map(s => (
+            ].filter(s => !hiddenSections.has(s.id)).map(s => (
               <button
                 key={s.id}
                 type="button"
@@ -1158,9 +1182,39 @@ export default function ConsultPage() {
           </div>
         )}
 
+        {!isIPD && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5" role="group" aria-label="Consultation layout">
+              {(['quick', 'full'] as const).map(l => (
+                <button key={l} type="button"
+                  onClick={() => { setConsultLayout(l); setShowAllSections(false); }}
+                  className={cn('px-3 py-1 rounded-md text-xs font-semibold transition-colors',
+                    consultLayout === l ? 'bg-teal-600 text-white' : 'text-slate-500 hover:text-slate-700')}>
+                  {l === 'quick' ? '⚡ Quick' : 'Full form'}
+                </button>
+              ))}
+            </div>
+            {consultLayout === 'quick' && quickHideable.length > 0 && (
+              showAllSections ? (
+                <button type="button" onClick={() => setShowAllSections(false)} className="text-xs font-semibold text-teal-700 hover:underline">
+                  Back to essentials
+                </button>
+              ) : (
+                <span className="text-xs text-slate-500">
+                  Essentials only ·{' '}
+                  <button type="button" onClick={() => setShowAllSections(true)} className="font-semibold text-teal-700 hover:underline">
+                    + {quickHideable.length} more sections
+                  </button>
+                </span>
+              )
+            )}
+          </div>
+        )}
+
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={sectionOrder} strategy={verticalListSortingStrategy}>
             <SectionOrderCtx.Provider value={sectionOrder}>
+            <HiddenSectionsCtx.Provider value={hiddenSections}>
             {/* sections rendered in sectionOrder — CSS order drives visual position */}
             <div className="flex flex-col gap-3">
 
@@ -1605,6 +1659,23 @@ export default function ConsultPage() {
                 placeholder="Type medications patient is already taking…"
               />
             </div>
+            {lastVisitWithRx && (
+              <button type="button"
+                onClick={() => {
+                  const have = new Set(draft.rxRows.map(r => r.drug.trim().toLowerCase()).filter(Boolean));
+                  const rows = lastVisitWithRx.drugs
+                    .filter(d => d.drug?.trim() && !have.has(d.drug.trim().toLowerCase()))
+                    .map(d => ({ ...BLANK_RX_ROW(), form: (d.form ?? 'Tab') as RxRow['form'], drug: d.drug, dose: d.dose ?? '', strength: d.strength ?? '', puffs: d.puffs ?? '', route: d.route ?? 'Oral', frequency: d.frequency ?? 'OD', duration: d.duration ?? '5 days', instructions: d.instructions ?? '' }));
+                  if (rows.length) set('rxRows', [...draft.rxRows.filter(r => r.drug.trim()), ...rows]);
+                  trackEvent('rx_repeat_last', { meds: rows.length });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-teal-300 hover:bg-teal-50 transition-colors">
+                ↻ Repeat last Rx
+                <span className="font-normal text-slate-400">
+                  · {lastVisitWithRx.drugs.filter(d => d.drug?.trim()).length} meds · {new Date(lastVisitWithRx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                </span>
+              </button>
+            )}
             <ReadyMixPanel
               diagnosis={draft.diagnosis}
               currentRx={draft.rxRows.filter(r => r.drug.trim()).map(r => ({ drug: r.drug, dose: r.dose, route: r.route, frequency: r.frequency, duration: r.duration, instructions: r.instructions }))}
@@ -2056,9 +2127,15 @@ export default function ConsultPage() {
             {!isIPD && (
               <div>
                 <label className="text-xs font-medium text-slate-600 mb-1 block">Follow-up In</label>
-                <select value={draft.followUp} onChange={e => set('followUp', e.target.value)} className="input w-full">
-                  {FOLLOW_UPS.map(f => <option key={f}>{f}</option>)}
-                </select>
+                <div className="flex flex-wrap gap-1.5">
+                  {FOLLOW_UPS.map(f => (
+                    <button key={f} type="button" onClick={() => set('followUp', f)}
+                      className={cn('px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors',
+                        draft.followUp === f ? 'border-teal-500 bg-teal-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-teal-300')}>
+                      {f}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             {!isIPD && (
@@ -2090,6 +2167,7 @@ export default function ConsultPage() {
         {/* Action row — REMOVED from here, now a fixed bottom bar below */}
 
             </div>{/* space-y-3 */}
+            </HiddenSectionsCtx.Provider>
             </SectionOrderCtx.Provider>
           </SortableContext>
         </DndContext>

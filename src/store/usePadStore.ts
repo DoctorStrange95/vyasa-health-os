@@ -87,6 +87,9 @@ interface PadStore {
   clinics: Clinic[];
   favDrugs: FavDrug[];
   favPrescriptions: FavPrescription[];
+  // Consultation page layout. Server-backed so it follows the doctor across devices.
+  consultLayout: 'quick' | 'full';
+  setConsultLayout: (l: 'quick' | 'full') => void;
   setSettings: (s: Partial<PadSettings>) => void;
   setESign: (url: string) => void;
   resetSettings: () => void;
@@ -108,6 +111,11 @@ export const usePadStore = create<PadStore>()(
       clinics: [],        // real users start empty; demo data set via loginAsDemo
       favDrugs: [],
       favPrescriptions: [],
+      consultLayout: 'full',
+      setConsultLayout: (l) => {
+        set({ consultLayout: l });
+        if (isApiEnabled()) withRetry(() => api.patch('/clinics/pad/consult-layout', { layout: l }), 'consult layout');
+      },
       setESign: (url) => {
         set({ eSignUrl: url });
         // Persist to backend so the signature survives across devices
@@ -236,8 +244,9 @@ export const usePadStore = create<PadStore>()(
               theme:       d.theme       !== undefined ? (d.theme as PadSettings['theme']) : s.theme,
               customFields: cf,
             };
+            const layout = d.consultLayout === 'quick' || d.consultLayout === 'full' ? d.consultLayout : state.consultLayout;
             // Backend wins if it has an esign; otherwise keep local
-            return { eSignUrl: remoteESign || state.eSignUrl, settings: merged };
+            return { eSignUrl: remoteESign || state.eSignUrl, settings: merged, consultLayout: layout };
           });
 
           // If backend has no esign but this device does, push it up so other devices get it
