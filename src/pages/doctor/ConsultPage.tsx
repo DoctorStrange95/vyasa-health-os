@@ -1072,7 +1072,29 @@ export default function ConsultPage() {
             <div className="h-full rounded-full bg-teal-500 transition-all duration-500" style={{ width: `${completePct}%` }} />
           </div>
           <span className="text-xs text-slate-500 flex-shrink-0">{completePct}%</span>
-          <span className="text-xs text-slate-400 flex-shrink-0">· Diagnosis required, rest optional</span>
+          <span className="hidden lg:inline text-xs text-slate-400 flex-shrink-0">· Diagnosis required, rest optional</span>
+          {/* Quick / Full switch — in the sticky header so it stays in reach while scrolling */}
+          {!isIPD && (
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5" role="group" aria-label="Consultation layout">
+                {(['quick', 'full'] as const).map(l => (
+                  <button key={l} type="button" aria-pressed={consultLayout === l}
+                    onClick={() => { setConsultLayout(l); setShowAllSections(false); }}
+                    className={cn('px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap',
+                      consultLayout === l ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
+                    {l === 'quick' ? '⚡ Quick' : 'Full'}
+                  </button>
+                ))}
+              </div>
+              {consultLayout === 'quick' && quickHideable.length > 0 && (
+                <button type="button" onClick={() => setShowAllSections(v => !v)}
+                  title={showAllSections ? 'Back to essentials' : `Show ${quickHideable.length} more sections`}
+                  className="px-2 py-1 rounded-lg border border-teal-200 bg-teal-50 text-xs font-semibold text-teal-700 hover:bg-teal-100 whitespace-nowrap">
+                  {showAllSections ? 'Less' : `+${quickHideable.length}`}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ── Section navigation chips ── */}
@@ -1179,35 +1201,6 @@ export default function ConsultPage() {
           <div className="flex items-center gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 text-sm text-amber-800 mb-3">
             <CheckCircle2 className="w-4 h-4 text-amber-500 flex-shrink-0" />
             <span><strong>Editing today's consultation</strong> — changes will update the existing record, not create a new one.</span>
-          </div>
-        )}
-
-        {!isIPD && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5" role="group" aria-label="Consultation layout">
-              {(['quick', 'full'] as const).map(l => (
-                <button key={l} type="button"
-                  onClick={() => { setConsultLayout(l); setShowAllSections(false); }}
-                  className={cn('px-3 py-1 rounded-md text-xs font-semibold transition-colors',
-                    consultLayout === l ? 'bg-teal-600 text-white' : 'text-slate-500 hover:text-slate-700')}>
-                  {l === 'quick' ? '⚡ Quick' : 'Full form'}
-                </button>
-              ))}
-            </div>
-            {consultLayout === 'quick' && quickHideable.length > 0 && (
-              showAllSections ? (
-                <button type="button" onClick={() => setShowAllSections(false)} className="text-xs font-semibold text-teal-700 hover:underline">
-                  Back to essentials
-                </button>
-              ) : (
-                <span className="text-xs text-slate-500">
-                  Essentials only ·{' '}
-                  <button type="button" onClick={() => setShowAllSections(true)} className="font-semibold text-teal-700 hover:underline">
-                    + {quickHideable.length} more sections
-                  </button>
-                </span>
-              )
-            )}
           </div>
         )}
 
