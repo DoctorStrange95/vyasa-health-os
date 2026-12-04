@@ -43,6 +43,9 @@ interface AppState {
   setLabOrders: (patientId: string, labs: LabOrder[]) => void;
   addLabOrder: (lab: LabOrder) => void;
   updateLabResult: (id: string, patientId: string, patch: Partial<Pick<LabOrder, 'result' | 'unit' | 'refRange' | 'critical' | 'resultTime' | 'reportDataUrl' | 'status'>>) => void;
+  /** Save a result (values, report, notes). Creates the order first if the server has never seen it,
+   *  e.g. a test written in a consultation's Investigations box. */
+  saveLabResult: (lab: LabOrder, patch: Partial<LabOrder>) => void;
   setNursingNotes: (patientId: string, notes: NursingNote[]) => void;
   addNursingNote: (note: NursingNote) => void;
   setChatMessages: (patientId: string, msgs: ChatMessage[]) => void;
@@ -322,6 +325,40 @@ export const useAppStore = create<AppState>()(
           reportDataUrl: patch.reportDataUrl, status: patch.status ?? 'resulted',
         }, label: 'Lab result' })
       );
+    });
+  },
+  saveLabResult: (lab, patch) => {
+    const known = (get().labOrders[lab.patientId] || []).some(l => l.id === lab.id);
+    // The report file stays out of the persisted store; the list only needs to know one exists.
+    const { reportDataUrl, ...rest } = patch;
+    if (reportDataUrl) import('@/lib/labs').then(m => m.cacheReport(lab.id, reportDataUrl));
+    const localPatch: Partial<LabOrder> = { ...rest, ...(reportDataUrl !== undefined ? { hasReport: !!reportDataUrl } : {}) };
+    set(s => {
+      const list = s.labOrders[lab.patientId] || [];
+      const next = known
+        ? list.map(l => l.id === lab.id ? { ...l, ...localPatch, reportDataUrl: undefined } : l)
+        : [{ ...lab, ...localPatch, reportDataUrl: undefined }, ...list];
+      return { labOrders: { ...s.labOrders, [lab.patientId]: next } };
+    });
+    // Only fields actually being changed are sent, so the server keeps the rest (e.g. an earlier report).
+    const body: Record<string, unknown> = {};
+    for (const k of ['result', 'unit', 'refRange', 'critical', 'params', 'notes', 'labName', 'reportDate', 'reportDataUrl', 'resultTime', 'status'] as const) {
+      if (k in patch) body[k] = patch[k as keyof LabOrder] ?? null;
+    }
+    body.status = patch.status ?? 'resulted';
+    body.resultTime = patch.resultTime ?? new Date().toISOString();
+    const order = { id: lab.id, patientId: lab.patientId, testName: lab.testName, panel: lab.panel, orderedBy: lab.orderedBy,
+      orderedAt: lab.orderedAt, status: 'ordered', urgency: lab.urgency };
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(async () => {
+        // Creating is a no-op if the order already exists, so a missing order can never swallow the result.
+        await api.post('/labs', order);
+        await api.patch(`/labs/${lab.id}/result`, body);
+      }, 'lab result', () => {
+        get().enqueueOutbox({ key: `lab:${lab.id}`, method: 'post', path: '/labs', body: order, label: 'Lab order' });
+        get().enqueueOutbox({ key: `labresult:${lab.id}`, method: 'patch', path: `/labs/${lab.id}/result`, body, label: 'Lab result' });
+      }, () => get().showToast(`Could not save the ${lab.testName} result. Please try again.`, 'error'));
     });
   },
   setNursingNotes: (pid, notes) => set(s => ({ nursingNotes: { ...s.nursingNotes, [pid]: notes } })),

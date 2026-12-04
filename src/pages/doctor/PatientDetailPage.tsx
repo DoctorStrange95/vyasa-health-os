@@ -1,16 +1,18 @@
 import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { buildExamSummary, hasBodyExam } from '@/lib/examModel';
 import { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Activity, Pill, FlaskConical, MessageSquare, ClipboardList, FileText, Info, Send, Plus, AlertTriangle, Printer, History, Syringe, Scissors, Camera, Skull, Calendar, MoreVertical, Upload, CheckCircle2, AlertCircle, Eye, Trash2 } from 'lucide-react';
+import { ArrowLeft, Activity, Pill, FlaskConical, MessageSquare, ClipboardList, FileText, Info, Send, Plus, AlertTriangle, Printer, History, Syringe, Scissors, Camera, Skull, Calendar, MoreVertical, Trash2 } from 'lucide-react';
 import { useAppStore, uid, nowIso } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { api, isApiEnabled } from '@/lib/api';
 import { connectSocket, joinPatientRoom, leavePatientRoom, emitChatMessage } from '@/lib/socket';
 import { usePadStore } from '@/store/usePadStore';
 import { PrintPreview, formatReferral } from '@/components/PrintPreview';
-import { PriorityBadge, StatusBadge, LabStatusBadge } from '@/components/ui/Badge';
+import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
 import { ScheduleModal } from '@/components/ScheduleModal';
 import { PatientOverview } from '@/components/patient/PatientOverview';
+import { LabsPanel } from '@/components/patient/LabsPanel';
+import { normalizeLab, cacheReport } from '@/lib/labs';
 import { Modal } from '@/components/ui/Modal';
 import { cn, formatDateTime } from '@/lib/utils';
 import type { AppointmentEntry, LabOrder } from '@/types';
@@ -19,7 +21,7 @@ type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' |
 
 export default function PatientDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, appointments, nursingPhotos, addVitals, addPrescription, addLabOrder, updateLabResult, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits } = useAppStore();
+  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, appointments, nursingPhotos, addVitals, addPrescription, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -52,14 +54,13 @@ export default function PatientDetailPage() {
       })));
     }).catch(() => {});
     api.get<any[]>(`/labs/patient/${id}`).then(rows => {
-      if (rows.length > 0) setLabOrders(id, rows.map(r => ({
-        id: r.id, patientId: r.patient_id, testName: r.test_name, panel: r.panel ?? '',
-        orderedBy: r.ordered_by ?? '', orderedAt: r.ordered_at ?? r.created_at,
-        status: r.status ?? 'ordered', urgency: r.urgency ?? 'routine',
-        result: r.result ?? '', unit: r.unit ?? '', refRange: r.ref_range ?? '',
-        critical: r.critical ?? false, resultTime: r.result_time ?? '',
-        reportDataUrl: r.report_data_url ?? '',
-      })));
+      if (!rows.length) return;
+      // Report files are kept in memory, not in the persisted store.
+      setLabOrders(id, rows.map(r => {
+        const l = normalizeLab(r);
+        if (l.reportDataUrl) { cacheReport(l.id, l.reportDataUrl); l.reportDataUrl = undefined; }
+        return l;
+      }));
     }).catch(() => {});
     // Visits for this patient — includes orphaned visits saved with empty clinic_id (solo practice)
     api.get<any[]>(`/visits/patient/${id}`).then(rows => {
@@ -149,7 +150,7 @@ export default function PatientDetailPage() {
     .flatMap(v =>
       String(v.investigation).split(/[,\n]+/).map((t: string) => t.trim()).filter(Boolean).map((t: string, i: number) => ({
         id: `visit-lab-${v.id}-${i}`, patientId: id!, testName: t, panel: '',
-        orderedBy: v.doctorName ?? 'Doctor', orderedAt: v.date, status: 'ordered',
+        orderedBy: v.doctorName ?? 'Doctor', orderedAt: v.date, status: 'ordered' as const, urgency: 'routine' as const,
       }))
     )
     .filter(l => !rawLabIds.has(l.id));
@@ -342,7 +343,7 @@ export default function PatientDetailPage() {
       {tab === 'history' && <VisitsTab visits={visits[id!] ?? []} patient={patient} />}
       {tab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} />}
       {tab === 'prescriptions' && <PrescriptionsTab rx={ptRx} patientId={id!} doctorName={user?.name || ''} onAdd={addPrescription} showToast={showToast} readOnly={isNurse} />}
-      {tab === 'labs' && <LabsTab labs={ptLabs} patientId={id!} doctorName={user?.name || ''} onAdd={addLabOrder} onUpdateResult={updateLabResult} showToast={showToast} readOnly={isNurse} />}
+      {tab === 'labs' && <LabsPanel labs={ptLabs as LabOrder[]} patientId={id!} doctorName={user?.name || ''} readOnly={isNurse} />}
       {tab === 'appointments' && (
         <AppointmentsTab
           appointments={appointments.filter(a => a.patientId === id)}
@@ -1115,221 +1116,6 @@ function PrescriptionsTab({ rx, patientId, doctorName, onAdd, showToast, readOnl
           <div>
             <label className="label">Instructions</label>
             <input className="input" placeholder="e.g. With food, After meals" value={form.instructions} onChange={e => setForm(f => ({ ...f, instructions: e.target.value }))} />
-          </div>
-        </div>
-      </Modal>
-    </div>
-  );
-}
-
-// ─── Tab: Labs ────────────────────────────────────────────────────────────────
-
-function LabsTab({ labs, patientId, doctorName, onAdd, onUpdateResult, showToast, readOnly }: {
-  labs: any[]; patientId: string; doctorName: string;
-  onAdd: (l: any) => void;
-  onUpdateResult: (id: string, patientId: string, patch: any) => void;
-  showToast: (m: string, t?: any) => void;
-  readOnly?: boolean;
-}) {
-  const [orderOpen, setOrderOpen] = useState(false);
-  const [resultOpen, setResultOpen] = useState(false);
-  const [activeLab, setActiveLab] = useState<any>(null);
-  const [orderForm, setOrderForm] = useState({ testName: '', panel: '' });
-  const [resultForm, setResultForm] = useState({ result: '', unit: '', refRange: '', critical: false, reportDataUrl: '' });
-
-  const COMMON = ['CBC', 'LFT', 'RFT', 'KFT', 'Blood Sugar (F/PP)', 'HbA1c', 'Lipid Profile', 'Thyroid (T3/T4/TSH)', 'S. Vitamin B12', 'S. Vitamin D', 'Urine R/M', 'Blood Culture', 'ECG', 'Chest X-Ray', 'USG Abdomen', '2D Echo', 'ABG'];
-
-  function submitOrder() {
-    if (!orderForm.testName) return;
-    onAdd({ id: uid(), patientId, testName: orderForm.testName, panel: orderForm.panel, orderedBy: doctorName, orderedAt: nowIso(), status: 'ordered' });
-    showToast('Lab order placed', 'success');
-    setOrderOpen(false);
-    setOrderForm({ testName: '', panel: '' });
-  }
-
-  function openResultModal(lab: any) {
-    setActiveLab(lab);
-    setResultForm({
-      result: lab.result || '',
-      unit: lab.unit || '',
-      refRange: lab.refRange || '',
-      critical: lab.critical || false,
-      reportDataUrl: lab.reportDataUrl || '',
-    });
-    setResultOpen(true);
-  }
-
-  function submitResult() {
-    if (!activeLab) return;
-    onUpdateResult(activeLab.id, patientId, {
-      result: resultForm.result || null,
-      unit: resultForm.unit || null,
-      refRange: resultForm.refRange || null,
-      critical: resultForm.critical,
-      reportDataUrl: resultForm.reportDataUrl || null,
-      resultTime: nowIso(),
-      status: 'resulted',
-    });
-    showToast('Result saved', 'success');
-    setResultOpen(false);
-    setActiveLab(null);
-  }
-
-  function handleReportUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setResultForm(f => ({ ...f, reportDataUrl: reader.result as string }));
-    reader.readAsDataURL(file);
-    e.target.value = '';
-  }
-
-  const pending = labs.filter(l => !l.result);
-
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400">{labs.length} test{labs.length !== 1 ? 's' : ''}</span>
-          {pending.length > 0 && <span className="text-xs bg-amber-100 text-amber-700 font-semibold px-2 py-0.5 rounded-full">{pending.length} pending</span>}
-        </div>
-        {!readOnly && (
-          <button onClick={() => setOrderOpen(true)} className="btn-primary btn-sm">
-            <Plus className="w-4 h-4" /> Order Lab
-          </button>
-        )}
-      </div>
-
-      {labs.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-14 text-center">
-          <FlaskConical className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-          <p className="text-sm text-slate-400">No lab orders yet</p>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {labs.map(l => (
-            <div key={l.id} className={cn('rounded-2xl border bg-white overflow-hidden transition-all', l.critical ? 'border-red-200' : 'border-slate-200')}>
-              <div className="flex items-start gap-3 px-4 py-3">
-                {/* Icon */}
-                <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5',
-                  l.result ? (l.critical ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600') : 'bg-slate-100 text-slate-400')}>
-                  {l.result ? (l.critical ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />) : <FlaskConical className="w-4 h-4" />}
-                </div>
-
-                {/* Content */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2 flex-wrap">
-                    <div>
-                      <span className="text-sm font-bold text-slate-900">{l.testName}</span>
-                      {l.panel && <span className="text-xs text-slate-400 ml-1.5">({l.panel})</span>}
-                    </div>
-                    <LabStatusBadge status={l.status} />
-                  </div>
-
-                  {/* Result display */}
-                  {l.result ? (
-                    <div className={cn('mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5')}>
-                      <span className={cn('text-base font-black', l.critical ? 'text-red-600' : 'text-slate-900')}>
-                        {l.result} {l.unit}
-                      </span>
-                      {l.refRange && <span className="text-xs text-slate-400">Ref: {l.refRange}</span>}
-                      {l.critical && <span className="text-[10px] font-bold bg-red-100 text-red-700 px-2 py-0.5 rounded-full">CRITICAL</span>}
-                      {l.reportDataUrl && (
-                        <a href={l.reportDataUrl} target="_blank" rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-600 hover:text-teal-700 cursor-pointer">
-                          <Eye className="w-3 h-3" /> View Report
-                        </a>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-400 mt-1">Awaiting result</p>
-                  )}
-
-                  <div className="flex items-center justify-between mt-2 flex-wrap gap-2">
-                    <span className="text-[10px] text-slate-400">{l.orderedBy} · {formatDateTime(l.orderedAt)}</span>
-                    {!readOnly && (
-                      <button onClick={() => openResultModal(l)}
-                        className="text-xs font-semibold text-teal-600 hover:text-teal-700 bg-teal-50 hover:bg-teal-100 px-3 py-1 rounded-lg transition-colors cursor-pointer">
-                        {l.result ? 'Edit Result' : 'Enter Result'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Order modal */}
-      <Modal open={orderOpen} onClose={() => setOrderOpen(false)} title="Order Lab Test"
-        footer={<><button onClick={() => setOrderOpen(false)} className="btn-secondary">Cancel</button><button onClick={submitOrder} className="btn-primary">Order</button></>}>
-        <div className="space-y-4">
-          <div>
-            <label className="label">Test Name *</label>
-            <input className="input" placeholder="e.g. CBC" value={orderForm.testName} onChange={e => setOrderForm(f => ({ ...f, testName: e.target.value }))} />
-          </div>
-          <div>
-            <label className="label">Common Tests</label>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {COMMON.map(t => (
-                <button key={t} onClick={() => setOrderForm(f => ({ ...f, testName: t }))}
-                  className={cn('text-xs px-3 py-1.5 rounded-xl border font-medium transition-colors cursor-pointer',
-                    orderForm.testName === t ? 'bg-teal-500 text-white border-teal-500' : 'bg-white border-slate-200 text-slate-600 hover:border-teal-300 hover:text-teal-700')}>
-                  {t}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="label">Panel / Category (optional)</label>
-            <input className="input" placeholder="e.g. Haematology" value={orderForm.panel} onChange={e => setOrderForm(f => ({ ...f, panel: e.target.value }))} />
-          </div>
-        </div>
-      </Modal>
-
-      {/* Result entry modal */}
-      <Modal open={resultOpen} onClose={() => setResultOpen(false)} title={`Enter Result — ${activeLab?.testName ?? ''}`}
-        footer={<><button onClick={() => setResultOpen(false)} className="btn-secondary">Cancel</button><button onClick={submitResult} className="btn-primary">Save Result</button></>}>
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="label">Result Value</label>
-              <input className="input" placeholder="e.g. 12.5, Normal, Positive" value={resultForm.result} onChange={e => setResultForm(f => ({ ...f, result: e.target.value }))} />
-            </div>
-            <div>
-              <label className="label">Unit</label>
-              <input className="input" placeholder="e.g. g/dL, mg/dL" value={resultForm.unit} onChange={e => setResultForm(f => ({ ...f, unit: e.target.value }))} />
-            </div>
-          </div>
-          <div>
-            <label className="label">Reference Range</label>
-            <input className="input" placeholder="e.g. 11.5–16.5 g/dL" value={resultForm.refRange} onChange={e => setResultForm(f => ({ ...f, refRange: e.target.value }))} />
-          </div>
-          <label className="flex items-center gap-3 cursor-pointer group">
-            <input type="checkbox" checked={resultForm.critical}
-              onChange={e => setResultForm(f => ({ ...f, critical: e.target.checked }))}
-              className="w-4 h-4 accent-red-500" />
-            <span className="text-sm font-medium text-slate-700">Mark as Critical / Abnormal</span>
-          </label>
-          <div>
-            <label className="label">Upload Report (optional)</label>
-            <label className={cn('flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-5 cursor-pointer transition-colors',
-              resultForm.reportDataUrl ? 'border-teal-300 bg-teal-50' : 'border-slate-200 hover:border-teal-300 bg-slate-50')}>
-              {resultForm.reportDataUrl ? (
-                <>
-                  <CheckCircle2 className="w-6 h-6 text-teal-500" />
-                  <span className="text-xs font-semibold text-teal-700">Report uploaded</span>
-                  <span className="text-[10px] text-slate-400">Click to replace</span>
-                </>
-              ) : (
-                <>
-                  <Upload className="w-6 h-6 text-slate-300" />
-                  <span className="text-xs text-slate-500">Upload PDF or image report</span>
-                </>
-              )}
-              <input type="file" accept="image/*,application/pdf" onChange={handleReportUpload} className="hidden" />
-            </label>
           </div>
         </div>
       </Modal>

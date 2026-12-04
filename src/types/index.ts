@@ -164,7 +164,19 @@ export interface LabOrder {
   refRange?: string;
   critical?: boolean;
   resultTime?: string;
-  reportDataUrl?: string;
+  reportDataUrl?: string;   // only while freshly uploaded / opened; lists carry hasReport
+  hasReport?: boolean;
+  params?: LabParam[];      // multi-value results, e.g. CBC → Hb, TLC, platelets
+  notes?: string;           // doctor's comment / interpretation
+  labName?: string;         // lab or diagnostic centre
+  reportDate?: string;      // YYYY-MM-DD on the report
+}
+
+export interface LabParam {
+  name: string;
+  value: string;
+  unit?: string;
+  ref?: string;
 }
 
 // ─── Notes ───────────────────────────────────────────────────────────────────

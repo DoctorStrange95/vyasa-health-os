@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { cn, formatDate } from '@/lib/utils';
+import { abnormalValues, isAbnormal, isResulted } from '@/lib/labs';
 import type { AppointmentEntry, LabOrder, Patient, VisitRecord } from '@/types';
 
 type TabId = 'history' | 'vitals' | 'prescriptions' | 'labs' | 'appointments';
@@ -158,9 +159,9 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
     ...(bmi ? [{ k: 'bmi', l: 'BMI', v: Math.round(bmi * 10) / 10, unit: '' }] : []),
   ].filter(t => t.v !== undefined && t.v !== '' && t.v !== null) : [];
 
-  const pendingLabs = labs.filter(l => !l.result);
-  const resultLabs = labs.filter(l => l.result).slice(0, 4);
-  const criticalLabs = labs.filter(l => l.result && (l.critical || l.status === 'critical'));
+  const pendingLabs = labs.filter(l => !isResulted(l));
+  const resultLabs = labs.filter(isResulted).slice(0, 4);
+  const criticalLabs = labs.filter(l => isResulted(l) && (l.critical || l.status === 'critical'));
 
   // ── alert strip ──
   const alerts: { tone: 'red' | 'amber'; text: string; onClick?: () => void }[] = [];
@@ -401,8 +402,10 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
                 {resultLabs.map(l => (
                   <div key={l.id} className="flex items-baseline justify-between gap-2 text-sm">
                     <span className="text-slate-700 truncate">{l.testName}</span>
-                    <span className={cn('font-semibold whitespace-nowrap', l.critical || l.status === 'critical' ? 'text-red-700' : 'text-slate-900')}>
-                      {l.result}{l.unit ? ` ${l.unit}` : ''}
+                    <span className={cn('font-semibold text-right', isAbnormal(l) ? 'text-red-700' : 'text-slate-900')}>
+                      {abnormalValues(l).length ? abnormalValues(l).slice(0, 2).join(', ')
+                        : l.params?.some(p => p.value?.trim()) ? 'Within range'
+                        : l.result?.trim() ? `${l.result}${l.unit ? ` ${l.unit}` : ''}` : 'Report attached'}
                     </span>
                   </div>
                 ))}
