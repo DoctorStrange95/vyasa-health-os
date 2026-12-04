@@ -139,8 +139,11 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
     return { ...d, ongoing: !end || daysFromToday(end) >= 0 };
   });
 
-  const latestV = vitals[0];
-  const prevOf = (key: keyof VitalRow) => vitals.slice(1).find(v => v[key] !== undefined && v[key] !== '')?.[key];
+  // Skip entries saved with every field empty; show the latest real reading.
+  const hasValue = (v: VitalRow) => [v.bp, v.pulse, v.temp, v.spo2, v.rr, v.weight, v.sugar].some(x => x !== undefined && x !== null && x !== '' && !Number.isNaN(x));
+  const readings = vitals.filter(hasValue);
+  const latestV = readings[0];
+  const prevOf = (key: keyof VitalRow) => readings.slice(1).find(v => v[key] !== undefined && v[key] !== '')?.[key];
   const flags = latestV ? vitalFlags(latestV) : {};
   const height = vitals.find(v => v.height)?.height;
   const bmi = latestV?.weight && height ? latestV.weight / ((height / 100) ** 2) : undefined;
