@@ -23,7 +23,6 @@ import { BodyDiagram } from '@/components/BodyDiagram';
 import { ClinicalCalculators } from '@/components/ClinicalCalculators';
 import { PrintPreview, formatReferral } from '@/components/PrintPreview';
 import { RxSection, type RxRow, type RxForm } from '@/components/prescription/RxSection';
-import { FavDrugsPanel } from '@/components/prescription/FavDrugsPanel';
 import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
 import { SpecialtyExamSection, detectSpecialty, specialtyLabel, ALL_SPECIALTY_MODULES, MODULE_META, SPECIALTY_COLORS } from '@/components/prescription/SpecialtyExamSection';
 import type { SpecialtyKey } from '@/components/prescription/SpecialtyExamSection';
@@ -1607,6 +1606,8 @@ export default function ConsultPage() {
               />
             </div>
             <ReadyMixPanel
+              diagnosis={draft.diagnosis}
+              currentRx={draft.rxRows.filter(r => r.drug.trim()).map(r => ({ drug: r.drug, dose: r.dose, route: r.route, frequency: r.frequency, duration: r.duration, instructions: r.instructions }))}
               onAddDrug={(drug) => {
                 set('rxRows', [...draft.rxRows.filter(r => r.drug.trim()), { ...BLANK_RX_ROW(), drug: drug.drug ?? '', dose: drug.dose ?? '', route: drug.route ?? 'Oral', frequency: drug.frequency ?? 'OD', duration: drug.duration ?? '5 days', instructions: drug.instructions ?? '' }]);
               }}
@@ -1619,17 +1620,6 @@ export default function ConsultPage() {
                 } else {
                   set('rxRows', [...draft.rxRows.filter(r => r.drug.trim()), ...newRows]);
                 }
-              }}
-            />
-            <FavDrugsPanel
-              diagnosis={draft.diagnosis}
-              onAddDrug={(drug) => {
-                const row = BLANK_RX_ROW();
-                set('rxRows', [...draft.rxRows, { ...row, drug: drug.drug ?? '', dose: drug.dose ?? '', route: drug.route ?? row.route, frequency: drug.frequency ?? row.frequency, duration: drug.duration ?? row.duration, instructions: drug.instructions ?? '' }]);
-              }}
-              onLoadBundle={(drugs) => {
-                const newRows = drugs.map(d => ({ ...BLANK_RX_ROW(), drug: d.drug ?? '', dose: d.dose ?? '', route: d.route ?? 'Oral', frequency: d.frequency ?? 'OD', duration: d.duration ?? '5 days', instructions: d.instructions ?? '' }));
-                set('rxRows', [...draft.rxRows.filter(r => r.drug.trim()), ...newRows]);
               }}
             />
             <RxSection
