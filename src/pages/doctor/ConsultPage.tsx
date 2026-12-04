@@ -1448,21 +1448,6 @@ export default function ConsultPage() {
               data={draft}
               onChange={patch => (Object.keys(patch) as (keyof typeof patch)[]).forEach(k => set(k, patch[k] as never))}
             />
-            <div>
-              <label className="text-xs font-medium text-slate-600 mb-1 block">General Examination</label>
-              <textarea value={draft.generalExam}
-                onChange={e => set('generalExam', e.target.value)}
-                rows={2} className="input resize-none text-sm w-full"
-                placeholder="Conscious, cooperative. Well-built, well-nourished. Afebrile. No pallor/icterus/clubbing/cyanosis/edema/lymphadenopathy…" />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-slate-600 mb-1 block">Systemic Examination (CVS / RS / Abd / CNS)</label>
-              <textarea value={draft.systemicExam}
-                onChange={e => set('systemicExam', e.target.value)}
-                rows={3} className="input resize-none text-sm w-full"
-                placeholder="CVS: S1S2 heard, no murmurs | RS: Clear | Abd: Soft, non-tender | CNS: Intact…" />
-            </div>
-
             {/* ── Specialty Exam Modules ──────────────────────────────────────── */}
             <div className="mt-4 border border-slate-200 rounded-xl overflow-hidden">
               <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">

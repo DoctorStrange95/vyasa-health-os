@@ -14,6 +14,8 @@
 export type ExamKind = 'joint' | 'spine' | 'si' | 'lung' | 'heart' | 'abd' | 'gb' | 'kidney' | 'bladder' | 'region';
 
 export interface ExamData {
+  generalExam?: string;    // free text, printed as "General Examination"
+  systemicExam?: string;   // free text, printed as "Systemic Examination"
   bodyNotes?: Record<string, string>;
   bodyFindings?: Record<string, string[]>;
   bodySigns?: string[];
@@ -34,6 +36,21 @@ export const CHIPS: Partial<Record<ExamKind, string[]>> = {
 
 // Same wording the older diagram stored, so old visits stay ticked.
 export const GENERAL_SIGNS = ['Pallor', 'Icterus / Jaundice', 'Cyanosis', 'Clubbing', 'Koilonychia', 'Pitting Oedema', 'Lymphadenopathy', 'Dehydration'];
+// One-tap normal lines for the systemic examination box.
+export const SYSTEM_NORMALS: [string, string][] = [
+  ['CVS normal', 'CVS: S1 S2 heard, no murmur.'],
+  ['RS normal', 'RS: bilateral air entry equal, no added sounds.'],
+  ['P/A normal', 'P/A: soft, non-tender, no organomegaly.'],
+  ['CNS normal', 'CNS: conscious, oriented, no focal deficit.'],
+];
+
+/** "Conscious, oriented, afebrile. No icterus, cyanosis, …" — leaves out any sign that is ticked. */
+export function normalGeneralExam(ticked: string[]): string {
+  const name: Record<string, string> = { 'Icterus / Jaundice': 'icterus', 'Pitting Oedema': 'pedal oedema' };
+  const absent = GENERAL_SIGNS.filter(s => !ticked.includes(s)).map(s => name[s] ?? s.toLowerCase());
+  return 'Conscious, oriented, afebrile.' + (absent.length ? ` No ${absent.join(', ')}.` : '');
+}
+
 export const SPINE_TESTS = ["Schober's reduced", 'SLR + R', 'SLR + L', 'Occiput–wall gap', 'Chest expansion ↓', 'Tragus–wall ↑'];
 
 // ── Joints ───────────────────────────────────────────────────────────────────

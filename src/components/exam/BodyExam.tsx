@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   ABD_REGIONS, BACK_AREAS, BODY_JOINTS, CHIPS, FOOT_JOINTS, GENERAL_SIGNS, HAND_JOINTS, JOINT_GROUPS, ORGANS,
-  SPINE_LEVELS, SPINE_TESTS, buildExamSummary, jointCounts, kindOf, labelOf, smallJointId, smallJointShort,
+  SPINE_LEVELS, SPINE_TESTS, SYSTEM_NORMALS, buildExamSummary, normalGeneralExam, jointCounts, kindOf, labelOf, smallJointId, smallJointShort,
   type ExamData,
 } from '@/lib/examModel';
 
@@ -65,6 +65,8 @@ export function BodyExam({ data, onChange }: Props) {
   const notes = data.bodyNotes ?? {};
   const signs = data.bodySigns ?? [];
   const tests = data.spineTests ?? [];
+  const general = data.generalExam ?? '';
+  const systemic = data.systemicExam ?? '';
 
   const has = (id: string, c: string) => (f[id] ?? []).includes(c);
   const noteOf = (id: string) => (notes[id] ?? '').trim();
@@ -203,7 +205,7 @@ export function BodyExam({ data, onChange }: Props) {
       <button type="button" onClick={() => setCollapsed(c => !c)}
         className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-50 hover:bg-slate-100 transition-colors">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-slate-700">Body Diagram &amp; Clinical Signs</span>
+          <span className="text-sm font-semibold text-slate-700">Body Diagram &amp; Examination</span>
           {filledCount > 0 && (
             <span className="text-[10px] font-bold bg-teal-500 text-white px-1.5 py-0.5 rounded-full">{filledCount}</span>
           )}
@@ -462,9 +464,16 @@ export function BodyExam({ data, onChange }: Props) {
             </div>
           )}
 
-          {/* General signs */}
+          {/* General examination: signs + one-tap normal + free text */}
           <div className="border border-slate-200 rounded-2xl p-3 space-y-2">
-            <span className="text-[13px] font-semibold text-slate-800">General signs</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-slate-800">General examination</span>
+              <button type="button" onClick={() => {
+                const line = normalGeneralExam(signs);
+                onChange({ generalExam: general.includes(line) ? general.replace(line, '').trim() : [general.trim(), line].filter(Boolean).join('\n') });
+              }}
+                className={chipCls(general.includes(normalGeneralExam(signs)))}>✓ All normal</button>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {GENERAL_SIGNS.map(c => {
                 const on = signs.includes(c);
@@ -474,6 +483,34 @@ export function BodyExam({ data, onChange }: Props) {
                 );
               })}
             </div>
+            <textarea value={general} onChange={e => onChange({ generalExam: e.target.value })} rows={2}
+              aria-label="General examination"
+              placeholder="Tap ✓ All normal, or write: built, nourishment, hydration, JVP, thyroid…"
+              className="input resize-y text-sm w-full" />
+          </div>
+
+          {/* Systemic examination: one-tap normals + free text */}
+          <div className="border border-slate-200 rounded-2xl p-3 space-y-2">
+            <span className="text-[13px] font-semibold text-slate-800">Systemic examination <span className="font-normal text-slate-500">· CVS / RS / P/A / CNS</span></span>
+            <div className="flex flex-wrap gap-1.5">
+              {SYSTEM_NORMALS.map(([l, line]) => {
+                const on = systemic.includes(line);
+                return (
+                  <button key={l} type="button" aria-pressed={on} className={chipCls(on)}
+                    onClick={() => onChange({
+                      systemicExam: on
+                        ? systemic.split('\n').filter(x => x.trim() !== line).join('\n')
+                        : [systemic.trim(), line].filter(Boolean).join('\n'),
+                    })}>
+                    ✓ {l}
+                  </button>
+                );
+              })}
+            </div>
+            <textarea value={systemic} onChange={e => onChange({ systemicExam: e.target.value })} rows={3}
+              aria-label="Systemic examination"
+              placeholder="Tap the normals above, or write what you found, e.g. RS: bilateral basal crepitations"
+              className="input resize-y text-sm w-full" />
           </div>
 
           {/* What will print */}

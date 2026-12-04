@@ -337,15 +337,18 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
 
     // ── EXAMINATION ─────────────────────────────────────────────────────────
     let examHtml = '';
-    const hasGenExam = ps.examSection && draft.generalExam;
     const hasSysExam = ps.examSection && draft.systemicExam;
     const hasSpecExam = ps.specialtyExam && draft.specialtyExam && Object.values(draft.specialtyExam).some(v => typeof v === 'string' ? v.trim() : v);
     // Body diagram findings, written out ("R knee tender, swollen; L4–L5 tender …").
-    const bodyLines = ps.examSection ? buildExamSummary(draft) : [];
-    if (hasGenExam || hasSysExam || hasSpecExam || bodyLines.length) {
+    // The general-signs line ("General: pallor present.") prints under General Examination.
+    const allBody = ps.examSection ? buildExamSummary(draft) : [];
+    const signsLine = allBody.find(l => l.startsWith('General: ')) ?? '';
+    const bodyLines = allBody.filter(l => l !== signsLine);
+    const generalText = [draft.generalExam?.trim(), signsLine.replace(/^General: (.)/, (_, c: string) => c.toUpperCase())].filter(Boolean).join('\n');
+    if (generalText || hasSysExam || hasSpecExam || bodyLines.length) {
       examHtml += `<div style="padding:10px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Examination Findings</div>`;
-      if (hasGenExam) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">General Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;">${esc(draft.generalExam)}</div></div>`;
-      if (hasSysExam) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">Systemic Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;">${esc(draft.systemicExam)}</div></div>`;
+      if (generalText) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">General Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;white-space:pre-line;">${esc(generalText)}</div></div>`;
+      if (hasSysExam) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">Systemic Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;white-space:pre-line;">${esc(draft.systemicExam)}</div></div>`;
       if (bodyLines.length) examHtml += `<div style="margin-bottom:4px;">${bodyLines.map(l => `<div style="font-size:12px;color:#374151;margin-top:2px;">${esc(l)}</div>`).join('')}</div>`;
       if (hasSpecExam) {
         const specRows = Object.entries(draft.specialtyExam!).filter(([, v]) => v?.trim()).map(([k, v]) =>
@@ -882,23 +885,27 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
 
             {/* ── Examination ── */}
             {(() => {
-              const bodyLines = ps.examSection ? buildExamSummary(draft) : [];
+              const allBody = ps.examSection ? buildExamSummary(draft) : [];
+              const signsLine = allBody.find(l => l.startsWith('General: ')) ?? '';
+              const bodyLines = allBody.filter(l => l !== signsLine);
+              const generalText = ps.examSection ? [draft.generalExam?.trim(), signsLine.replace(/^General: (.)/, (_, c: string) => c.toUpperCase())].filter(Boolean).join('\n') : '';
+              const systemicText = ps.examSection ? draft.systemicExam?.trim() : '';
               const specRows = ps.specialtyExam && draft.specialtyExam ? Object.entries(draft.specialtyExam).filter(([, v]) => v?.trim()) : [];
-              if (!(ps.examSection && (draft.generalExam || draft.systemicExam)) && !bodyLines.length && !specRows.length) return null;
+              if (!generalText && !systemicText && !bodyLines.length && !specRows.length) return null;
               return (
               <>
                 <div style={{ padding: '10px 20px 0' }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Examination Findings</div>
-                  {draft.generalExam && (
+                  {generalText && (
                     <div style={{ marginBottom: 4 }}>
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>General Examination</div>
-                      <div style={{ fontSize: 12, color: '#374151', marginTop: 2 }}>{draft.generalExam}</div>
+                      <div style={{ fontSize: 12, color: '#374151', marginTop: 2, whiteSpace: 'pre-line' }}>{generalText}</div>
                     </div>
                   )}
-                  {draft.systemicExam && (
+                  {systemicText && (
                     <div style={{ marginBottom: 4 }}>
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Systemic Examination</div>
-                      <div style={{ fontSize: 12, color: '#374151', marginTop: 2 }}>{draft.systemicExam}</div>
+                      <div style={{ fontSize: 12, color: '#374151', marginTop: 2, whiteSpace: 'pre-line' }}>{systemicText}</div>
                     </div>
                   )}
                   {bodyLines.length > 0 && (
