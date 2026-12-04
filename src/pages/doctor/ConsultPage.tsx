@@ -21,7 +21,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
 import { BodyDiagram } from '@/components/BodyDiagram';
 import { ClinicalCalculators } from '@/components/ClinicalCalculators';
-import { PrintPreview } from '@/components/PrintPreview';
+import { PrintPreview, formatReferral } from '@/components/PrintPreview';
 import { RxSection, type RxRow, type RxForm } from '@/components/prescription/RxSection';
 import { FavDrugsPanel } from '@/components/prescription/FavDrugsPanel';
 import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
@@ -2367,7 +2367,7 @@ export default function ConsultPage() {
       {/* ─── Print Preview Modal ────────────────────────────────────────────── */}
       {showPrint && (
         <PrintPreview
-          patient={patient} draft={draft} pad={pad}
+          patient={patient} draft={{ ...draft, referredTo: draft.referredTo || formatReferral(referForm) }} pad={pad}
           clinicName={activeClinic?.name} clinicAddress={activeClinic?.address} clinicPhone={activeClinic?.phone}
           onClose={() => { setShowPrint(false); setPrintFromSave(false); }}
           onWhatsApp={sendWhatsApp}

@@ -6,7 +6,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { api, isApiEnabled } from '@/lib/api';
 import { connectSocket, joinPatientRoom, leavePatientRoom, emitChatMessage } from '@/lib/socket';
 import { usePadStore } from '@/store/usePadStore';
-import { PrintPreview } from '@/components/PrintPreview';
+import { PrintPreview, formatReferral } from '@/components/PrintPreview';
 import { PriorityBadge, StatusBadge, LabStatusBadge } from '@/components/ui/Badge';
 import { ScheduleModal } from '@/components/ScheduleModal';
 import { Modal } from '@/components/ui/Modal';
@@ -425,7 +425,7 @@ export default function PatientDetailPage() {
           investigation: latest?.investigation ?? '',
           advice: latest?.advice ?? '',
           followUp: latest?.followUp ?? '',
-          referredTo: latest?.referral?.specialty ?? '',
+          referredTo: formatReferral(latest?.referral),
         };
         return (
           <PrintPreview
@@ -478,7 +478,7 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
       investigation: v?.investigation ?? '',
       advice: v?.advice ?? '',
       followUp: v?.followUp ?? '',
-      referredTo: v?.referral?.specialty ?? '',
+      referredTo: formatReferral(v?.referral),
     };
   }
 

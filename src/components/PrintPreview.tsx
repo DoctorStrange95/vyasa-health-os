@@ -78,6 +78,20 @@ const cleanDrug = (name: string) =>
 const CONC_RE = /\s*\d+(?:\.\d+)?\s*(?:mg|mcg|IU|g)\s*\/\s*\d+(?:\.\d+)?\s*(?:mL|ml|L|g)\b/gi;
 const stripConc = (name: string) => name.replace(CONC_RE, '').replace(/\s+/g, ' ').trim();
 
+// One line for the printed Referral section, built from the consult page's
+// referral form (or a saved visit's referral). The printout only reads
+// draft.referredTo, which the consult page never filled — so a referral
+// recorded during the consult never reached the paper.
+export function formatReferral(r?: { specialty?: string; doctorName?: string; reason?: string; urgency?: string } | null): string {
+  if (!r) return '';
+  const who = [r.doctorName?.trim() ? `Dr. ${r.doctorName.trim().replace(/^dr\.?\s*/i, '')}` : '', r.specialty?.trim() ?? '']
+    .filter(Boolean).join(' — ');
+  if (!who && !r.reason?.trim()) return '';
+  const urgency = r.urgency && r.urgency !== 'Routine' ? ` (${r.urgency})` : '';
+  const reason = r.reason?.trim() ? ` — ${r.reason.trim()}` : '';
+  return `${who || 'Specialist'}${urgency}${reason}`;
+}
+
 export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [] }: PrintPreviewProps) {
   const printRef = useRef<HTMLDivElement>(null);
   const { eSignUrl } = usePadStore();
@@ -209,18 +223,26 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       </div>
       <div style="border-top:1px solid #e2e8f0;margin:0 20px;"></div>` : '';
 
-    // ── COMPLAINTS + DIAGNOSIS (2-col) ──────────────────────────────────────
-    const complaintHtml = (ps.complaint && draft.chiefComplaint) ? `
+    // ── COMPLAINTS + DIAGNOSIS ──────────────────────────────────────────────
+    // Each column stands on its own. The diagnosis used to live inside the
+    // complaint block, so with no chief complaint typed — or the complaint
+    // section switched off — the diagnosis never printed at all.
+    const showCC = ps.complaint && !!draft.chiefComplaint?.trim();
+    const showHopi = ps.hopi && !!draft.hopi?.trim();
+    const showComplaint = showCC || showHopi; // HOPI may print without a complaint
+    const showDx = ps.diagnosis && !!draft.diagnosis?.trim();
+    const complaintHtml = (showComplaint || showDx) ? `
       <div style="padding:12px 20px 0;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div style="display:grid;grid-template-columns:${showComplaint && showDx ? '1fr 1fr' : '1fr'};gap:20px;">
+          ${showComplaint ? `
           <div>
-            <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Chief Complaints</div>
+            ${showCC ? `<div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Chief Complaints</div>
             ${draft.chiefComplaint.split(/\n|,/).map(c => c.trim()).filter(Boolean).map(c =>
               `<div style="font-size:12px;color:#374151;margin-bottom:3px;">${esc(c)}</div>`
-            ).join('')}
-            ${draft.hopi ? `<div style="font-size:12px;color:#64748b;margin-top:4px;">${esc(draft.hopi)}</div>` : ''}
-          </div>
-          ${(ps.diagnosis && draft.diagnosis) ? `
+            ).join('')}` : ''}
+            ${showHopi ? `${showCC ? '' : '<div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">History</div>'}<div style="font-size:12px;color:#64748b;margin-top:4px;">${esc(draft.hopi)}</div>` : ''}
+          </div>` : ''}
+          ${showDx ? `
           <div>
             <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Provisional Diagnosis</div>
             <div style="font-size:12px;color:#374151;">${esc(draft.diagnosis)}${draft.icdCode ? ` (${esc(draft.icdCode)})` : ''}</div>
@@ -291,7 +313,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     let examHtml = '';
     const hasGenExam = ps.examSection && draft.generalExam;
     const hasSysExam = ps.examSection && draft.systemicExam;
-    const hasSpecExam = ps.specialtyExam && draft.specialtyExam && Object.keys(draft.specialtyExam).length > 0;
+    const hasSpecExam = ps.specialtyExam && draft.specialtyExam && Object.values(draft.specialtyExam).some(v => typeof v === 'string' ? v.trim() : v);
     if (hasGenExam || hasSysExam || hasSpecExam) {
       examHtml += `<div style="padding:10px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Examination Findings</div>`;
       if (hasGenExam) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">General Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;">${esc(draft.generalExam)}</div></div>`;
@@ -704,28 +726,42 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
               </>
             )}
 
-            {/* ── Complaints + Diagnosis (2-col) ── */}
-            {(ps.complaint && draft.chiefComplaint) && (
-              <>
-                <div style={{ padding: '12px 20px 0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Chief Complaints</div>
-                    {draft.chiefComplaint.split(/\n|,/).map(c => c.trim()).filter(Boolean).map((c, i) => (
-                      <div key={i} style={{ fontSize: 12, color: '#374151', marginBottom: 3 }}>{c}</div>
-                    ))}
-                    {ps.hopi && draft.hopi && <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>{draft.hopi}</div>}
+            {/* ── Complaints + Diagnosis — each shown on its own (see print HTML) ── */}
+            {(() => {
+              const showCC = ps.complaint && !!draft.chiefComplaint?.trim();
+              const showHopi = ps.hopi && !!draft.hopi?.trim();
+              const showComplaint = showCC || showHopi;
+              const showDx = ps.diagnosis && !!draft.diagnosis?.trim();
+              if (!showComplaint && !showDx) return null;
+              return (
+                <>
+                  <div style={{ padding: '12px 20px 0', display: 'grid', gridTemplateColumns: showComplaint && showDx ? '1fr 1fr' : '1fr', gap: 20 }}>
+                    {showComplaint && (
+                      <div>
+                        {showCC && <>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Chief Complaints</div>
+                          {draft.chiefComplaint.split(/\n|,/).map(c => c.trim()).filter(Boolean).map((c, i) => (
+                            <div key={i} style={{ fontSize: 12, color: '#374151', marginBottom: 3 }}>{c}</div>
+                          ))}
+                        </>}
+                        {showHopi && <>
+                          {!showCC && <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>History</div>}
+                          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>{draft.hopi}</div>
+                        </>}
+                      </div>
+                    )}
+                    {showDx && (
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Provisional Diagnosis</div>
+                        <div style={{ fontSize: 12, color: '#374151' }}>{draft.diagnosis}{draft.icdCode ? ` (${draft.icdCode})` : ''}</div>
+                        {draft.secondaryDx && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{draft.secondaryDx}</div>}
+                      </div>
+                    )}
                   </div>
-                  {ps.diagnosis && draft.diagnosis && (
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Provisional Diagnosis</div>
-                      <div style={{ fontSize: 12, color: '#374151' }}>{draft.diagnosis}{draft.icdCode ? ` (${draft.icdCode})` : ''}</div>
-                      {draft.secondaryDx && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{draft.secondaryDx}</div>}
-                    </div>
-                  )}
-                </div>
-                <hr style={{ margin: '12px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
-              </>
-            )}
+                  <hr style={{ margin: '12px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+                </>
+              );
+            })()}
 
             {/* ── Medication table ── */}
             {ps.rx && draft.rxRows.filter(r => r.drug.trim()).length > 0 && (

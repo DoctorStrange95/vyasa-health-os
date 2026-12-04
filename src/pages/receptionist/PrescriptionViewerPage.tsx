@@ -3,7 +3,7 @@ import { Search, Printer, MessageCircle, CheckCircle2, IndianRupee, CreditCard, 
 import { useAppStore } from '@/store/useAppStore';
 import { usePadStore } from '@/store/usePadStore';
 import type { Patient, VisitRecord, AppointmentEntry } from '@/types';
-import { PrintPreview } from '@/components/PrintPreview';
+import { PrintPreview, formatReferral } from '@/components/PrintPreview';
 
 // ─── WhatsApp text formatter ──────────────────────────────────────────────────
 
@@ -310,7 +310,7 @@ export default function PrescriptionViewerPage() {
       investigation: (v as any)?.investigation ?? '',
       advice: (v as any)?.advice ?? '',
       followUp: (v as any)?.followUp ?? '',
-      referredTo: (v as any)?.referral?.specialty ?? '',
+      referredTo: formatReferral((v as any)?.referral),
     };
   }
 
