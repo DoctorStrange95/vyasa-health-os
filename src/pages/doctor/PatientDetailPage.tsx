@@ -10,9 +10,10 @@ import { usePadStore } from '@/store/usePadStore';
 import { PrintPreview, formatReferral } from '@/components/PrintPreview';
 import { PriorityBadge, StatusBadge, LabStatusBadge } from '@/components/ui/Badge';
 import { ScheduleModal } from '@/components/ScheduleModal';
+import { PatientOverview } from '@/components/patient/PatientOverview';
 import { Modal } from '@/components/ui/Modal';
 import { cn, formatDateTime } from '@/lib/utils';
-import type { AppointmentEntry } from '@/types';
+import type { AppointmentEntry, LabOrder } from '@/types';
 
 type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments';
 
@@ -111,6 +112,7 @@ export default function PatientDetailPage() {
         id: `snap-${v.id}`, patientId: id!, time: v.date, recordedBy: v.doctorName ?? 'Doctor',
         bp: vs.bp || '', pulse: vs.hr ? +vs.hr : undefined, temp: vs.temp ? +vs.temp : undefined,
         spo2: vs.spo2 ? +vs.spo2 : undefined, rr: vs.rr ? +vs.rr : undefined, weight: vs.weight ? +vs.weight : undefined,
+        height: vs.height ? +vs.height : undefined,
       };
     })
     .filter(s => {
@@ -204,13 +206,13 @@ export default function PatientDetailPage() {
 
   return (
     <div>
-      {/* Header */}
-      <div className="flex items-start gap-4 mb-5">
+      {/* Header — actions drop below the name on phones instead of squeezing it */}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 mb-5">
         <Link to="/app/patients" className="btn-ghost btn-sm mt-0.5">
           <ArrowLeft className="w-4 h-4" />
         </Link>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex-1 min-w-[220px]">
+          <div className="flex items-center gap-x-3 gap-y-1.5 flex-wrap">
             <h1 className="text-xl font-bold text-slate-900">{patient.name}</h1>
             <StatusBadge status={patient.status} />
             <PriorityBadge priority={patient.priority} />
@@ -232,7 +234,7 @@ export default function PatientDetailPage() {
           </div>
         </div>
         {!isNurse && (
-        <div className="flex gap-2 flex-shrink-0 flex-wrap justify-end">
+        <div className="flex gap-2 flex-shrink-0 flex-wrap justify-end ml-auto">
           <button onClick={() => setShowTopPrint(true)} className="btn-secondary btn-sm hidden sm:flex">
             <Printer className="w-3.5 h-3.5" /> Print
           </button>
@@ -325,7 +327,18 @@ export default function PatientDetailPage() {
       </div>
 
       {/* Tab content */}
-      {tab === 'overview' && <OverviewTab patient={patient} />}
+      {tab === 'overview' && (
+        <PatientOverview
+          patient={patient}
+          visits={ptVisits}
+          vitals={ptVitals}
+          labs={ptLabs as LabOrder[]}
+          appointments={appointments.filter(a => a.patientId === id)}
+          canConsult={!isNurse}
+          onOpenTab={t => setTab(t)}
+          onSchedule={() => setShowSchedule(true)}
+        />
+      )}
       {tab === 'history' && <VisitsTab visits={visits[id!] ?? []} patient={patient} />}
       {tab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} />}
       {tab === 'prescriptions' && <PrescriptionsTab rx={ptRx} patientId={id!} doctorName={user?.name || ''} onAdd={addPrescription} showToast={showToast} readOnly={isNurse} />}
@@ -898,155 +911,6 @@ function AppointmentsTab({ appointments, onCancel, onSchedule }: {
 }
 
 // ─── Tab: Overview ────────────────────────────────────────────────────────────
-
-function OverviewTab({ patient }: { patient: ReturnType<typeof useAppStore.getState>['patients'][0] }) {
-  const { vitals, staff, assignNurse, showToast } = useAppStore();
-  const latest = vitals[patient.id]?.[0];
-  const isIPD = patient.status === 'IPD' || patient.status === 'Critical';
-  const nurses = staff.filter(s => s.role === 'nurse' && s.status === 'active');
-  const [nurseOpen, setNurseOpen] = useState(false);
-
-  const items = latest ? [
-    { label: 'Blood Pressure', value: latest.bp || '—', alert: latest.bp && parseInt(latest.bp) > 160 },
-    { label: 'Pulse', value: latest.pulse ? `${latest.pulse} bpm` : '—', alert: latest.pulse && (latest.pulse > 100 || latest.pulse < 50) },
-    { label: 'Temperature', value: latest.temp ? `${latest.temp} °F` : '—', alert: latest.temp && latest.temp > 100 },
-    { label: 'SpO2', value: latest.spo2 ? `${latest.spo2}%` : '—', alert: latest.spo2 && latest.spo2 < 94 },
-    { label: 'Resp. Rate', value: latest.rr ? `${latest.rr} /min` : '—', alert: latest.rr && latest.rr > 24 },
-    { label: 'Blood Sugar', value: latest.sugar ? `${latest.sugar} mg/dL` : '—', alert: latest.sugar && latest.sugar > 250 },
-  ] : [];
-
-  const infoRows = [
-    { l: 'Full Name', v: patient.name },
-    { l: 'Age / Gender', v: `${patient.age}y · ${patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : 'Other'}` },
-    { l: 'MRN', v: patient.mrn },
-    { l: 'Blood Group', v: patient.bloodGroup || '—' },
-    { l: 'Phone', v: patient.phone || '—' },
-    { l: 'Insurance', v: patient.insurance || '—' },
-    { l: 'Attending', v: patient.attendingDoctor || '—' },
-  ];
-
-  const visitRows = [
-    { l: 'Status',     v: patient.status,               show: true },
-    { l: 'Priority',   v: patient.priority,             show: true },
-    { l: 'Diagnosis',  v: patient.diagnosis || '—',     show: true },
-    { l: 'Ward',       v: patient.ward || '—',          show: isIPD },
-    { l: 'Bed',        v: patient.bed || '—',           show: isIPD },
-    { l: 'Admit Date', v: patient.admitDate || '—',     show: isIPD },
-    { l: 'Attending',  v: patient.attendingDoctor || '—', show: true },
-  ].filter(i => i.show);
-
-  return (
-    <div className="space-y-4 lg:grid lg:grid-cols-3 lg:gap-5 lg:space-y-0">
-
-      {/* Patient Information */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/60">
-          <h3 className="text-sm font-bold text-slate-800">Patient Information</h3>
-        </div>
-        <div className="px-4 py-3 divide-y divide-slate-50">
-          {infoRows.map(i => (
-            <div key={i.l} className="flex items-center justify-between gap-3 py-2.5">
-              <span className="text-xs text-slate-400 font-medium flex-shrink-0">{i.l}</span>
-              <span className="text-sm font-semibold text-slate-800 text-right truncate">{i.v}</span>
-            </div>
-          ))}
-          {patient.allergies && patient.allergies.length > 0 && (
-            <div className="py-2.5">
-              <span className="text-xs font-bold text-red-600 flex items-center gap-1 mb-1.5">
-                <AlertTriangle className="w-3 h-3" /> Allergies
-              </span>
-              <div className="flex flex-wrap gap-1">
-                {patient.allergies.map(a => (
-                  <span key={a} className="text-xs bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-full">{a}</span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Visit / Admission */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/60">
-          <h3 className="text-sm font-bold text-slate-800">{isIPD ? 'Admission Details' : 'Visit Details'}</h3>
-        </div>
-        <div className="px-4 py-3 divide-y divide-slate-50">
-          {visitRows.map(i => (
-            <div key={i.l} className="flex items-center justify-between gap-3 py-2.5">
-              <span className="text-xs text-slate-400 font-medium flex-shrink-0">{i.l}</span>
-              <span className="text-sm font-semibold text-slate-800 text-right">{i.v}</span>
-            </div>
-          ))}
-
-          {/* Assigned Nurse — assign so the nurse sees this patient in their portal */}
-          <div className="py-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-slate-400 font-medium flex-shrink-0">Assigned Nurse</span>
-              {patient.assignedNurseName
-                ? <span className="text-sm font-semibold text-teal-700 text-right">{patient.assignedNurseName}</span>
-                : <span className="text-sm text-slate-400 text-right">Not assigned</span>}
-            </div>
-            {nurses.length > 0 ? (
-              <div className="relative mt-2">
-                <button
-                  type="button"
-                  onClick={() => setNurseOpen(o => !o)}
-                  className="text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg px-2.5 py-1.5"
-                >
-                  {patient.assignedNurseName ? 'Reassign nurse' : 'Assign nurse'}
-                </button>
-                {nurseOpen && (
-                  <div className="absolute z-20 mt-1 left-0 w-56 max-h-56 overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg py-1">
-                    {nurses.map(n => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => {
-                          assignNurse(patient.id, n.id, n.name);
-                          showToast(`Assigned to ${n.name}`, 'success');
-                          setNurseOpen(false);
-                        }}
-                        className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-teal-50 flex items-center justify-between gap-2"
-                      >
-                        <span>{n.name}</span>
-                        {patient.assignedNurseId === n.id && <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 flex-shrink-0" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <p className="text-[11px] text-slate-400 mt-1">No nurses on staff yet — add one in Settings → My Staff.</p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Latest Vitals */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/60">
-          <h3 className="text-sm font-bold text-slate-800">Latest Vitals</h3>
-          {latest && <p className="text-[11px] text-slate-400 mt-0.5">{formatDateTime(latest.time)} · {latest.recordedBy}</p>}
-        </div>
-        <div className="p-4">
-          {latest ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {items.map(v => (
-                <div key={v.label} className={cn('rounded-xl p-3 text-center', v.alert ? 'bg-red-50 border border-red-200' : 'bg-slate-50 border border-slate-100')}>
-                  <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400">{v.label}</div>
-                  <div className={cn('text-base font-black mt-0.5 leading-tight', v.alert ? 'text-red-600' : 'text-slate-900')}>{v.value}</div>
-                  {v.alert && <div className="text-[9px] text-red-500 font-semibold mt-0.5">High</div>}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-sm text-slate-400 text-center py-8">No vitals recorded yet</div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ─── Tab: Vitals ─────────────────────────────────────────────────────────────
 
