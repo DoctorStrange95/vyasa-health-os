@@ -19,7 +19,8 @@ import { useConsultSectionOrder, type SectionId } from '@/hooks/useConsultSectio
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
-import { BodyDiagram } from '@/components/BodyDiagram';
+import { BodyExam } from '@/components/exam/BodyExam';
+import { hasBodyExam } from '@/lib/examModel';
 import { ClinicalCalculators } from '@/components/ClinicalCalculators';
 import { PrintPreview, formatReferral } from '@/components/PrintPreview';
 import { RxSection, type RxRow, type RxForm } from '@/components/prescription/RxSection';
@@ -51,6 +52,8 @@ interface ConsultDraft {
   rxRows: RxRow[];
   bodyNotes: Record<string, string>;
   bodySigns: string[];
+  bodyFindings: Record<string, string[]>;
+  spineTests: string[];
   advice: string;
   followUp: string;
   referredTo: string;
@@ -76,6 +79,8 @@ const BLANK_DRAFT: ConsultDraft = {
   comorbidities: [],
   bodyNotes: {},
   bodySigns: [],
+  bodyFindings: {},
+  spineTests: [],
   specialtyExam: {},
 };
 
@@ -403,6 +408,14 @@ export default function ConsultPage() {
   const [autoSaved, setAutoSaved] = useState(false);
   const [showPrint, setShowPrint] = useState(false);
   const [showAllSections, setShowAllSections] = useState(false);
+  // Sections opened on purpose while in Quick mode (e.g. via the Body Diagram
+  // shortcut). They stay visible even though they are still empty.
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const revealAndScroll = (sid: string) => {
+    setRevealed(r => (r.has(sid) ? r : new Set(r).add(sid)));
+    // Wait a frame so a section that was hidden has rendered before scrolling.
+    setTimeout(() => document.getElementById(sid)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
   const [printFromSave, setPrintFromSave] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
   const [showAdmit, setShowAdmit] = useState(false);
@@ -496,6 +509,8 @@ export default function ConsultPage() {
       systemicExam: todayVisit.systemicExam ?? '',
       bodyNotes: todayVisit.bodyNotes ?? {},
       bodySigns: todayVisit.bodySigns ?? [],
+      bodyFindings: todayVisit.bodyFindings ?? {},
+      spineTests: todayVisit.spineTests ?? [],
       investigation: todayVisit.investigation ?? '',
       diagnosis: todayVisit.diagnosis,
       icdCode: todayVisit.icdCode ?? '',
@@ -682,6 +697,8 @@ export default function ConsultPage() {
       systemicExam: draft.systemicExam,
       bodyNotes: Object.keys(draft.bodyNotes).length ? draft.bodyNotes : undefined,
       bodySigns: draft.bodySigns.length ? draft.bodySigns : undefined,
+      bodyFindings: Object.values(draft.bodyFindings).some(v => v.length) ? draft.bodyFindings : undefined,
+      spineTests: draft.spineTests.length ? draft.spineTests : undefined,
       investigation: draft.investigation,
       diagnosis: draft.diagnosis,
       icdCode: draft.icdCode,
@@ -917,7 +934,7 @@ export default function ConsultPage() {
     complaint: draft.chiefComplaint.trim().length > 0,
     history: draft.hopi.trim().length > 0,
     pastHistory: [draft.pastMedical, draft.familyHistory].some(s => s.trim().length > 0),
-    exam: draft.generalExam.trim().length > 0,
+    exam: draft.generalExam.trim().length > 0 || draft.systemicExam.trim().length > 0 || hasBodyExam(draft),
     labs: draft.investigation.trim().length > 0,
     diagnosis: draft.diagnosis.trim().length > 0,
     rx: draft.rxRows.some(r => r.drug.trim().length > 0),
@@ -958,7 +975,8 @@ export default function ConsultPage() {
   const quickHideable = consultLayout === 'quick' && !isIPD
     ? Object.keys(sectionHasData).filter(sid => !QUICK_SECTIONS.has(sid) && !sectionHasData[sid])
     : [];
-  const hiddenSections = new Set(showAllSections ? [] : quickHideable);
+  const stillHidden = quickHideable.filter(sid => !revealed.has(sid));
+  const hiddenSections = new Set(showAllSections ? [] : stillHidden);
 
   // Medicines from the most recent earlier visit, for "Repeat last Rx".
   const lastVisitWithRx = [...(visits[patientId ?? ''] ?? [])]
@@ -1086,11 +1104,11 @@ export default function ConsultPage() {
                   </button>
                 ))}
               </div>
-              {consultLayout === 'quick' && quickHideable.length > 0 && (
+              {consultLayout === 'quick' && stillHidden.length > 0 && (
                 <button type="button" onClick={() => setShowAllSections(v => !v)}
-                  title={showAllSections ? 'Back to essentials' : `Show ${quickHideable.length} more sections`}
+                  title={showAllSections ? 'Back to essentials' : `Show ${stillHidden.length} more sections`}
                   className="px-2 py-1 rounded-lg border border-teal-200 bg-teal-50 text-xs font-semibold text-teal-700 hover:bg-teal-100 whitespace-nowrap">
-                  {showAllSections ? 'Less' : `+${quickHideable.length}`}
+                  {showAllSections ? 'Less' : `+${stillHidden.length}`}
                 </button>
               )}
             </div>
@@ -1146,9 +1164,7 @@ export default function ConsultPage() {
             {/* Scroll to Body Diagram chip */}
             <button
               type="button"
-              onClick={() => {
-                document.getElementById('s-exam')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }}
+              onClick={() => revealAndScroll('s-exam')}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-violet-200 bg-violet-50 text-violet-700 text-xs font-semibold hover:bg-violet-100 transition-all whitespace-nowrap"
             >
               <Activity className="w-3.5 h-3.5" />
@@ -1168,7 +1184,7 @@ export default function ConsultPage() {
               return (
                 <button key={key} type="button" onClick={() => {
                   toggleModule(key);
-                  setTimeout(() => document.getElementById('s-exam')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+                  revealAndScroll('s-exam');
                 }}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap"
                   style={isOpen
@@ -1428,13 +1444,9 @@ export default function ConsultPage() {
         {/* 5. Examination */}
         <Section id="s-exam" title="Examination Findings" icon={Activity} filled={filled.exam}>
           <div className="pt-4 space-y-3">
-            <BodyDiagram
-              notes={draft.bodyNotes}
-              checks={draft.bodySigns}
-              onChange={(region, text) => set('bodyNotes', { ...draft.bodyNotes, [region]: text })}
-              onCheckToggle={c => set('bodySigns',
-                draft.bodySigns.includes(c) ? draft.bodySigns.filter(s => s !== c) : [...draft.bodySigns, c]
-              )}
+            <BodyExam
+              data={draft}
+              onChange={patch => (Object.keys(patch) as (keyof typeof patch)[]).forEach(k => set(k, patch[k] as never))}
             />
             <div>
               <label className="text-xs font-medium text-slate-600 mb-1 block">General Examination</label>

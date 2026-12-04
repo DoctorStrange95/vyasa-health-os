@@ -239,6 +239,8 @@ export interface VisitRecord {
   systemicExam?: string;
   bodyNotes?: Record<string, string>;
   bodySigns?: string[];
+  bodyFindings?: Record<string, string[]>;  // body-diagram id → quick findings
+  spineTests?: string[];
   comorbidities?: string[];
   investigation?: string;
 

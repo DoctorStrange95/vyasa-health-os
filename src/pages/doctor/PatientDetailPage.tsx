@@ -1,4 +1,5 @@
 import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { buildExamSummary, hasBodyExam } from '@/lib/examModel';
 import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Activity, Pill, FlaskConical, MessageSquare, ClipboardList, FileText, Info, Send, Plus, AlertTriangle, Printer, History, Syringe, Scissors, Camera, Skull, Calendar, MoreVertical, Upload, CheckCircle2, AlertCircle, Eye, Trash2 } from 'lucide-react';
 import { useAppStore, uid, nowIso } from '@/store/useAppStore';
@@ -500,8 +501,7 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
 
   const hasHistory = visit.hopi || visit.pastMedical || visit.pastSurgical || visit.familyHistory || visit.socialHistory || visit.allergiesNote || visit.currentMeds;
   const hasExam = visit.generalExam || visit.systemicExam || visit.investigation
-    || (visit.bodySigns?.length ?? 0) > 0
-    || Object.values(visit.bodyNotes ?? {}).some(Boolean);
+    || hasBodyExam(visit);
 
   /* ── shared label style ── */
   const SectionLabel = ({ children }: { children: React.ReactNode }) => (
@@ -705,23 +705,9 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
                 <SectionLabel>Examination</SectionLabel>
                 {visit.generalExam && <p className="text-xs text-slate-600"><span className="font-semibold text-slate-500">General: </span>{visit.generalExam}</p>}
                 {visit.systemicExam && <p className="text-xs text-slate-600"><span className="font-semibold text-slate-500">Systemic: </span>{visit.systemicExam}</p>}
-                {visit.bodySigns?.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mt-1">
-                    {(visit.bodySigns as string[]).map(s => (
-                      <span key={s} className="text-xs bg-red-50 border border-red-200 text-red-700 px-2 py-0.5 rounded-full">{s}</span>
-                    ))}
-                  </div>
-                )}
-                {visit.bodyNotes && Object.values(visit.bodyNotes).some(Boolean) && (
-                  <div className="grid grid-cols-2 gap-1.5 mt-1">
-                    {Object.entries(visit.bodyNotes as Record<string, string>).filter(([, v]) => v.trim()).map(([region, note]) => (
-                      <div key={region} className="bg-teal-50 rounded-lg px-2.5 py-1.5">
-                        <span className="text-[9px] font-bold uppercase text-teal-600 block">{region.replace(/-/g, ' ')}</span>
-                        <span className="text-xs text-slate-700">{note}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {buildExamSummary(visit).map((l, i) => (
+                  <p key={i} className="text-xs text-slate-600">{l}</p>
+                ))}
               </div>
             )}
 

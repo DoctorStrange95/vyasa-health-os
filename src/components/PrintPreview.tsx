@@ -5,6 +5,7 @@ import { api, trackEvent } from '@/lib/api';
 import { Printer, Send, X, ChevronDown, Settings2, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { VaccineEntry, ProcedureEntry } from '@/types';
+import { buildExamSummary } from '@/lib/examModel';
 
 const THEME_COLORS: Record<string, string> = {
   teal: '#0d9488', navy: '#0a1628', maroon: '#7f1d1d', dark: '#1e293b',
@@ -44,6 +45,8 @@ interface ConsultDraft {
   specialtyExam?: Record<string, string>;
   bodyNotes?: Record<string, string>;
   bodySigns?: string[];
+  bodyFindings?: Record<string, string[]>;
+  spineTests?: string[];
   comorbidities?: string[];
   pastMedical?: string;
   pastSurgical?: string;
@@ -337,10 +340,13 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     const hasGenExam = ps.examSection && draft.generalExam;
     const hasSysExam = ps.examSection && draft.systemicExam;
     const hasSpecExam = ps.specialtyExam && draft.specialtyExam && Object.values(draft.specialtyExam).some(v => typeof v === 'string' ? v.trim() : v);
-    if (hasGenExam || hasSysExam || hasSpecExam) {
+    // Body diagram findings, written out ("R knee tender, swollen; L4–L5 tender …").
+    const bodyLines = ps.examSection ? buildExamSummary(draft) : [];
+    if (hasGenExam || hasSysExam || hasSpecExam || bodyLines.length) {
       examHtml += `<div style="padding:10px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Examination Findings</div>`;
       if (hasGenExam) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">General Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;">${esc(draft.generalExam)}</div></div>`;
       if (hasSysExam) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">Systemic Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;">${esc(draft.systemicExam)}</div></div>`;
+      if (bodyLines.length) examHtml += `<div style="margin-bottom:4px;">${bodyLines.map(l => `<div style="font-size:12px;color:#374151;margin-top:2px;">${esc(l)}</div>`).join('')}</div>`;
       if (hasSpecExam) {
         const specRows = Object.entries(draft.specialtyExam!).filter(([, v]) => v?.trim()).map(([k, v]) =>
           `<div style="margin-bottom:3px;font-size:12px;color:#374151;"><strong style="color:#475569;">${esc(k)}:</strong> ${esc(v)}</div>`
@@ -875,7 +881,11 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             <hr style={{ margin: '14px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
 
             {/* ── Examination ── */}
-            {ps.examSection && (draft.generalExam || draft.systemicExam) && (
+            {(() => {
+              const bodyLines = ps.examSection ? buildExamSummary(draft) : [];
+              const specRows = ps.specialtyExam && draft.specialtyExam ? Object.entries(draft.specialtyExam).filter(([, v]) => v?.trim()) : [];
+              if (!(ps.examSection && (draft.generalExam || draft.systemicExam)) && !bodyLines.length && !specRows.length) return null;
+              return (
               <>
                 <div style={{ padding: '10px 20px 0' }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Examination Findings</div>
@@ -891,11 +901,16 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
                       <div style={{ fontSize: 12, color: '#374151', marginTop: 2 }}>{draft.systemicExam}</div>
                     </div>
                   )}
-                  {ps.specialtyExam && draft.specialtyExam && Object.entries(draft.specialtyExam).filter(([, v]) => v?.trim()).length > 0 && (
+                  {bodyLines.length > 0 && (
+                    <div style={{ marginBottom: 4 }}>
+                      {bodyLines.map((l, i) => <div key={i} style={{ fontSize: 12, color: '#374151', marginTop: 2 }}>{l}</div>)}
+                    </div>
+                  )}
+                  {specRows.length > 0 && (
                     <div>
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Specialty Findings</div>
                       <div style={{ marginTop: 2 }}>
-                        {Object.entries(draft.specialtyExam).filter(([, v]) => v?.trim()).map(([k, v]) => (
+                        {specRows.map(([k, v]) => (
                           <div key={k} style={{ fontSize: 12, color: '#374151', marginBottom: 2 }}><strong style={{ color: '#475569' }}>{k}:</strong> {v}</div>
                         ))}
                       </div>
@@ -904,7 +919,8 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
                 </div>
                 <hr style={{ margin: '10px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
               </>
-            )}
+              );
+            })()}
 
             {/* ── Vaccines ── */}
             {ps.vaccines && vaccines.length > 0 && (
