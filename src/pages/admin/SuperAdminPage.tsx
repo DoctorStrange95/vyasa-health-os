@@ -12,6 +12,7 @@ import { AnalyticsDashboard } from './AnalyticsDashboard';
 import { FeedbackTab } from './FeedbackTab';
 import { PartnerApplicationsTab } from './PartnerApplicationsTab';
 import { DataHealthTab } from './DataHealthTab';
+import { ClinicalInsightsTab } from './ClinicalInsightsTab';
 
 interface AdminUser {
   id: number; name: string; email: string; role: string;
@@ -116,7 +117,7 @@ interface ClinicOverview {
 }
 
 type Filter = 'pending' | 'all' | 'approved' | 'rejected';
-type MainTab = 'health' | 'insights' | 'feedback' | 'partners' | 'users' | 'doctors' | 'staff' | 'templates' | 'activity';
+type MainTab = 'health' | 'clinical' | 'insights' | 'feedback' | 'partners' | 'users' | 'doctors' | 'staff' | 'templates' | 'activity';
 type DoctorFilter = 'all' | 'active' | 'inactive' | 'dormant';
 
 // Clinic / polyclinic staff & invitees — everyone who is NOT a solo doctor,
@@ -1547,6 +1548,13 @@ export default function SuperAdminPage() {
             <Activity className="w-4 h-4" /> Data health
           </button>
           <button
+            onClick={() => setMainTab('clinical')}
+            className={cn('py-2 px-5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2',
+              mainTab === 'clinical' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700')}
+          >
+            <Activity className="w-4 h-4" /> Clinical insights
+          </button>
+          <button
             onClick={() => setMainTab('insights')}
             className={cn('py-2 px-5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2',
               mainTab === 'insights' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700')}
@@ -1626,6 +1634,7 @@ export default function SuperAdminPage() {
 
       {/* ── FEEDBACK TAB ── */}
       {mainTab === 'health' && <DataHealthTab />}
+      {mainTab === 'clinical' && <ClinicalInsightsTab />}
       {mainTab === 'feedback' && <FeedbackTab />}
 
       {/* ── PARTNER APPLICATIONS TAB ── */}
