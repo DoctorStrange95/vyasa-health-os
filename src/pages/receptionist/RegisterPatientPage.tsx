@@ -1,11 +1,11 @@
 import { useState, useMemo } from 'react';
+import { useClinicLocations } from '@/lib/useClinicLocations';
 import { DoctorPicker } from '@/components/DoctorPicker';
 import { useDoctorChoices } from '@/lib/useDoctorChoices';
 import { useNavigate } from 'react-router-dom';
 import { UserPlus, Calendar, Clock, CheckCircle2, ChevronRight, ChevronLeft, SkipForward, Building2, Users, AlertCircle } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
-import { usePadStore } from '@/store/usePadStore';
 import type { AppointmentEntry } from '@/types';
 
 // ─── Slot utilities ───────────────────────────────────────────────────────────
@@ -62,7 +62,7 @@ export default function RegisterPatientPage() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const { patients, appointments, addAppointment, upsertPatient } = useAppStore();
-  const { clinics } = usePadStore();
+  const clinics = useClinicLocations();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [form, setForm] = useState<PatientForm>({
@@ -78,7 +78,8 @@ export default function RegisterPatientPage() {
   });
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
 
-  const selectedClinic = clinics.find(c => c.id === selectedClinicId);
+  const effectiveClinicId = selectedClinicId || clinics[0]?.id || '';
+  const selectedClinic = clinics.find(c => c.id === effectiveClinicId);
 
   // Generate slots for selected date and clinic
   const { slots, maxPerSlot, dayMax } = useMemo(() => {
@@ -93,13 +94,13 @@ export default function RegisterPatientPage() {
   const bookingsBySlot = useMemo(() => {
     const counts: Record<string, number> = {};
     appointments.forEach(a => {
-      if (a.clinicId === selectedClinicId && a.date === selectedDate &&
+      if (a.clinicId === effectiveClinicId && a.date === selectedDate &&
           a.status !== 'cancelled' && a.status !== 'no-show') {
         counts[a.time] = (counts[a.time] ?? 0) + 1;
       }
     });
     return counts;
-  }, [appointments, selectedClinicId, selectedDate]);
+  }, [appointments, effectiveClinicId, selectedDate]);
 
   const totalBooked = Object.values(bookingsBySlot).reduce((s, n) => s + n, 0);
 
@@ -152,7 +153,7 @@ export default function RegisterPatientPage() {
         patientId,
         patientName: form.name.trim(),
         patientAge: Number(form.age),
-        clinicId: selectedClinicId,
+        clinicId: effectiveClinicId,
         clinicName: selectedClinic.name,
         date: selectedDate,
         time: slotTime,
@@ -341,7 +342,7 @@ export default function RegisterPatientPage() {
                     key={c.id}
                     onClick={() => { setSelectedClinicId(c.id); setSelectedSlot(null); }}
                     className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
-                      selectedClinicId === c.id
+                      effectiveClinicId === c.id
                         ? 'bg-teal-600 border-teal-600 text-white'
                         : 'border-gray-300 text-gray-600 hover:border-teal-400'
                     }`}

@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { useClinicLocations } from '@/lib/useClinicLocations';
 import { DoctorPicker } from '@/components/DoctorPicker';
 import { useDoctorChoices } from '@/lib/useDoctorChoices';
 import { X, User, Calendar, CreditCard, Printer, CheckCircle2, Stethoscope } from 'lucide-react';
@@ -28,7 +29,8 @@ function fmtTime(t: string) {
 export function QuickRegisterModal() {
   const { patients, queue, closeQuickRegister, upsertPatient, setQueue, addAppointment, showToast } = useAppStore();
   const { user } = useAuthStore();
-  const { clinics, settings } = usePadStore();
+  const { settings } = usePadStore();
+  const clinics = useClinicLocations();
   const navigate = useNavigate();
 
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -64,7 +66,9 @@ export function QuickRegisterModal() {
   const [registered, setRegistered] = useState<{ patient: Patient; apt: AppointmentEntry } | null>(null);
   const slipRef = useRef<HTMLDivElement>(null);
 
-  const selectedClinic = clinics.find(c => c.id === clinicId);
+  // The location list can arrive after the form opens; fall back to the main one.
+  const placeId = clinicId || clinics[0]?.id || '';
+  const selectedClinic = clinics.find(c => c.id === placeId);
   const balance = fee - amountPaid;
   const appointmentDate = dateType === 'today' ? todayStr : schedDate;
 
@@ -99,7 +103,7 @@ export function QuickRegisterModal() {
       diagnosis: reason || undefined,
       attendingDoctor: docName,
       attendingDoctorId: docId,
-      clinicId: clinicId || undefined,
+      clinicId: placeId || undefined,
     };
 
     const apt: AppointmentEntry = {
@@ -107,7 +111,7 @@ export function QuickRegisterModal() {
       patientId: newId,
       patientName: name.trim(),
       patientAge: Number(age),
-      clinicId,
+      clinicId: placeId,
       clinicName: selectedClinic?.name,
       date: appointmentDate,
       time: apptTime,
@@ -346,13 +350,15 @@ export function QuickRegisterModal() {
                     {slots.map(t => <option key={t} value={t}>{fmtTime(t)}</option>)}
                   </select>
                 </div>
-                <div>
-                  <label className="label">Clinic</label>
-                  <select value={clinicId} onChange={e => handleClinicChange(e.target.value)} className="input">
-                    {clinics.length === 0 && <option value="">Default Clinic</option>}
-                    {clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
+                {/* Only asked when there is a real choice of location. */}
+                {clinics.length > 1 ? (
+                  <div>
+                    <label className="label">Location</label>
+                    <select value={placeId} onChange={e => handleClinicChange(e.target.value)} className="input">
+                      {clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </div>
+                ) : <div />}
               </div>
               <div>
                 <label className="label">Chief Complaint</label>

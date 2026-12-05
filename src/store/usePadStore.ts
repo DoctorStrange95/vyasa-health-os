@@ -136,6 +136,8 @@ export interface OrgInfo {
   membership: { role: string; department: string; joined_at: string } | null;
   owner: { name: string; email: string; phone: string } | null;
   counts: { doctors: number; members: number };
+  /** Where patients are registered. The main one is shared by all staff. */
+  locations?: { id: string; name: string; address?: string; fee?: number; maxPatients?: number; timings?: string; schedule?: Clinic['schedule']; main?: boolean }[];
 }
 
 /** "12 Park St, Kolkata, West Bengal" — empty parts left out. */

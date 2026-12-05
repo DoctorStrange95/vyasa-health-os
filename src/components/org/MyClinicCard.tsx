@@ -67,12 +67,22 @@ export function MyClinicCard() {
             <div><dt className="text-xs text-slate-500">Email</dt><dd className="text-slate-800">{org.email}</dd></div>
           </div>
         )}
+        {(org.locations?.length ?? 0) > 1 && (
+          <div className="flex items-start gap-2 sm:col-span-2">
+            <MapPin className="w-4 h-4 text-slate-400 mt-0.5" />
+            <div>
+              <dt className="text-xs text-slate-500">Locations ({org.locations!.length}) — patients can be registered at any of these</dt>
+              <dd className="text-slate-800">{org.locations!.map(l => `${l.name}${l.main ? ' (main)' : ''}`).join(' · ')}
+                {isManager && <> · <Link to="/app/settings?tab=clinics" className="text-teal-700 font-semibold">Manage locations</Link></>}</dd>
+            </div>
+          </div>
+        )}
         <div className="flex items-start gap-2">
           <Users className="w-4 h-4 text-slate-400 mt-0.5" />
           <div><dt className="text-xs text-slate-500">Team</dt><dd className="text-slate-800">{org.counts.doctors} doctor{org.counts.doctors === 1 ? '' : 's'} · {org.counts.members} member{org.counts.members === 1 ? '' : 's'}</dd></div>
         </div>
       </dl>
-      <p className="text-xs text-slate-500">Patients of this {org.type === 'hospital' ? 'hospital' : 'clinic'} are shared between its doctors. Prescriptions print on the clinic's letterhead unless you set your own in Rx Pad Settings.</p>
+      <p className="text-xs text-slate-500">Patients of this {org.type === 'hospital' ? 'hospital' : 'clinic'} are shared between its doctors. Every prescription prints on the clinic's letterhead; only the clinic manager changes it.</p>
     </div>
   );
 }

@@ -10,17 +10,14 @@ export function DoctorPicker({ value, onChange, doctors, error }: {
   }
   return (
     <div>
-      <label className="label flex items-center gap-1.5"><Stethoscope className="w-3.5 h-3.5 text-teal-600" /> Doctor *</label>
-      <div className="flex flex-wrap gap-2">
+      <label className="label flex items-center gap-1.5" htmlFor="doctor-picker"><Stethoscope className="w-3.5 h-3.5 text-teal-600" /> Doctor *</label>
+      <select id="doctor-picker" className={cn('input', error && 'border-red-400')} value={value ?? ''}
+        onChange={e => onChange(Number(e.target.value))}>
+        {value == null && <option value="" disabled>Choose the doctor…</option>}
         {doctors.map(d => (
-          <button key={d.id} type="button" aria-pressed={value === d.id} onClick={() => onChange(d.id)}
-            className={cn('min-h-[40px] px-3 py-1.5 rounded-xl border text-left text-sm',
-              value === d.id ? 'border-teal-600 bg-teal-50 text-teal-800 font-semibold' : 'border-slate-200 bg-white text-slate-700 hover:border-teal-300')}>
-            {d.name}
-            {(d.specialty || d.department) && <span className="block text-[11px] font-normal text-slate-500">{[d.specialty, d.department].filter(Boolean).join(' · ')}</span>}
-          </button>
+          <option key={d.id} value={d.id}>{d.name}{d.specialty || d.department ? ` — ${[d.specialty, d.department].filter(Boolean).join(', ')}` : ''}</option>
         ))}
-      </div>
+      </select>
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
     </div>
   );
