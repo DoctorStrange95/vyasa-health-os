@@ -1394,7 +1394,8 @@ export default function SuperAdminPage() {
   }
 
   async function emailAllPending() {
-    const pendingUsers = users.filter(user => user.approval_status === 'pending' && !isDemo(user));
+    // The certificate email is written for doctors; pharmacies and labs are checked separately.
+    const pendingUsers = users.filter(user => user.approval_status === 'pending' && !isDemo(user) && !user.partner_kind);
     if (pendingUsers.length === 0 || !confirm(`Send the 'Verify registration certificate' email to all ${pendingUsers.length} pending doctor(s)?`)) return;
 
     setPendingEmailSending(true);
@@ -1468,7 +1469,7 @@ export default function SuperAdminPage() {
   const inactiveCount = realDoctors.filter(d => d.login_count === 0 || daysSince(d.last_login) > 30).length;
 
   const pendingCount = users.filter(u => u.approval_status === 'pending').length;
-  const emailEligiblePendingCount = users.filter(u => u.approval_status === 'pending' && !isDemo(u)).length;
+  const emailEligiblePendingCount = users.filter(u => u.approval_status === 'pending' && !isDemo(u) && !u.partner_kind).length;
 
   const STAT_CARDS = stats ? [
     { icon: Users, label: 'Total Users', value: stats.users?.total ?? '0', sub: `+${stats.users?.new_this_week ?? 0} this week`, color: 'text-teal-600', bg: 'bg-teal-50' },

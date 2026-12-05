@@ -167,7 +167,11 @@ function StaffOnly({ children }: { children: React.ReactNode }) {
 // Patient / pharmacy / lab home pages — only for that kind of account.
 function PortalOnly({ roles, children }: { roles: string[]; children: React.ReactNode }) {
   const user = useAuthStore(s => s.user);
-  if (!user) return <Navigate to={`/login?as=${roles[0] === 'patient' ? 'patient' : roles[0]}`} replace />;
+  const sessionExpired = useAuthStore(s => s.sessionExpired);
+  const isDemo = useAuthStore(s => s.isDemo);
+  // Signed out on the server (password reset, blocked, 30 days unused): back to sign in.
+  useEffect(() => { if (sessionExpired && !isDemo) useAuthStore.getState().logout(); }, [sessionExpired, isDemo]);
+  if (!user || (sessionExpired && !isDemo)) return <Navigate to={`/login?as=${roles[0]}`} replace />;
   if (!roles.includes(user.role)) return <Navigate to={isPortalRole(user.role) ? portalHome(user.role) : '/app'} replace />;
   return <>{children}</>;
 }
