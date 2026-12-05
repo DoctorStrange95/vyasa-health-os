@@ -49,6 +49,7 @@ const CLINIC_ADMIN_GROUPS: NavGroup[] = [
   {
     label: 'More',
     items: [
+      { icon: DollarSign,      label: 'Billing',          to: '/app/billing' },
       { icon: BarChart3,       label: 'Analytics',        to: '/app/analytics' },
       { icon: UserCheck,       label: 'My Staff',         to: '/app/settings?tab=staff' },
       { icon: Settings2,       label: 'Settings',         to: '/app/settings' },
@@ -106,6 +107,7 @@ const DOCTOR_GROUPS: NavGroup[] = [
     label: 'More',
     items: [
       { icon: Network,   label: 'Dr. Network',    to: '/app/network' },
+      { icon: DollarSign, label: 'Billing',       to: '/app/billing' },
       { icon: BarChart3, label: 'Analytics',      to: '/app/analytics' },
       { icon: Settings2, label: 'Rx Pad Settings', to: '/app/pad-settings' },
     ],
@@ -145,6 +147,7 @@ const RECEPTIONIST_GROUPS: NavGroup[] = [
     items: [
       { icon: ClipboardCheck, label: 'Prescriptions',    to: '/app/rx-view' },
       { icon: DollarSign,     label: 'Collect Payment',  to: '/app/collect-payment' },
+      { icon: Receipt,        label: 'Patient Bills',    to: '/app/billing' },
       { icon: Bell,           label: 'Booking Requests', to: '/app/bookings' },
     ],
   },
@@ -178,7 +181,7 @@ function getNavGroups(role: Role): NavGroup[] {
     case 'superadmin':      return SUPERADMIN_GROUPS;
     case 'pharmacist':      return [{ label: 'Main', items: [{ icon: Pill, label: 'Prescriptions', to: '/app/pharmacy' }, { icon: Package, label: 'Inventory', to: '/app/inventory' }] }];
     case 'labtech':         return [{ label: 'Main', items: [{ icon: TestTube, label: 'Lab Orders', to: '/app/labtech' }, { icon: ClipboardList, label: 'Results', to: '/app/results' }] }];
-    case 'billing':         return [{ label: 'Main', items: [{ icon: DollarSign, label: 'Billing', to: '/app/billing' }, { icon: Receipt, label: 'Bills List', to: '/app/bills' }] }];
+    case 'billing':         return [{ label: 'Main', items: [{ icon: DollarSign, label: 'Billing', to: '/app/billing' }, { icon: Users, label: 'Patients', to: '/app/patients' }] }];
     case 'admin':           return [{ label: 'Main', items: [{ icon: Users, label: 'Staff', to: '/app/staff' }, { icon: BedDouble, label: 'Beds & Wards', to: '/app/beds' }, { icon: BarChart3, label: 'Analytics', to: '/app/analytics' }] }];
     default:                return [];
   }

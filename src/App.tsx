@@ -252,7 +252,7 @@ export default function App() {
 
             {/* Billing */}
             <Route path="billing" element={<Suspense fallback={<Spinner />}><BillingPage /></Suspense>} />
-            <Route path="bills" element={<Suspense fallback={<Spinner />}><PlaceholderPage title="Bills List" /></Suspense>} />
+            <Route path="bills" element={<Navigate to="/app/billing" replace />} />
 
             {/* Receptionist */}
             <Route path="register" element={<Suspense fallback={<Spinner />}><RegisterPatientPage /></Suspense>} />

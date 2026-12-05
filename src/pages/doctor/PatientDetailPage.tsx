@@ -2,7 +2,7 @@ import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { useClinicLocations } from '@/lib/useClinicLocations';
 import { buildExamSummary, hasBodyExam } from '@/lib/examModel';
 import { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Activity, Pill, FlaskConical, MessageSquare, ClipboardList, FileText, Info, Send, Plus, AlertTriangle, Printer, History, Syringe, Scissors, Camera, Skull, Calendar, MoreVertical, Trash2 } from 'lucide-react';
+import { ArrowLeft, Activity, Pill, FlaskConical, MessageSquare, ClipboardList, FileText, Info, Send, Plus, AlertTriangle, Printer, History, Syringe, Scissors, Camera, Skull, Calendar, MoreVertical, Trash2, Receipt } from 'lucide-react';
 import { useAppStore, uid, nowIso } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { api, isApiEnabled } from '@/lib/api';
@@ -259,6 +259,9 @@ export default function PatientDetailPage() {
               <FileText className="w-3.5 h-3.5" /> Consult
             </Link>
           )}
+          <Link to={`/app/billing?patient=${id}`} className="btn-secondary btn-sm" title="Bill this patient">
+            <Receipt className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Bill</span>
+          </Link>
           {/* Desktop: show buttons inline */}
           {isIPD && (
             <Link to={`/app/discharge?pid=${id}`} className="btn-secondary btn-sm hidden sm:flex">
