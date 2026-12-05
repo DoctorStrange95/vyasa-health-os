@@ -139,7 +139,7 @@ export interface OrgInfo {
   /** Clinics of this organisation this user works at (empty = all). */
   myClinicIds?: string[];
   /** The organisation's clinics. Patients are shared across all of them. */
-  locations?: { id: string; name: string; address?: string; phone?: string; fee?: number; maxPatients?: number; timings?: string; schedule?: Clinic['schedule']; main?: boolean }[];
+  locations?: { id: string; name: string; address?: string; phone?: string; fee?: number; maxPatients?: number; timings?: string; schedule?: Clinic['schedule']; beds?: Clinic['beds']; main?: boolean }[];
 }
 
 /** "12 Park St, Kolkata, West Bengal" — empty parts left out. */

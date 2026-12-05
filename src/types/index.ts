@@ -12,6 +12,7 @@ export interface ClinicBed {
   number: string;          // e.g. "1", "A-2", "ICU-1"
   ward: string;            // e.g. "General", "ICU", "Private"
   type?: string;           // General / ICU / Private / Semi-Private
+  maintenance?: boolean;   // out of use (cleaning, repair)
 }
 
 export interface Clinic {

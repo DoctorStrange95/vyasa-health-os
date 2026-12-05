@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useClinicLocations } from '@/lib/useClinicLocations';
 import {
   Users, Calendar, Clock, Stethoscope,
   ArrowUp, ArrowDown, Activity, Pill, Share2,
@@ -6,7 +7,6 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
-import { usePadStore } from '@/store/usePadStore';
 import { cn, localDate } from '@/lib/utils';
 
 type Period = 'week' | 'month' | 'quarter';
@@ -121,7 +121,7 @@ function DonutChart({ slices }: { slices: { label: string; value: number; color:
 export default function AnalyticsPage() {
   const { patients, visits, prescriptions, queue, appointments } = useAppStore();
   const { user } = useAuthStore();
-  const { clinics } = usePadStore();
+  const clinics = useClinicLocations();
   const [period, setPeriod] = useState<Period>('month');
   const [selectedClinicId, setSelectedClinicId] = useState<string>('all');
 
@@ -136,7 +136,8 @@ export default function AnalyticsPage() {
     const all = Object.values(visits).flat();
     if (selectedClinicId === 'all') return all;
     const ids = new Set(filteredPatients.map(p => p.id));
-    return all.filter(v => ids.has(v.patientId));
+    // A visit counts at the clinic where it happened; older visits by the patient's clinic.
+    return all.filter(v => (v.atClinicId ? v.atClinicId === selectedClinicId : ids.has(v.patientId)));
   }, [visits, filteredPatients, selectedClinicId]);
 
   // ─── Computed metrics from real data ───────────────────────────────────────
@@ -230,7 +231,7 @@ export default function AnalyticsPage() {
     ...c,
     patientCount: patients.filter(p => p.clinicId === c.id).length,
     visitCount: Object.values(visits).flat().filter(v =>
-      patients.some(p => p.id === v.patientId && p.clinicId === c.id)
+      v.atClinicId ? v.atClinicId === c.id : patients.some(p => p.id === v.patientId && p.clinicId === c.id)
     ).length,
   }));
 

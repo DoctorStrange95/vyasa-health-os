@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, createContext, useContext } from 'react';
+import { freeBeds } from '@/lib/beds';
 import { useClinicLocations } from '@/lib/useClinicLocations';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { editTimeLeft, formatTimeLeft } from '@/lib/visitEdit';
@@ -779,8 +780,9 @@ export default function ConsultPage() {
     upsertPatient({
       ...patient,
       status: 'IPD',
-      ward: admitForm.ward || 'General Ward',
+      ward: admitForm.ward || activeClinic?.beds?.find(b => b.id === admitForm.bed)?.ward || 'General Ward',
       bed: admitForm.bed || undefined,
+      clinicId: activeClinic?.id ?? patient.clinicId,
       admitDate: new Date().toISOString().slice(0, 10),
       diagnosis: draft.diagnosis || patient.diagnosis,
     });
@@ -2301,10 +2303,10 @@ export default function ConsultPage() {
                     {activeClinic?.beds && activeClinic.beds.length > 0 ? (
                       <select value={admitForm.bed} onChange={e => setAdmitForm(f => ({ ...f, bed: e.target.value }))} className="input">
                         <option value="">Select bed…</option>
-                        {activeClinic.beds
-                          .filter(b => !admitForm.ward || b.ward === admitForm.ward)
+                        {/* Free beds only (occupied ones are taken by admitted patients). */}
+                        {freeBeds(activeClinic, patients, admitForm.ward || undefined)
                           .map(b => (
-                            <option key={b.id} value={b.number}>{b.number} — {b.ward}</option>
+                            <option key={b.id} value={b.id}>{b.number} — {b.ward}{b.type ? ` (${b.type})` : ''}</option>
                           ))}
                         <option value="__custom">Other…</option>
                       </select>

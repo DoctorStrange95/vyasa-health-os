@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { usePadStore } from '@/store/usePadStore';
 import { Link } from 'react-router-dom';
 import { useAppStore, uid } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -40,7 +41,10 @@ export default function NurseMARPage() {
     if (posting === 'IPD') return isIpd(p);
     return true;
   };
-  const mine = patients.filter(inPosting);
+  // Nurses assigned to particular clinics see those clinics' patients.
+  const myClinicIds = usePadStore(s => s.org?.myClinicIds ?? []);
+  const inMyClinics = (p: Patient) => !myClinicIds.length || !p.clinicId || myClinicIds.includes(p.clinicId);
+  const mine = patients.filter(p => inPosting(p) && inMyClinics(p));
 
   /** Today's records for one medicine of one patient, newest first. */
   const dosesToday = (p: Patient, med: { id: string; drug: string }) => {

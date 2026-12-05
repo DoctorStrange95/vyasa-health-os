@@ -14,6 +14,7 @@ interface Bill {
   total: number;     // consultation fee
   paid: number;
   mode?: string;
+  clinic?: string;
   status: 'paid' | 'pending' | 'partial' | 'free';
 }
 
@@ -30,6 +31,7 @@ export default function BillingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [clinicFilter, setClinicFilter] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -42,14 +44,20 @@ export default function BillingPage() {
 
   // "Today" means today's date only, not the last 24 hours.
   const today = new Date().toISOString().slice(0, 10);
-  const shown = useMemo(() => (days === 1 ? bills.filter(b => b.date === today) : bills), [bills, days, today]);
+  const clinicNames = useMemo(() => [...new Set(bills.map(b => b.clinic).filter((c): c is string => !!c))], [bills]);
+  const shown = useMemo(() => (days === 1 ? bills.filter(b => b.date === today) : bills)
+    .filter(b => !clinicFilter || b.clinic === clinicFilter), [bills, days, today, clinicFilter]);
 
   const sum = useMemo(() => {
     const billed = shown.reduce((s, b) => s + b.total, 0);
     const collected = shown.reduce((s, b) => s + b.paid, 0);
     const byMode = new Map<string, number>();
     const byDoctor = new Map<string, { visits: number; collected: number }>();
+    const byClinic = new Map<string, { visits: number; collected: number }>();
     for (const b of shown) {
+      const c = byClinic.get(b.clinic || '—') ?? { visits: 0, collected: 0 };
+      c.visits++; c.collected += b.paid;
+      byClinic.set(b.clinic || '—', c);
       if (b.paid) byMode.set(b.mode || 'Not recorded', (byMode.get(b.mode || 'Not recorded') ?? 0) + b.paid);
       const d = byDoctor.get(b.doctor || '—') ?? { visits: 0, collected: 0 };
       d.visits++; d.collected += b.paid;
@@ -59,6 +67,7 @@ export default function BillingPage() {
       billed, collected, due: Math.max(0, billed - collected),
       byMode: [...byMode.entries()].sort((a, b) => b[1] - a[1]),
       byDoctor: [...byDoctor.entries()].sort((a, b) => b[1].collected - a[1].collected),
+      byClinic: [...byClinic.entries()].sort((a, b) => b[1].collected - a[1].collected),
     };
   }, [shown]);
 
@@ -76,6 +85,12 @@ export default function BillingPage() {
                 className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold', days === d ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500')}>{l}</button>
             ))}
           </div>
+          {clinicNames.length > 1 && (
+            <select className="input !py-1.5 !text-xs" value={clinicFilter} onChange={e => setClinicFilter(e.target.value)} aria-label="Clinic">
+              <option value="">All clinics</option>
+              {clinicNames.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          )}
           <button type="button" onClick={() => { setLoading(true); setReload(n => n + 1); }} className="btn-secondary btn-sm" aria-label="Refresh"><RefreshCw className="w-3.5 h-3.5" /></button>
         </div>
       </div>
@@ -106,6 +121,14 @@ export default function BillingPage() {
               <div key={m} className="flex justify-between text-sm py-1 border-b border-slate-100 last:border-0"><span className="capitalize text-slate-700">{m}</span><span className="font-semibold tabular-nums">{rupees(v)}</span></div>
             )) : <p className="text-sm text-slate-500">No payments recorded.</p>}
           </div>
+          {clinicNames.length > 1 && !clinicFilter && (
+            <div className="card p-4 lg:col-span-2">
+              <h2 className="text-sm font-bold text-slate-800 mb-2">By clinic</h2>
+              {sum.byClinic.map(([c, v]) => (
+                <div key={c} className="flex justify-between text-sm py-1 border-b border-slate-100 last:border-0"><span className="text-slate-700">{c} <span className="text-slate-400">· {v.visits}</span></span><span className="font-semibold tabular-nums">{rupees(v.collected)}</span></div>
+              ))}
+            </div>
+          )}
           <div className="card p-4">
             <h2 className="text-sm font-bold text-slate-800 mb-2">By doctor</h2>
             {sum.byDoctor.map(([d, v]) => (
@@ -117,13 +140,13 @@ export default function BillingPage() {
 
       <div className="table-wrapper">
         <table className="data-table">
-          <thead><tr><th>Date</th><th>Patient</th><th>Doctor</th><th className="text-right">Fee</th><th className="text-right">Paid</th><th>Mode</th><th>Status</th></tr></thead>
+          <thead><tr><th>Date</th><th>Patient</th><th>Doctor{clinicNames.length > 1 ? ' · Clinic' : ''}</th><th className="text-right">Fee</th><th className="text-right">Paid</th><th>Mode</th><th>Status</th></tr></thead>
           <tbody>
             {shown.map(b => (
               <tr key={b.id}>
                 <td className="whitespace-nowrap text-xs text-slate-600">{formatDate(b.date)}{b.time ? ` · ${b.time}` : ''}</td>
                 <td className="font-semibold text-slate-900">{b.patientId ? <Link to={`/app/patients/${b.patientId}`} className="hover:text-teal-700">{b.patient}</Link> : b.patient}</td>
-                <td className="text-sm text-slate-600">{b.doctor ?? '—'}</td>
+                <td className="text-sm text-slate-600">{b.doctor ?? '—'}{clinicNames.length > 1 && b.clinic ? <span className="block text-[11px] text-slate-400">{b.clinic}</span> : null}</td>
                 <td className="text-right tabular-nums">{rupees(b.total)}</td>
                 <td className="text-right tabular-nums">{rupees(b.paid)}</td>
                 <td className="capitalize text-sm text-slate-600">{b.mode || '—'}</td>

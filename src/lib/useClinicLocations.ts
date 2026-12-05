@@ -20,6 +20,7 @@ export function useClinicLocations(): Clinic[] {
         fee: l.fee || own?.fee || 0, maxPatients: l.maxPatients ?? own?.maxPatients ?? 30,
         timings: l.timings ?? own?.timings ?? '',
         schedule: (l.schedule?.length ? l.schedule : own?.schedule) ?? [],
+        beds: (l.beds?.length ? l.beds : own?.beds) ?? [],
       } as Clinic;
     });
 }

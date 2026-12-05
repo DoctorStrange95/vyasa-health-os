@@ -1,8 +1,12 @@
 import { useState } from 'react';
+import { useClinicLocations } from '@/lib/useClinicLocations';
+import { freeBeds, wardsOf } from '@/lib/beds';
+import { DoctorPicker } from '@/components/DoctorPicker';
+import { useDoctorChoices } from '@/lib/useDoctorChoices';
 import { UserPlus, ClipboardList, Activity, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
 
@@ -15,9 +19,14 @@ const SPECIALTIES = ['General Medicine', 'Cardiology', 'Neurology', 'Orthopedics
 type Step = 'personal' | 'clinical' | 'confirm';
 
 export default function AdmitPage() {
-  const { upsertPatient, beds, showToast } = useAppStore();
+  const { upsertPatient, patients, showToast } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  // Clinic → ward → free bed, from the clinic's own beds (Beds & wards page).
+  const clinics = useClinicLocations();
+  const [params] = useSearchParams();
+  const { doctors, defaultId, mustChoose } = useDoctorChoices();
+  const [doctorId, setDoctorId] = useState<number | null>(null);
   const [step, setStep] = useState<Step>('personal');
   const [saving, setSaving] = useState(false);
 
@@ -29,7 +38,7 @@ export default function AdmitPage() {
     // Clinical
     diagnosis: '', admissionType: 'Emergency', specialty: 'General Medicine',
     priority: 'Medium' as Patient['priority'],
-    ward: 'General Ward', bedId: '',
+    ward: '', bedId: params.get('bed') ?? '', clinicId: params.get('clinic') ?? '',
     chiefComplaint: '', history: '', vitals: '',
     // Insurance
     insuranceProvider: '', policyNumber: '',
@@ -37,10 +46,16 @@ export default function AdmitPage() {
 
   const set = (field: string, val: string) => setForm(f => ({ ...f, [field]: val }));
 
-  const availableBeds = beds.filter(b => b.status === 'available');
+  const clinic = clinics.find(c => c.id === form.clinicId) ?? clinics[0];
+  const presetBed = clinic?.beds?.find(b => b.id === form.bedId);
+  const ward = form.ward || presetBed?.ward || '';
+  const wards = wardsOf(clinic);
+  const availableBeds = freeBeds(clinic, patients, ward || undefined);
+  const chosenDoctor = doctors.find(d => d.id === (doctorId ?? defaultId)) ?? null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (mustChoose && !chosenDoctor) { showToast('Choose the admitting doctor', 'error'); return; }
     setSaving(true);
     await new Promise(r => setTimeout(r, 600));
 
@@ -55,12 +70,13 @@ export default function AdmitPage() {
       allergies: form.allergies ? form.allergies.split(',').map(a => a.trim()) : [],
       diagnosis: form.diagnosis,
       status: 'IPD',
-      ward: form.ward || 'General Ward',
-      bed: form.bedId || undefined,
+      ward: ward || presetBed?.ward || 'General',
+      bed: availableBeds.some(b => b.id === form.bedId) ? form.bedId : undefined,
+      clinicId: clinic?.id,
       admitDate: new Date().toISOString().slice(0, 10),
       priority: form.priority,
-      attendingDoctor: user?.name ?? '',
-      attendingDoctorId: typeof user?.id === 'number' ? user.id : undefined,
+      attendingDoctor: chosenDoctor?.name ?? user?.name ?? '',
+      attendingDoctorId: chosenDoctor?.id ?? (typeof user?.id === 'number' ? user.id : undefined),
       insurance: form.insuranceProvider || undefined,
     };
 
@@ -180,19 +196,39 @@ export default function AdmitPage() {
                   {SPECIALTIES.map(s => <option key={s}>{s}</option>)}
                 </select>
               </div>
+              {clinics.length > 1 && (
+                <div>
+                  <label className="label">Clinic</label>
+                  <select value={clinic?.id ?? ''} onChange={e => setForm(f => ({ ...f, clinicId: e.target.value, ward: '', bedId: '' }))} className="input">
+                    {clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="label">Ward</label>
-                <select value={form.ward} onChange={e => set('ward', e.target.value)} className="input">
-                  {WARD_OPTIONS.map(w => <option key={w}>{w}</option>)}
-                </select>
+                {wards.length ? (
+                  <select value={ward} onChange={e => setForm(f => ({ ...f, ward: e.target.value, bedId: '' }))} className="input">
+                    <option value="">Any ward</option>
+                    {wards.map(w => <option key={w} value={w}>{w}</option>)}
+                  </select>
+                ) : (
+                  <select value={form.ward} onChange={e => set('ward', e.target.value)} className="input">
+                    {WARD_OPTIONS.map(w => <option key={w}>{w}</option>)}
+                  </select>
+                )}
               </div>
               <div className="sm:col-span-2">
-                <label className="label">Assign Bed {availableBeds.length === 0 && <span className="text-amber-600 text-xs">(no beds available)</span>}</label>
-                <select value={form.bedId} onChange={e => set('bedId', e.target.value)} className="input">
-                  <option value="">No bed assigned yet</option>
-                  {availableBeds.map(b => <option key={b.id} value={b.id}>{b.ward} — Bed {b.number} ({b.type})</option>)}
+                <label className="label">Bed {wards.length > 0 && availableBeds.length === 0 && <span className="text-amber-600 text-xs">(no free beds{ward ? ` in ${ward}` : ''})</span>}</label>
+                <select value={availableBeds.some(b => b.id === form.bedId) ? form.bedId : ''} onChange={e => set('bedId', e.target.value)} className="input">
+                  <option value="">{wards.length ? 'Choose a free bed (or assign later)' : 'No beds set up — add them in Beds & wards'}</option>
+                  {availableBeds.map(b => <option key={b.id} value={b.id}>{b.ward} — Bed {b.number}{b.type ? ` (${b.type})` : ''}</option>)}
                 </select>
               </div>
+              {(mustChoose || doctors.length > 1) && (
+                <div className="sm:col-span-2">
+                  <DoctorPicker doctors={doctors} value={chosenDoctor?.id ?? null} onChange={setDoctorId} />
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <label className="label">History & Presenting Complaint</label>
                 <textarea value={form.history} onChange={e => set('history', e.target.value)}

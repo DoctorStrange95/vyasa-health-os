@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { EditStaffModal } from '@/components/org/EditStaffModal';
 import { usePadStore } from '@/store/usePadStore';
 import { UserPlus, Trash2, Edit2, CheckCircle2, X, Loader2, Users, Shield, AlertTriangle } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -28,11 +29,14 @@ interface StaffMember {
   role: string;
   om_department?: string;
   clinic_ids?: string[];
+  specialty?: string;
+  degrees?: string;
+  reg_number?: string;
+  profile_slug?: string;
   joined_at: string;
 }
 
 type AddForm = { name: string; email: string; phone: string; role: string; department: string; temp_password: string; clinic_ids: string[] };
-type EditForm = { role: string; department: string; clinic_ids: string[] };
 
 /** Tick the clinics a staff member works at (shown only when the organisation has several). */
 function ClinicChecklist({ clinics, value, onChange, compact }: {
@@ -106,7 +110,6 @@ export default function StaffManagementPage() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [showAdd, setShowAdd] = useState(false);
-  const [editId, setEditId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
@@ -120,8 +123,8 @@ export default function StaffManagementPage() {
   const mainClinic = orgClinics.find(c => c.main)?.id;
   const emptyAdd: AddForm = { name: '', email: '', phone: '', role: 'doctor', department: 'OPD', temp_password: '', clinic_ids: mainClinic ? [mainClinic] : [] };
   const [form, setForm] = useState<AddForm>(emptyAdd);
-  const [editForm, setEditForm] = useState<EditForm>({ role: '', department: '', clinic_ids: [] });
   const [formError, setFormError] = useState('');
+  const [editing, setEditing] = useState<StaffMember | null>(null);
   const [created, setCreated] = useState<{ name: string; email: string; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -172,20 +175,6 @@ export default function StaffManagementPage() {
       fetchStaff();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Failed to add staff');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function updateStaff(id: number) {
-    setSaving(true);
-    try {
-      await api.patch(`/org/staff/${id}`, editForm);
-      showMsg('Staff member updated');
-      setEditId(null);
-      fetchStaff();
-    } catch (err) {
-      showMsg(err instanceof Error ? err.message : 'Update failed', 'error');
     } finally {
       setSaving(false);
     }
@@ -370,22 +359,7 @@ export default function StaffManagementPage() {
 
                 {/* Info / edit inline */}
                 <div className="flex-1 min-w-0">
-                  {editId === s.id ? (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <select className="input !py-1.5 !text-xs w-32"
-                        value={editForm.role} onChange={e => setEditForm(f => ({ ...f, role: e.target.value }))}>
-                        {ROLES.filter(r => r.value !== 'clinic_admin').map(r => (
-                          <option key={r.value} value={r.value}>{r.label}</option>
-                        ))}
-                      </select>
-                      <select className="input !py-1.5 !text-xs w-36"
-                        value={editForm.department} onChange={e => setEditForm(f => ({ ...f, department: e.target.value }))}>
-                        {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
-                      </select>
-                      <ClinicChecklist compact clinics={orgClinics} value={editForm.clinic_ids} onChange={v => setEditForm(f => ({ ...f, clinic_ids: v }))} />
-                    </div>
-                  ) : (
-                    <>
+                  <>
                       <div className="text-sm font-semibold text-slate-900 truncate">{withDr(s.name, s.role)}</div>
                       <div className="text-xs text-slate-400 truncate">
                         {s.email}{s.phone ? ` · ${s.phone}` : ''}
@@ -395,12 +369,11 @@ export default function StaffManagementPage() {
                           {s.clinic_ids?.length ? `Works at: ${s.clinic_ids.map(clinicName).filter(Boolean).join(', ')}` : 'Works at: all clinics (not assigned)'}
                         </div>
                       )}
-                    </>
-                  )}
+                  </>
                 </div>
 
                 {/* Role + dept */}
-                {editId !== s.id && (
+                {(
                   <div className="flex-shrink-0 text-right">
                     <span className={cn('badge text-[11px]', roleColor(s.role))}>
                       {roleLabel(s.role)}
@@ -422,20 +395,9 @@ export default function StaffManagementPage() {
                   </div>
                 ) : isAdmin ? (
                   <div className="flex items-center gap-1 flex-shrink-0">
-                    {editId === s.id ? (
-                      <>
-                        <button onClick={() => updateStaff(s.id)} disabled={saving}
-                          className="btn-primary btn-sm !px-2 !py-1">
-                          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                        </button>
-                        <button onClick={() => setEditId(null)} className="btn-secondary btn-sm !px-2 !py-1">
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    ) : (
                       <>
                         <button
-                          onClick={() => { setEditId(s.id); setEditForm({ role: s.role, department: s.om_department ?? '', clinic_ids: s.clinic_ids ?? [] }); }}
+                          onClick={() => setEditing(s)}
                           className="btn-ghost btn-sm !px-2 !py-1 text-slate-400 hover:text-teal-600">
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
@@ -445,7 +407,6 @@ export default function StaffManagementPage() {
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </>
-                    )}
                   </div>
                 ) : null}
               </div>
@@ -453,6 +414,11 @@ export default function StaffManagementPage() {
           </div>
         )}
       </div>
+
+      {editing && (
+        <EditStaffModal member={editing} clinics={orgClinics} onClose={() => setEditing(null)}
+          onSaved={msg => { setEditing(null); showMsg(msg); fetchStaff(); }} />
+      )}
 
       {/* Toast */}
       {toast && (

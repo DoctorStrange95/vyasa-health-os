@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { usePadStore } from '@/store/usePadStore';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -85,8 +86,11 @@ export default function NursePatientsPage() {
     if (posting === 'IPD') return isIpd(p);
     return true; // 'Both' or unset posting → all of the clinic's patients
   };
+  // Nurses assigned to particular clinics see those clinics' patients.
+  const myClinicIds = usePadStore(s => s.org?.myClinicIds ?? []);
   const assigned = patients.filter(p => {
     if (!inPosting(p)) return false;
+    if (myClinicIds.length && p.clinicId && !myClinicIds.includes(p.clinicId)) return false;
     if (cardFilter === 'assigned') return p.assignedNurseId === user?.id;
     if (cardFilter === 'opd') return p.status === 'OPD';
     if (cardFilter === 'critical') return isCritical(p);
