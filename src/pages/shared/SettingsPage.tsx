@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { PadWordingEditor } from '@/components/PadWordingEditor';
 import { ClinicProfileTab } from '@/components/org/ClinicProfileTab';
 import { RxPadLivePreview } from '@/components/RxPadLivePreview';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -72,6 +73,7 @@ function RxPadTab() {
           footerNote: S.footerNote, quote: S.quote, showQuote: S.showQuote,
           showTimings: S.showTimings, theme: S.theme,
           customFields: JSON.stringify(S.customFields),
+          noteLines: S.noteLines, headings: S.headings,
           eSignUrl,
         });
       } catch (e) { console.warn('Save failed:', e); }
@@ -202,10 +204,7 @@ function RxPadTab() {
                 </label>
               ))}
             </div>
-            <div>
-              <label className="label">Footer Note</label>
-              <input value={S.footerNote} onChange={e => set('footerNote', e.target.value)} placeholder="Prescription valid for 30 days…" className="input" />
-            </div>
+            <PadWordingEditor />
             <div>
               <label className="label flex items-center gap-1.5"><PenLine className="w-3.5 h-3.5 text-teal-500" /> E-Signature</label>
               <p className="text-xs text-slate-400 mb-2">Upload your signature image (PNG/JPG with transparent background works best). It will appear above your name when printing.</p>

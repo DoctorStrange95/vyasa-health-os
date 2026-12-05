@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { PadWordingEditor } from '@/components/PadWordingEditor';
 import { RxPadLivePreview } from '@/components/RxPadLivePreview';
 import { Save, Plus, Trash2, CheckCircle2, RefreshCw, Upload, X, Image } from 'lucide-react';
 import { usePadStore } from '@/store/usePadStore';
@@ -231,11 +232,7 @@ export default function PadSettingsPage() {
               ))}
             </div>
 
-            <div>
-              <label className="label">Footer Note</label>
-              <input value={S.footerNote} onChange={e => set('footerNote', e.target.value)}
-                placeholder="This prescription is valid for 30 days…" className="input" />
-            </div>
+            <PadWordingEditor />
           </div>
 
           {/* Custom Fields */}

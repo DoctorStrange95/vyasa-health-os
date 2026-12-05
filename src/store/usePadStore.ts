@@ -24,6 +24,44 @@ export interface PadSettings {
   customFields: { label: string; value: string }[];
   qrCodeUrl?: string;
   fee?: number;
+  /** Lines printed under "Note:" at the bottom; an empty list prints no note. */
+  noteLines?: string[];
+  /** Renamed section headings; anything not set uses the default. */
+  headings?: Partial<Record<HeadingKey, string>>;
+}
+
+export type HeadingKey = 'cc' | 'dx' | 'rx' | 'inv' | 'advice' | 'followup' | 'exam' | 'vaccines' | 'procedures' | 'note';
+
+export const DEFAULT_HEADINGS: Record<HeadingKey, string> = {
+  cc: 'Chief Complaints',
+  dx: 'Provisional Diagnosis',
+  rx: 'Medication Advised',
+  inv: 'Investigations Advised',
+  advice: 'Advice',
+  followup: 'Follow-up',
+  exam: 'Examination Findings',
+  vaccines: 'Vaccines Given',
+  procedures: 'Procedures Performed',
+  note: 'Note:',
+};
+
+export const DEFAULT_NOTE_LINES = [
+  'This prescription is issued by a registered medical practitioner.',
+  'The diagnosis and treatment are provisional. An in-person visit is advised for thorough examination.',
+  'The prescription is valid only for the period and dosage advised.',
+  'The contents of this prescription are confidential and meant solely for the intended recipient.',
+];
+
+/** Headings to print: the doctor's own where set, defaults otherwise. */
+export function padHeadings(s: Pick<PadSettings, 'headings'>): Record<HeadingKey, string> {
+  const out = { ...DEFAULT_HEADINGS };
+  for (const [k, v] of Object.entries(s.headings ?? {})) if (typeof v === 'string' && v.trim()) out[k as HeadingKey] = v.trim();
+  return out;
+}
+
+/** Note lines to print (defaults until the doctor edits them). */
+export function padNoteLines(s: Pick<PadSettings, 'noteLines'>): string[] {
+  return (s.noteLines ?? DEFAULT_NOTE_LINES).map(l => l.trim()).filter(Boolean);
 }
 
 const DEFAULT: PadSettings = {
@@ -169,6 +207,7 @@ export const usePadStore = create<PadStore>()(
               footerNote: s.footerNote, quote: s.quote, showQuote: s.showQuote,
               showTimings: s.showTimings, theme: s.theme,
               customFields: JSON.stringify(s.customFields),
+              noteLines: s.noteLines, headings: s.headings,
               eSignUrl: url,
             }).catch(e => console.warn('eSign sync failed:', e));
           }
@@ -196,6 +235,7 @@ export const usePadStore = create<PadStore>()(
                 showTimings: updated.showTimings,
                 theme: updated.theme,
                 customFields: JSON.stringify(updated.customFields),
+                noteLines: updated.noteLines, headings: updated.headings,
                 eSignUrl: get().eSignUrl,
               }).catch((e) => console.warn('PAD sync failed:', e));
             }
@@ -284,6 +324,8 @@ export const usePadStore = create<PadStore>()(
               showTimings: d.showTimings !== undefined ? Boolean(d.showTimings): s.showTimings,
               theme:       d.theme       !== undefined ? (d.theme as PadSettings['theme']) : s.theme,
               customFields: cf,
+              noteLines: Array.isArray(d.noteLines) ? (d.noteLines as string[]) : s.noteLines,
+              headings: d.headings && typeof d.headings === 'object' ? d.headings as PadSettings['headings'] : s.headings,
             };
             const layout = d.consultLayout === 'quick' || d.consultLayout === 'full' ? d.consultLayout : state.consultLayout;
             // Backend wins if it has an esign; otherwise keep local
@@ -300,6 +342,7 @@ export const usePadStore = create<PadStore>()(
               footerNote: s.footerNote, quote: s.quote, showQuote: s.showQuote,
               showTimings: s.showTimings, theme: s.theme,
               customFields: JSON.stringify(s.customFields),
+              noteLines: s.noteLines, headings: s.headings,
               eSignUrl: localESign,
             }).catch(() => {});
           }

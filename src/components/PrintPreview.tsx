@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/useAuthStore';
-import { usePadStore, orgAddress } from '@/store/usePadStore';
+import { usePadStore, orgAddress, padHeadings, padNoteLines } from '@/store/usePadStore';
 import { api, trackEvent } from '@/lib/api';
 import { Printer, Send, X, ChevronDown, Settings2, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -119,6 +119,12 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     : '';
   const printRef = useRef<HTMLDivElement>(null);
   const { eSignUrl, org } = usePadStore();
+  const H = padHeadings(pad as { headings?: Record<string, string> });
+  const noteLines = padNoteLines(pad as { noteLines?: string[] });
+  const padX = pad as { quote?: string; showQuote?: boolean; timings?: string; showTimings?: boolean; customFields?: { label: string; value: string }[] };
+  const quote = padX.showQuote !== false && padX.quote?.trim() ? padX.quote.trim() : '';
+  const timings = padX.showTimings !== false && padX.timings?.trim() ? padX.timings.trim() : '';
+  const extraFields = (padX.customFields ?? []).filter(f => f.label?.trim() && f.value?.trim());
   // A doctor working in a clinic prints on the clinic's letterhead wherever
   // their own pad leaves the clinic details blank.
   if (org) {
@@ -210,6 +216,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         <div style="font-size:16px;font-weight:800;color:#0f172a;">${esc(doctorName)}</div>
         ${pad.specialty || pad.degrees ? `<div style="font-size:12px;color:#475569;margin-top:1px;">${[pad.specialty,pad.degrees].filter(Boolean).map(esc).join(', ')}</div>` : ''}
         ${pad.regNumber ? `<div style="font-size:12px;color:#475569;margin-top:1px;">Reg. No: ${esc(pad.regNumber)}</div>` : ''}
+        ${quote ? `<div style="font-size:11px;font-style:italic;color:${theme};margin-top:2px;">"${esc(quote)}"</div>` : ''}
       </div>`;
 
     const qrBlock = qrSrc
@@ -281,7 +288,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         <div style="display:grid;grid-template-columns:${showComplaint && showDx ? '1fr 1fr' : '1fr'};gap:20px;">
           ${showComplaint ? `
           <div>
-            ${showCC ? `<div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Chief Complaints</div>
+            ${showCC ? `<div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">${esc(H.cc)}</div>
             ${draft.chiefComplaint.split(/\n|,/).map(c => c.trim()).filter(Boolean).map(c =>
               `<div style="font-size:12px;color:#374151;margin-bottom:3px;">${esc(c)}</div>`
             ).join('')}` : ''}
@@ -289,7 +296,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           </div>` : ''}
           ${showDx ? `
           <div>
-            <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Provisional Diagnosis</div>
+            <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">${esc(H.dx)}</div>
             <div style="font-size:12px;color:#374151;">${esc(draft.diagnosis)}${draft.icdCode ? ` (${esc(draft.icdCode)})` : ''}</div>
             ${draft.secondaryDx ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${esc(draft.secondaryDx)}</div>` : ''}
           </div>` : ''}
@@ -318,7 +325,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       }).join('');
       return `
         <div style="padding:14px 20px 0;">
-          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:8px;">Medication Advised</div>
+          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:8px;">${esc(H.rx)}</div>
           <table style="width:100%;border-collapse:collapse;">
             <thead>
               <tr style="border-bottom:1.5px solid #e2e8f0;background:#f8fafc;">
@@ -341,13 +348,13 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     // ── INVESTIGATIONS + ADVICE + FOLLOW-UP ─────────────────────────────────
     let extraBody = '';
     if (ps.investigation && draft.investigation) {
-      extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">Investigations Advised</div><div style="font-size:12px;color:#374151;">${esc(draft.investigation)}</div></div>`;
+      extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">${esc(H.inv)}</div><div style="font-size:12px;color:#374151;">${esc(draft.investigation)}</div></div>`;
     }
     if (ps.advice && draft.advice) {
-      extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">Advice</div><div style="font-size:12px;color:#374151;">${esc(draft.advice)}</div></div>`;
+      extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">${esc(H.advice)}</div><div style="font-size:12px;color:#374151;">${esc(draft.advice)}</div></div>`;
     }
     if (ps.followup && draft.followUp && draft.followUp !== 'No follow-up') {
-      extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">Follow-up</div><div style="font-size:12px;color:#374151;">After <strong>${esc(draft.followUp)}</strong></div></div>`;
+      extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">${esc(H.followup)}</div><div style="font-size:12px;color:#374151;">After <strong>${esc(draft.followUp)}</strong></div></div>`;
     }
     if (ps.referral && draft.referredTo) {
       extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">Referral</div><div style="font-size:12px;color:#374151;">Referred to: <strong>${esc(draft.referredTo)}</strong></div></div>`;
@@ -365,7 +372,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     const bodyLines = allBody.filter(l => l !== signsLine);
     const generalText = [draft.generalExam?.trim(), signsLine.replace(/^General: (.)/, (_, c: string) => c.toUpperCase())].filter(Boolean).join('\n');
     if (generalText || hasSysExam || hasSpecExam || bodyLines.length) {
-      examHtml += `<div style="padding:10px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Examination Findings</div>`;
+      examHtml += `<div style="padding:10px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">${esc(H.exam)}</div>`;
       if (generalText) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">General Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;white-space:pre-line;">${esc(generalText)}</div></div>`;
       if (hasSysExam) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">Systemic Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;white-space:pre-line;">${esc(draft.systemicExam)}</div></div>`;
       if (bodyLines.length) examHtml += `<div style="margin-bottom:4px;">${bodyLines.map(l => `<div style="font-size:12px;color:#374151;margin-top:2px;">${esc(l)}</div>`).join('')}</div>`;
@@ -390,7 +397,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         </tr>`).join('');
       vaccinesHtml = `
         <div style="padding:10px 20px 0;">
-          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Vaccines Given</div>
+          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">${esc(H.vaccines)}</div>
           <table style="width:100%;border-collapse:collapse;">
             <thead>
               <tr style="border-bottom:1.5px solid #e2e8f0;background:#f8fafc;">
@@ -417,7 +424,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         </tr>`).join('');
       proceduresHtml = `
         <div style="padding:10px 20px 0;">
-          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Procedures Performed</div>
+          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">${esc(H.procedures)}</div>
           <table style="width:100%;border-collapse:collapse;">
             <thead>
               <tr style="border-bottom:1.5px solid #e2e8f0;background:#f8fafc;">
@@ -444,17 +451,11 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       <div style="border-top:1.5px solid #e2e8f0;margin:8px 20px;"></div>`;
 
     // ── DISCLAIMER NOTES ────────────────────────────────────────────────────
-    const noteLines = [
-      'This prescription is issued by a registered medical practitioner.',
-      'The diagnosis and treatment are provisional. An in-person visit is advised for thorough examination.',
-      'The prescription is valid only for the period and dosage advised.',
-      'The contents of this prescription are confidential and meant solely for the intended recipient.',
-    ];
-    const noteHtml = `
+    const noteHtml = noteLines.length ? `
       <div style="padding:8px 20px;">
-        <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:4px;">Note:</div>
-        ${noteLines.map((n, i) => `<div style="font-size:11px;color:#64748b;margin-bottom:3px;">${i + 1}. ${n}</div>`).join('')}
-      </div>`;
+        <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:4px;">${esc(H.note)}</div>
+        ${noteLines.map((n, i) => `<div style="font-size:11px;color:#64748b;margin-bottom:3px;">${noteLines.length > 1 ? `${i + 1}. ` : ''}${esc(n)}</div>`).join('')}
+      </div>` : '';
 
     // ── CLINIC FOOTER ───────────────────────────────────────────────────────
     const footerHtml = `
@@ -464,6 +465,8 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           ${pad.email ? `<div>Email: <span style="color:${theme};">${esc(pad.email)}</span></div>` : ''}
           ${cAddr ? `<div>Address: ${esc(cAddr)}</div>` : ''}
           ${cPhone ? `<div>Phone: ${esc(cPhone)}</div>` : ''}
+          ${timings ? `<div>Timings: ${esc(timings)}</div>` : ''}
+          ${extraFields.map(f => `<div>${esc(f.label)}: ${esc(f.value)}</div>`).join('')}
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           <img src="${window.location.origin}/logos/vyasa-logo.svg" width="14" height="14" alt="Vyasa" style="border-radius:3px;" />
@@ -642,6 +645,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>{doctorDisplayName}</div>
           {(pad.specialty || pad.degrees) && <div style={{ fontSize: 12, color: '#475569', marginTop: 1 }}>{[pad.specialty, pad.degrees].filter(Boolean).join(', ')}</div>}
           {pad.regNumber && <div style={{ fontSize: 12, color: '#475569', marginTop: 1 }}>Reg. No: {pad.regNumber}</div>}
+          {quote && <div style={{ fontSize: 11, fontStyle: 'italic', color: theme, marginTop: 2 }}>"{quote}"</div>}
         </div>
         {qrSrc && (
           <div style={{ textAlign: 'center', flexShrink: 0 }}>
@@ -708,7 +712,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
               {showComplaint && (
                 <div>
                   {showCC && <>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Chief Complaints</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>{H.cc}</div>
                     {draft.chiefComplaint.split(/\n|,/).map(c => c.trim()).filter(Boolean).map((c, i) => (
                       <div key={i} style={{ fontSize: 12, color: '#374151', marginBottom: 3 }}>{c}</div>
                     ))}
@@ -721,7 +725,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
               )}
               {showDx && (
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Provisional Diagnosis</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>{H.dx}</div>
                   <div style={{ fontSize: 12, color: '#374151' }}>{draft.diagnosis}{draft.icdCode ? ` (${draft.icdCode})` : ''}</div>
                   {draft.secondaryDx && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{draft.secondaryDx}</div>}
                 </div>
@@ -735,7 +739,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       {/* ── Medication table ── */}
       {ps.rx && draft.rxRows.filter(r => r.drug.trim()).length > 0 && (
         <div style={{ padding: '14px 20px 0' }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>Medication Advised</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>{H.rx}</div>
           {narrow ? (
             <div>
               {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
@@ -795,19 +799,19 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       {/* ── Investigations / Advice / Follow-up ── */}
       {ps.investigation && draft.investigation && (
         <div style={{ padding: '12px 20px 0' }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Investigations Advised</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{H.inv}</div>
           <div style={{ fontSize: 12, color: '#374151' }}>{draft.investigation}</div>
         </div>
       )}
       {ps.advice && draft.advice && (
         <div style={{ padding: '8px 20px 0' }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Advice</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{H.advice}</div>
           <div style={{ fontSize: 12, color: '#374151' }}>{draft.advice}</div>
         </div>
       )}
       {ps.followup && draft.followUp && draft.followUp !== 'No follow-up' && (
         <div style={{ padding: '8px 20px 0' }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Follow-up</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{H.followup}</div>
           <div style={{ fontSize: 12, color: '#374151' }}>After <strong>{draft.followUp}</strong></div>
         </div>
       )}
@@ -832,7 +836,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         return (
         <>
           <div style={{ padding: '10px 20px 0' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Examination Findings</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>{H.exam}</div>
             {generalText && (
               <div style={{ marginBottom: 4 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>General Examination</div>
@@ -870,7 +874,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       {ps.vaccines && vaccines.length > 0 && (
         <>
           <div style={{ padding: '10px 20px 0' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Vaccines Given</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>{H.vaccines}</div>
             <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
               <thead>
                 <tr style={{ borderBottom: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
@@ -899,7 +903,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       {ps.procedures && procedures.length > 0 && (
         <>
           <div style={{ padding: '10px 20px 0' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Procedures Performed</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>{H.procedures}</div>
             <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
               <thead>
                 <tr style={{ borderBottom: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
@@ -938,17 +942,14 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       <hr style={{ margin: '8px 20px', border: 'none', borderTop: '1.5px solid #e2e8f0' }} />
 
       {/* ── Disclaimer ── */}
-      <div style={{ padding: '8px 20px 16px' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Note:</div>
-        {[
-          'This prescription is issued by a registered medical practitioner.',
-          'The diagnosis and treatment are provisional. An in-person visit is advised for thorough examination.',
-          'The prescription is valid only for the period and dosage advised.',
-          'The contents of this prescription are confidential and meant solely for the intended recipient.',
-        ].map((n, i) => (
-          <div key={i} style={{ fontSize: 11, color: '#64748b', marginBottom: 3 }}>{i + 1}. {n}</div>
-        ))}
-      </div>
+      {noteLines.length > 0 && (
+        <div style={{ padding: '8px 20px 16px' }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{H.note}</div>
+          {noteLines.map((n, i) => (
+            <div key={i} style={{ fontSize: 11, color: '#64748b', marginBottom: 3 }}>{noteLines.length > 1 ? `${i + 1}. ` : ''}{n}</div>
+          ))}
+        </div>
+      )}
 
       {/* ── Clinic footer ── */}
       <div style={{ borderTop: `3px solid ${theme}`, padding: '8px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -957,6 +958,8 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           {pad.email && <div>Email: <span style={{ color: theme }}>{pad.email}</span></div>}
           {(clinicAddress || pad.address) && <div>Address: {clinicAddress || pad.address}</div>}
           {(clinicPhone || pad.phone) && <div>Phone: {clinicPhone || pad.phone}</div>}
+          {timings && <div>Timings: {timings}</div>}
+          {extraFields.map((f, i) => <div key={i}>{f.label}: {f.value}</div>)}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <img src={`${window.location.origin}/logos/vyasa-logo.svg`} width={14} height={14} alt="Vyasa" style={{ borderRadius: 3 }} />
