@@ -125,13 +125,14 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
   const quote = padX.showQuote !== false && padX.quote?.trim() ? padX.quote.trim() : '';
   const timings = padX.showTimings !== false && padX.timings?.trim() ? padX.timings.trim() : '';
   const extraFields = (padX.customFields ?? []).filter(f => f.label?.trim() && f.value?.trim());
-  // A doctor working in a clinic prints on the clinic's letterhead wherever
-  // their own pad leaves the clinic details blank.
+  // A doctor in a clinic/hospital prints on the clinic's letterhead. Only the
+  // clinic manager changes it, so the clinic's details win over anything in a
+  // doctor's own pad (or a single-clinic selection) when they are set.
   if (org) {
-    clinicName = clinicName || pad.clinicName || org.name;
-    clinicAddress = clinicAddress || pad.address || orgAddress(org);
-    clinicPhone = clinicPhone || pad.phone || org.phone;
-    if (!(pad as { logoUrl?: string }).logoUrl && org.logo_url) pad = { ...pad, logoUrl: org.logo_url };
+    clinicName = org.name || clinicName || pad.clinicName;
+    clinicAddress = orgAddress(org) || clinicAddress || pad.address;
+    clinicPhone = org.phone || clinicPhone || pad.phone;
+    if (org.logo_url) pad = { ...pad, logoUrl: org.logo_url };
   }
   const theme = THEME_COLORS[pad.theme] ?? THEME_COLORS.teal;
   const patientAge = typeof patient.age === 'number' ? patient.age : '';

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { ClinicLetterheadFields } from '@/components/org/ClinicLetterheadFields';
 import { PadWordingEditor } from '@/components/PadWordingEditor';
 import { ClinicProfileTab } from '@/components/org/ClinicProfileTab';
 import { RxPadLivePreview } from '@/components/RxPadLivePreview';
@@ -124,20 +125,7 @@ function RxPadTab() {
 
           <div className="card p-5 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-widest text-teal-600">Clinic Details</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[
-                { key: 'clinicName', label: 'Clinic Name', placeholder: 'Roy Clinic', span: 2 },
-                { key: 'address', label: 'Address', placeholder: '123 Main St, Kolkata - 700001', span: 2 },
-                { key: 'phone', label: 'Phone', placeholder: '+91 98765 43210' },
-                { key: 'email', label: 'Email', placeholder: 'nilanjan@royclinic.in' },
-                { key: 'timings', label: 'Clinic Timings', placeholder: 'Mon–Sat  9am–1pm, 5pm–8pm', span: 2 },
-              ].map(f => (
-                <div key={f.key} className={f.span === 2 ? 'sm:col-span-2' : ''}>
-                  <label className="label">{f.label}</label>
-                  <input value={(S as never)[f.key]} onChange={e => set(f.key, e.target.value)} placeholder={f.placeholder} className="input" />
-                </div>
-              ))}
-            </div>
+            <ClinicLetterheadFields />
           </div>
 
           <div className="card p-5 space-y-3">

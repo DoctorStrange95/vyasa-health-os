@@ -1,157 +1,140 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Receipt, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
+import { cn, formatDate } from '@/lib/utils';
 
 interface Bill {
   id: string;
   patient: string;
-  mrn?: string;
-  ward?: string;
-  admitDate?: string;
-  total: number;
-  status: 'paid' | 'pending' | 'partial';
+  patientId?: string;
+  doctor?: string;
+  date: string;
+  time?: string;
+  total: number;     // consultation fee
+  paid: number;
+  mode?: string;
+  status: 'paid' | 'pending' | 'partial' | 'free';
 }
 
-interface BillsResponse {
-  bills: Bill[];
-}
+const PERIODS: [number, string][] = [[1, 'Today'], [7, '7 days'], [30, '30 days']];
+const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+const STATUS_STYLE: Record<Bill['status'], string> = {
+  paid: 'bg-emerald-50 text-emerald-700', partial: 'bg-amber-50 text-amber-800', pending: 'bg-red-50 text-red-700', free: 'bg-slate-100 text-slate-600',
+};
 
+/** Consultation fees of the clinic and what was collected — from registrations and bookings. */
 export default function BillingPage() {
+  const [days, setDays] = useState(1);
   const [bills, setBills] = useState<Bill[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
 
-  const fetchBills = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await api.get<BillsResponse>('/org/bills');
-      setBills(data.bills ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load bills');
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    let alive = true;
+    api.get<{ bills: Bill[] }>(`/org/bills?days=${days}`)
+      .then(d => { if (alive) { setBills(d.bills ?? []); setError(''); } })
+      .catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load collections'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [days, reload]);
+
+  // "Today" means today's date only, not the last 24 hours.
+  const today = new Date().toISOString().slice(0, 10);
+  const shown = useMemo(() => (days === 1 ? bills.filter(b => b.date === today) : bills), [bills, days, today]);
+
+  const sum = useMemo(() => {
+    const billed = shown.reduce((s, b) => s + b.total, 0);
+    const collected = shown.reduce((s, b) => s + b.paid, 0);
+    const byMode = new Map<string, number>();
+    const byDoctor = new Map<string, { visits: number; collected: number }>();
+    for (const b of shown) {
+      if (b.paid) byMode.set(b.mode || 'Not recorded', (byMode.get(b.mode || 'Not recorded') ?? 0) + b.paid);
+      const d = byDoctor.get(b.doctor || '—') ?? { visits: 0, collected: 0 };
+      d.visits++; d.collected += b.paid;
+      byDoctor.set(b.doctor || '—', d);
     }
-  }, []);
-
-  useEffect(() => { fetchBills(); }, [fetchBills]);
-
-  const totalBilled   = bills.reduce((s, b) => s + b.total, 0);
-  const totalCollected = bills.filter(b => b.status === 'paid').reduce((s, b) => s + b.total, 0);
-  const totalPending  = bills.filter(b => b.status !== 'paid').reduce((s, b) => s + b.total, 0);
+    return {
+      billed, collected, due: Math.max(0, billed - collected),
+      byMode: [...byMode.entries()].sort((a, b) => b[1] - a[1]),
+      byDoctor: [...byDoctor.entries()].sort((a, b) => b[1].collected - a[1].collected),
+    };
+  }, [shown]);
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="page-title">Billing</h1>
-          <p className="page-subtitle">
-            {loading ? 'Loading…' : `${bills.length} bills · ${bills.filter(b => b.status !== 'paid').length} pending`}
-          </p>
+          <h1 className="page-title flex items-center gap-2"><Receipt className="w-6 h-6 text-teal-500" /> Collections</h1>
+          <p className="page-subtitle">Consultation fees recorded at registration and booking</p>
         </div>
-        <button className="btn-primary">
-          <Receipt className="w-4 h-4" /> New Bill
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="flex gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Period">
+            {PERIODS.map(([d, l]) => (
+              <button key={d} type="button" aria-pressed={days === d} onClick={() => { setLoading(true); setDays(d); }}
+                className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold', days === d ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500')}>{l}</button>
+            ))}
+          </div>
+          <button type="button" onClick={() => { setLoading(true); setReload(n => n + 1); }} className="btn-secondary btn-sm" aria-label="Refresh"><RefreshCw className="w-3.5 h-3.5" /></button>
+        </div>
       </div>
 
-      {/* Loading */}
-      {loading && (
-        <div className="flex items-center justify-center h-48 gap-3 text-slate-400">
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <span className="text-sm">Loading bills…</span>
+      {error && (
+        <div className="card px-5 py-4 border-red-200 bg-red-50 flex items-center gap-2 text-sm text-red-700"><AlertCircle className="w-4 h-4" /> {error}</div>
+      )}
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { l: 'Consultations', v: String(shown.length) },
+          { l: 'Fees billed', v: rupees(sum.billed) },
+          { l: 'Collected', v: rupees(sum.collected) },
+          { l: 'Still due', v: rupees(sum.due) },
+        ].map(x => (
+          <div key={x.l} className="card p-4">
+            <div className="text-xs font-semibold text-slate-500">{x.l}</div>
+            <div className="text-2xl font-black text-slate-900 tabular-nums">{x.v}</div>
+          </div>
+        ))}
+      </div>
+
+      {shown.length > 0 && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="card p-4">
+            <h2 className="text-sm font-bold text-slate-800 mb-2">By payment mode</h2>
+            {sum.byMode.length ? sum.byMode.map(([m, v]) => (
+              <div key={m} className="flex justify-between text-sm py-1 border-b border-slate-100 last:border-0"><span className="capitalize text-slate-700">{m}</span><span className="font-semibold tabular-nums">{rupees(v)}</span></div>
+            )) : <p className="text-sm text-slate-500">No payments recorded.</p>}
+          </div>
+          <div className="card p-4">
+            <h2 className="text-sm font-bold text-slate-800 mb-2">By doctor</h2>
+            {sum.byDoctor.map(([d, v]) => (
+              <div key={d} className="flex justify-between text-sm py-1 border-b border-slate-100 last:border-0"><span className="text-slate-700">{d} <span className="text-slate-400">· {v.visits}</span></span><span className="font-semibold tabular-nums">{rupees(v.collected)}</span></div>
+            ))}
+          </div>
         </div>
       )}
 
-      {/* Error */}
-      {!loading && error && (
-        <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-4 flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <div className="text-sm font-semibold text-red-800">Could not load bills</div>
-            <div className="text-xs text-red-600 mt-1">{error}</div>
-          </div>
-          <button onClick={fetchBills} className="btn-secondary btn-sm flex items-center gap-1.5">
-            <RefreshCw className="w-3.5 h-3.5" /> Retry
-          </button>
-        </div>
-      )}
-
-      {/* Content */}
-      {!loading && !error && (
-        <>
-          {/* Summary cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4 mb-6">
-            <div className="stat-card">
-              <div className="text-2xl font-black text-slate-900">
-                ₹{(totalBilled / 1000).toFixed(0)}K
-              </div>
-              <div className="text-sm text-slate-600">Total Billed</div>
-            </div>
-            <div className="stat-card">
-              <div className="text-2xl font-black text-emerald-600">
-                ₹{(totalCollected / 1000).toFixed(0)}K
-              </div>
-              <div className="text-sm text-slate-600">Collected</div>
-            </div>
-            <div className="stat-card">
-              <div className="text-2xl font-black text-amber-600">
-                ₹{(totalPending / 1000).toFixed(0)}K
-              </div>
-              <div className="text-sm text-slate-600">Pending</div>
-            </div>
-          </div>
-
-          {bills.length === 0 ? (
-            <div className="text-center py-16 text-slate-400">
-              <Receipt className="w-10 h-10 mx-auto mb-3 opacity-40" />
-              <div className="text-sm font-medium">No bills yet</div>
-            </div>
-          ) : (
-            <div className="table-wrapper">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Patient</th>
-                    <th>MRN</th>
-                    <th>Ward</th>
-                    <th>Admit Date</th>
-                    <th>Total</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bills.map(b => (
-                    <tr key={b.id}>
-                      <td className="font-semibold text-slate-900">{b.patient}</td>
-                      <td className="font-mono text-xs text-slate-500">{b.mrn ?? '—'}</td>
-                      <td>{b.ward ?? '—'}</td>
-                      <td>{b.admitDate ?? '—'}</td>
-                      <td className="font-bold text-slate-900">
-                        ₹{b.total.toLocaleString('en-IN')}
-                      </td>
-                      <td>
-                        <span className={`badge ${
-                          b.status === 'paid'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : b.status === 'partial'
-                            ? 'bg-blue-100 text-blue-700'
-                            : 'bg-amber-100 text-amber-700'
-                        }`}>
-                          {b.status}
-                        </span>
-                      </td>
-                      <td>
-                        <button className="btn-secondary btn-sm">View Bill</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
+      <div className="table-wrapper">
+        <table className="data-table">
+          <thead><tr><th>Date</th><th>Patient</th><th>Doctor</th><th className="text-right">Fee</th><th className="text-right">Paid</th><th>Mode</th><th>Status</th></tr></thead>
+          <tbody>
+            {shown.map(b => (
+              <tr key={b.id}>
+                <td className="whitespace-nowrap text-xs text-slate-600">{formatDate(b.date)}{b.time ? ` · ${b.time}` : ''}</td>
+                <td className="font-semibold text-slate-900">{b.patientId ? <Link to={`/app/patients/${b.patientId}`} className="hover:text-teal-700">{b.patient}</Link> : b.patient}</td>
+                <td className="text-sm text-slate-600">{b.doctor ?? '—'}</td>
+                <td className="text-right tabular-nums">{rupees(b.total)}</td>
+                <td className="text-right tabular-nums">{rupees(b.paid)}</td>
+                <td className="capitalize text-sm text-slate-600">{b.mode || '—'}</td>
+                <td><span className={cn('text-xs font-semibold px-2 py-0.5 rounded-full capitalize', STATUS_STYLE[b.status])}>{b.status === 'free' ? 'No fee' : b.status}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {loading && <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-teal-500" /></div>}
+        {!loading && !error && shown.length === 0 && <div className="text-center py-12 text-slate-400 text-sm">No consultations in this period.</div>}
+      </div>
     </div>
   );
 }

@@ -691,7 +691,8 @@ export default function ProfilePage() {
                 { label: 'Full Name', key: 'name', icon: User, type: 'text' },
                 { label: 'Email', key: 'email', icon: Mail, type: 'email' },
                 { label: 'Phone', key: 'phone', icon: Phone, type: 'tel', placeholder: '+91 98765 43210' },
-                { label: 'Clinic / Hospital', key: 'hospital', icon: Building2, type: 'text', placeholder: 'e.g. City Clinic' },
+                // A clinic doctor's clinic is shown in the "Your clinic" card and is not theirs to edit.
+                ...(org ? [] : [{ label: 'Clinic / Hospital', key: 'hospital', icon: Building2, type: 'text', placeholder: 'e.g. City Clinic' }]),
                 { label: 'Department', key: 'department', icon: Building2, type: 'text' },
                 { label: 'Specialty', key: 'specialty', icon: Stethoscope, type: 'text', placeholder: 'e.g. General Medicine' },
                 { label: 'Qualification', key: 'qualification', icon: User, type: 'text', placeholder: 'MBBS, MD…' },

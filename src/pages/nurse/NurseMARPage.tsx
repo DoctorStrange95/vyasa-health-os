@@ -1,18 +1,32 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { useAppStore } from '@/store/useAppStore';
+import { useAppStore, uid } from '@/store/useAppStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { emitChatMessage } from '@/lib/socket';
 import { Pill, CheckCircle2, ChevronRight, ClipboardList } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
 
-// Medication Administration Record — nurse sees the doctor's active meds per
-// patient and taps "Given". That logs to the care-team chat (real-time to the
-// doctor) so administration is visible without a separate backend table.
+// Medication Administration Record — the nurse sees the doctor's active
+// medicines per patient and records each dose. Doses are stored on the server,
+// so every nurse and doctor sees what was given, when and by whom (and the
+// care-team chat is told in real time). Giving the same medicine again within
+// two hours asks for confirmation.
+const RECENT_MS = 2 * 60 * 60 * 1000;
+const msSince = (iso: string) => Date.now() - new Date(iso).getTime();
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
 export default function NurseMARPage() {
-  const { patients, prescriptions, showToast } = useAppStore();
+  const { patients, prescriptions, showToast, marEntries, addMAREntry, loadClinicMAR } = useAppStore();
+  const user = useAuthStore(s => s.user);
   const [posting, setPosting] = useState<string>('');
-  const [given, setGiven] = useState<Record<string, string>>({}); // medId -> time given (this session)
+
+  // Doses recorded by other nurses appear without reloading.
+  useEffect(() => {
+    void loadClinicMAR();
+    const iv = setInterval(() => { if (document.visibilityState === 'visible') void loadClinicMAR(); }, 30_000);
+    return () => clearInterval(iv);
+  }, [loadClinicMAR]);
 
   useEffect(() => {
     import('@/lib/api').then(({ isApiEnabled, api }) => {
@@ -28,11 +42,31 @@ export default function NurseMARPage() {
   };
   const mine = patients.filter(inPosting);
 
-  function markGiven(p: Patient, med: { id: string; drug: string; dose?: string }) {
-    const time = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
-    setGiven(g => ({ ...g, [med.id]: time }));
-    emitChatMessage(p.id, `💊 Administered ${med.drug}${med.dose ? ` ${med.dose}` : ''}`);
-    showToast(`Marked ${med.drug} given`, 'success');
+  /** Today's records for one medicine of one patient, newest first. */
+  const dosesToday = (p: Patient, med: { id: string; drug: string }) => {
+    const today = new Date().toDateString();
+    return (marEntries[p.id] ?? []).filter(e =>
+      (e.rxId === med.id || e.drug.toLowerCase() === med.drug.toLowerCase())
+      && new Date(e.givenTime ?? e.scheduledTime).toDateString() === today);
+  };
+
+  function record(p: Patient, med: { id: string; drug: string; dose?: string; route?: string }, status: 'given' | 'held' | 'refused') {
+    const lastGiven = dosesToday(p, med).find(e => e.status === 'given');
+    if (status === 'given' && lastGiven) {
+      const ago = msSince(lastGiven.givenTime ?? lastGiven.scheduledTime);
+      if (ago < RECENT_MS && !window.confirm(`${med.drug} was already given at ${timeOf(lastGiven.givenTime ?? lastGiven.scheduledTime)} by ${lastGiven.givenBy ?? 'a nurse'}. Record another dose?`)) return;
+    }
+    let notes = '';
+    if (status !== 'given') {
+      notes = window.prompt(status === 'held' ? 'Why was the dose held? (e.g. low BP, NPO)' : 'Reason the patient refused (optional)') ?? '';
+      if (status === 'held' && !notes.trim()) return;
+    }
+    const now = new Date().toISOString();
+    addMAREntry({ id: uid(), patientId: p.id, rxId: med.id, drug: med.drug, dose: med.dose ?? '', route: med.route ?? '',
+      scheduledTime: now, givenTime: now, givenBy: user?.name ?? 'Nurse', status, notes: notes.trim() });
+    const verb = status === 'given' ? 'Administered' : status === 'held' ? 'Held' : 'Patient refused';
+    emitChatMessage(p.id, `💊 ${verb} ${med.drug}${med.dose ? ` ${med.dose}` : ''}${notes.trim() ? ` — ${notes.trim()}` : ''}`);
+    showToast(`${med.drug}: ${status}`, 'success');
   }
 
   const withMeds = mine
@@ -69,7 +103,9 @@ export default function NurseMARPage() {
               </div>
               <div className="divide-y divide-slate-50">
                 {meds.map((m: { id: string; drug: string; dose?: string; frequency?: string; route?: string }) => {
-                  const at = given[m.id];
+                  const doses = dosesToday(p, m);
+                  const last = doses[0];
+                  const givenCount = doses.filter(d => d.status === 'given').length;
                   return (
                     <div key={m.id} className="px-4 py-3 flex items-center justify-between gap-3">
                       <div className="min-w-0">
@@ -80,18 +116,23 @@ export default function NurseMARPage() {
                           {[m.dose, m.route, m.frequency].filter(Boolean).join(' · ') || '—'}
                         </div>
                       </div>
-                      {at ? (
-                        <span className="text-xs font-semibold text-emerald-600 flex items-center gap-1 flex-shrink-0">
-                          <CheckCircle2 className="w-4 h-4" /> Given {at}
-                        </span>
-                      ) : (
-                        <button
-                          onClick={() => markGiven(p, m)}
-                          className={cn('btn-primary btn-sm flex items-center gap-1 flex-shrink-0')}
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Given
-                        </button>
-                      )}
+                      <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                        {last && (
+                          <span className={cn('text-[11px] font-semibold flex items-center gap-1',
+                            last.status === 'given' ? 'text-emerald-700' : 'text-amber-700')}>
+                            {last.status === 'given' && <CheckCircle2 className="w-3.5 h-3.5" />}
+                            {last.status === 'given' ? `Given ${givenCount > 1 ? `${givenCount}× today, last ` : ''}` : last.status === 'held' ? 'Held ' : 'Refused '}
+                            {timeOf(last.givenTime ?? last.scheduledTime)} · {last.givenBy}
+                          </span>
+                        )}
+                        <div className="flex items-center gap-1.5">
+                          <button onClick={() => record(p, m, 'held')} className="text-xs font-semibold text-slate-500 hover:text-amber-700 px-2 py-1">Hold</button>
+                          <button onClick={() => record(p, m, 'refused')} className="text-xs font-semibold text-slate-500 hover:text-amber-700 px-2 py-1">Refused</button>
+                          <button onClick={() => record(p, m, 'given')} className="btn-primary btn-sm flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> {givenCount ? 'Give again' : 'Given'}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   );
                 })}

@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { ClinicLetterheadFields } from '@/components/org/ClinicLetterheadFields';
 import { PadWordingEditor } from '@/components/PadWordingEditor';
 import { RxPadLivePreview } from '@/components/RxPadLivePreview';
 import { Save, Plus, Trash2, CheckCircle2, RefreshCw, Upload, X, Image } from 'lucide-react';
@@ -101,21 +102,7 @@ export default function PadSettingsPage() {
           {/* Clinic Details */}
           <div className="card p-5 space-y-3">
             <h2 className="font-semibold text-slate-800 text-sm uppercase tracking-wide text-teal-600">Clinic / Hospital</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[
-                { key: 'clinicName', label: 'Clinic / Hospital Name', placeholder: 'Vyasa General Hospital', span: 2 },
-                { key: 'address',    label: 'Address', placeholder: '123 Main St, New Delhi - 110001', span: 2 },
-                { key: 'phone',      label: 'Phone', placeholder: '+91 98765 43210' },
-                { key: 'email',      label: 'Email', placeholder: 'doctor@clinic.com' },
-                { key: 'timings',    label: 'Clinic Timings', placeholder: 'Mon–Sat  9am–5pm', span: 2 },
-              ].map(f => (
-                <div key={f.key} className={f.span === 2 ? 'sm:col-span-2' : ''}>
-                  <label className="label">{f.label}</label>
-                  <input value={(S as never)[f.key]} onChange={e => set(f.key, e.target.value)}
-                    placeholder={f.placeholder} className="input" />
-                </div>
-              ))}
-            </div>
+            <ClinicLetterheadFields />
           </div>
 
           {/* Logo & Stamp Uploads */}

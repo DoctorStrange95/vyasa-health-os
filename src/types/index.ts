@@ -301,8 +301,9 @@ export interface MAREntry {
   scheduledTime: string;
   givenTime?: string;
   givenBy?: string;
-  status: 'scheduled' | 'given' | 'missed' | 'held';
+  status: 'scheduled' | 'given' | 'missed' | 'held' | 'refused';
   notes?: string;
+  route?: string;
 }
 
 // ─── Chat ─────────────────────────────────────────────────────────────────────

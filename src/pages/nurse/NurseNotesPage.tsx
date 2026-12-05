@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useAppStore } from '@/store/useAppStore';
+import { useAppStore, uid, nowIso } from '@/store/useAppStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { emitChatMessage } from '@/lib/socket';
 import { ScrollText, Send, CheckCircle2 } from 'lucide-react';
 import type { Patient } from '@/types';
@@ -7,7 +8,8 @@ import type { Patient } from '@/types';
 // Nursing Notes — a quick note per patient. Posts to the patient's care-team
 // chat (real-time + persisted) so the doctor sees nursing observations.
 export default function NurseNotesPage() {
-  const { patients, showToast } = useAppStore();
+  const { patients, showToast, addNursingNote } = useAppStore();
+  const user = useAuthStore(s => s.user);
   const [posting, setPosting] = useState<string>('');
   const [patientId, setPatientId] = useState('');
   const [note, setNote] = useState('');
@@ -28,8 +30,10 @@ export default function NurseNotesPage() {
 
   function send() {
     if (!patientId || !note.trim()) return;
+    // Saved as a nursing note (patient file, every device) and posted to the care-team chat.
+    addNursingNote({ id: uid(), patientId, time: nowIso(), by: user?.name ?? 'Nurse', type: 'note', note: note.trim() });
     emitChatMessage(patientId, `📝 ${note.trim()}`);
-    showToast('Note sent to care team', 'success');
+    showToast('Note saved and sent to the care team', 'success');
     setSentFor(patientId);
     setNote('');
     setTimeout(() => setSentFor(''), 2500);

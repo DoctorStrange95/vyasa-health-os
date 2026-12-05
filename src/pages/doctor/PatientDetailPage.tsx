@@ -22,7 +22,7 @@ type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' |
 
 export default function PatientDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, appointments, nursingPhotos, addVitals, addPrescription, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits } = useAppStore();
+  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, appointments, nursingPhotos, addVitals, addPrescription, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits, setNursingNotes, setMAREntries } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -66,6 +66,13 @@ export default function PatientDetailPage() {
     // Visits for this patient — includes orphaned visits saved with empty clinic_id (solo practice)
     api.get<any[]>(`/visits/patient/${id}`).then(rows => {
       if (rows.length > 0) setPatientVisits(id, rows as any);
+    }).catch(() => {});
+    // Nursing notes and doses given, recorded by any nurse of the clinic
+    api.get<any[]>(`/nursing-notes/patient/${id}`).then(rows => {
+      if (rows.length > 0) setNursingNotes(id, rows as any);
+    }).catch(() => {});
+    api.get<any[]>(`/mar/patient/${id}`).then(rows => {
+      if (rows.length > 0) setMAREntries(id, rows as any);
     }).catch(() => {});
     // Care-team chat history for this patient
     api.get<any[]>(`/chat/${id}`).then(rows => {
@@ -1134,8 +1141,11 @@ function PrescriptionsTab({ rx, patientId, doctorName, onAdd, showToast, readOnl
 function NoteComposer({ patientId }: { patientId: string }) {
   const [text, setText] = useState('');
   const [sent, setSent] = useState(false);
+  const { addNursingNote } = useAppStore();
+  const me = useAuthStore(s => s.user);
   function add() {
     if (!text.trim()) return;
+    addNursingNote({ id: uid(), patientId, time: nowIso(), by: me?.name ?? 'Staff', type: 'note', note: text.trim() });
     emitChatMessage(patientId, `📝 ${text.trim()}`);
     setText('');
     setSent(true);

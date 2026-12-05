@@ -51,6 +51,9 @@ interface AppState {
   setChatMessages: (patientId: string, msgs: ChatMessage[]) => void;
   addChatMessage: (msg: ChatMessage) => void;
   setMAREntries: (patientId: string, entries: MAREntry[]) => void;
+  /** Records one dose (given / held / refused) for the whole care team. */
+  addMAREntry: (entry: MAREntry) => void;
+  loadClinicMAR: () => Promise<void>;
   setQueue: (q: QueueEntry[]) => void;
   setBeds: (b: Bed[]) => void;
   setStaff: (s: Staff[]) => void;
@@ -383,12 +386,27 @@ export const useAppStore = create<AppState>()(
     set(s => ({
       nursingNotes: { ...s.nursingNotes, [note.patientId]: [note, ...(s.nursingNotes[note.patientId] || [])] }
     }));
-    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
-      if (!isApiEnabled()) return;
-      withRetry(() => api.post('/nursing-notes', note), 'nursing note', () =>
-        get().enqueueOutbox({ key: `note:${note.id}`, method: 'post', path: '/nursing-notes', body: note, label: 'Nursing note' })
-      );
-    });
+    persistWrite(get, { key: `note:${note.id}`, method: 'post', path: '/nursing-notes', body: note, label: 'Nursing note' });
+  },
+  addMAREntry: (entry) => {
+    set(s => ({ marEntries: { ...s.marEntries, [entry.patientId]: [entry, ...(s.marEntries[entry.patientId] || [])] } }));
+    persistWrite(get, { key: `mar:${entry.id}`, method: 'post', path: '/mar', body: entry, label: 'Medication record' });
+  },
+  loadClinicMAR: async () => {
+    const { isApiEnabled, api } = await import('@/lib/api');
+    if (!isApiEnabled()) return;
+    try {
+      const rows = await api.get<MAREntry[]>('/mar/clinic');
+      const byPatient: Record<string, MAREntry[]> = {};
+      for (const r of rows) (byPatient[r.patientId] ??= []).push(r);
+      // Keep doses recorded on this device that have not reached the server yet.
+      const pending = new Set(get().outbox.filter(o => o.key.startsWith('mar:')).map(o => o.key.slice(4)));
+      for (const [pid, list] of Object.entries(get().marEntries)) {
+        const local = list.filter(m => pending.has(m.id));
+        if (local.length) byPatient[pid] = [...local, ...(byPatient[pid] ?? [])];
+      }
+      set(s => ({ marEntries: { ...s.marEntries, ...byPatient } }));
+    } catch { /* keep what we have */ }
   },
   setChatMessages: (pid, msgs) => set(s => ({ chatMessages: { ...s.chatMessages, [pid]: msgs } })),
   addChatMessage: (msg) => set(s => ({
@@ -831,6 +849,8 @@ export const useAppStore = create<AppState>()(
       && labsResult.status === 'fulfilled'
       && appointmentsResult.status === 'fulfilled';
     set({ recoverable: pullsOk ? found : [] });
+    // Doses given by any nurse of the clinic (last 36 h) for MAR and nurse lists.
+    void get().loadClinicMAR();
     if (pullsOk && autoUpload.length) {
       set(s => ({ outbox: [...s.outbox.filter(o => !autoUpload.some(a => a.key === o.key)), ...autoUpload] }));
       void get().flushOutbox();
