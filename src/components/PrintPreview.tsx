@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/useAuthStore';
-import { usePadStore } from '@/store/usePadStore';
+import { usePadStore, orgAddress } from '@/store/usePadStore';
 import { api, trackEvent } from '@/lib/api';
 import { Printer, Send, X, ChevronDown, Settings2, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -75,6 +75,8 @@ interface PrintPreviewProps {
   revisedAt?: string;
   /** Date of the consultation being printed; defaults to today for a new one. */
   visitDate?: string;
+  /** Render only the paper (no toolbar), e.g. as a live preview in pad settings. */
+  embedded?: boolean;
 }
 
 // Strip stale form prefixes so drug name never double-prints (e.g. "Syr. Tab. Metronidazole" → "Syr. Metronidazole")
@@ -110,13 +112,21 @@ export function formatReferral(r?: { specialty?: string; doctorName?: string; re
   return `${who || 'Specialist'}${urgency}${reason}`;
 }
 
-export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate }: PrintPreviewProps) {
+export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded }: PrintPreviewProps) {
   const printDate = visitDate && !isNaN(new Date(visitDate).getTime()) ? new Date(visitDate) : new Date();
   const revisedLabel = revisedAt
     ? `Revised ${new Date(revisedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
     : '';
   const printRef = useRef<HTMLDivElement>(null);
-  const { eSignUrl } = usePadStore();
+  const { eSignUrl, org } = usePadStore();
+  // A doctor working in a clinic prints on the clinic's letterhead wherever
+  // their own pad leaves the clinic details blank.
+  if (org) {
+    clinicName = clinicName || pad.clinicName || org.name;
+    clinicAddress = clinicAddress || pad.address || orgAddress(org);
+    clinicPhone = clinicPhone || pad.phone || org.phone;
+    if (!(pad as { logoUrl?: string }).logoUrl && org.logo_url) pad = { ...pad, logoUrl: org.logo_url };
+  }
   const theme = THEME_COLORS[pad.theme] ?? THEME_COLORS.teal;
   const patientAge = typeof patient.age === 'number' ? patient.age : '';
   const today = printDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -611,6 +621,354 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     ? `https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(bookingUrl)}&bgcolor=ffffff&color=0a1628&margin=2`
     : '';
 
+  // The paper itself — the same element the print and the Rx Pad Settings preview use.
+  const paper = (
+    <div ref={printRef} className="bg-white mx-auto shadow-xl"
+      style={{ maxWidth: '595px', minHeight: '700px', fontFamily: 'Arial, sans-serif', fontSize: '13px' }}>
+
+      {/* ── Header ── */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 0, padding: '14px 20px 12px', borderBottom: `2px solid #e2e8f0` }}>
+        {/* Logo (if uploaded) or ℞ badge fallback */}
+        {(pad as { logoUrl?: string }).logoUrl ? (
+          <div style={{ width: 52, height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <img src={(pad as { logoUrl?: string }).logoUrl} alt="Logo" style={{ maxWidth: 52, maxHeight: 52, objectFit: 'contain', borderRadius: 6 }} />
+          </div>
+        ) : (
+          <div style={{ width: 44, height: 44, background: '#f59e0b', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <span style={{ color: 'white', fontSize: 22, fontWeight: 900, fontFamily: 'serif', lineHeight: 1 }}>℞</span>
+          </div>
+        )}
+        <div style={{ flex: 1, paddingLeft: 12 }}>
+          <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>{doctorDisplayName}</div>
+          {(pad.specialty || pad.degrees) && <div style={{ fontSize: 12, color: '#475569', marginTop: 1 }}>{[pad.specialty, pad.degrees].filter(Boolean).join(', ')}</div>}
+          {pad.regNumber && <div style={{ fontSize: 12, color: '#475569', marginTop: 1 }}>Reg. No: {pad.regNumber}</div>}
+        </div>
+        {qrSrc && (
+          <div style={{ textAlign: 'center', flexShrink: 0 }}>
+            <img src={qrSrc} width={56} height={56} alt="QR" style={{ borderRadius: 4, border: '1px solid #e2e8f0', display: 'block' }} />
+            <div style={{ fontSize: 8, color: '#94a3b8', marginTop: 2 }}>Know your doctor</div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Patient Info ── */}
+      <div style={{ padding: '12px 20px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        {/* Details may wrap; the date column keeps its natural width so it
+            isn't squeezed to one word per line on a phone. */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{patient.name}</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
+            {[patientAge ? `${patientAge} Yrs` : '', patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : patient.gender || ''].filter(Boolean).join(', ')}
+          </div>
+          {draft.consultationType && (
+            <div style={{ fontSize: 11, color: '#0d9488', marginTop: 3, fontWeight: 600 }}>
+              ◉ {draft.consultationType === 'video' ? 'Video Consultation' : 'In-Person Visit'}
+            </div>
+          )}
+          <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>
+            <strong>Drug Allergies</strong> • {draft.allergiesNote || (patient.allergies?.join(', ')) || 'Not recorded'}
+          </div>
+          <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+            <strong>Ongoing Medication</strong> • {draft.currentMeds || 'Not recorded'}
+          </div>
+        </div>
+        <div style={{ textAlign: 'right', fontSize: 12, color: '#475569', flexShrink: 0, whiteSpace: 'nowrap' }}>
+          <strong>Date : {today}</strong>
+          {revisedLabel && <div style={{ color: '#b45309', fontSize: 11, fontWeight: 700, marginTop: 2 }}>{revisedLabel}</div>}
+          {patient.mrn && <div style={{ color: '#94a3b8', fontSize: 11, marginTop: 2 }}>MRN: {patient.mrn}</div>}
+        </div>
+      </div>
+      <hr style={{ margin: '0 20px', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+
+      {/* ── Vitals ── */}
+      {ps.vitalsRow && (draft.vitals.bp || draft.vitals.hr || draft.vitals.temp || draft.vitals.spo2 || draft.vitals.weight) && (
+        <>
+          <div style={{ padding: '8px 20px', fontSize: 12, color: '#475569', display: 'flex', flexWrap: 'wrap' as const, gap: '0 14px', background: '#f8fafc' }}>
+            {draft.vitals.bp && <span>BP: <strong>{draft.vitals.bp}</strong></span>}
+            {draft.vitals.hr && <span>Pulse: <strong>{draft.vitals.hr}/min</strong></span>}
+            {draft.vitals.temp && <span>Temp: <strong>{draft.vitals.temp}°C</strong></span>}
+            {draft.vitals.spo2 && <span>SpO₂: <strong>{draft.vitals.spo2}%</strong></span>}
+            {draft.vitals.weight && <span>Wt: <strong>{draft.vitals.weight} kg</strong></span>}
+            {bmiVal && <span>BMI: <strong>{bmiVal}</strong></span>}
+          </div>
+          <hr style={{ margin: '0 20px', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+        </>
+      )}
+
+      {/* ── Complaints + Diagnosis — each shown on its own (see print HTML) ── */}
+      {(() => {
+        const showCC = ps.complaint && !!draft.chiefComplaint?.trim();
+        const showHopi = ps.hopi && !!draft.hopi?.trim();
+        const showComplaint = showCC || showHopi;
+        const showDx = ps.diagnosis && !!draft.diagnosis?.trim();
+        if (!showComplaint && !showDx) return null;
+        return (
+          <>
+            <div style={{ padding: '12px 20px 0', display: 'grid', gridTemplateColumns: showComplaint && showDx ? '1fr 1fr' : '1fr', gap: 20 }}>
+              {showComplaint && (
+                <div>
+                  {showCC && <>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Chief Complaints</div>
+                    {draft.chiefComplaint.split(/\n|,/).map(c => c.trim()).filter(Boolean).map((c, i) => (
+                      <div key={i} style={{ fontSize: 12, color: '#374151', marginBottom: 3 }}>{c}</div>
+                    ))}
+                  </>}
+                  {showHopi && <>
+                    {!showCC && <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>History</div>}
+                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>{draft.hopi}</div>
+                  </>}
+                </div>
+              )}
+              {showDx && (
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Provisional Diagnosis</div>
+                  <div style={{ fontSize: 12, color: '#374151' }}>{draft.diagnosis}{draft.icdCode ? ` (${draft.icdCode})` : ''}</div>
+                  {draft.secondaryDx && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{draft.secondaryDx}</div>}
+                </div>
+              )}
+            </div>
+            <hr style={{ margin: '12px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+          </>
+        );
+      })()}
+
+      {/* ── Medication table ── */}
+      {ps.rx && draft.rxRows.filter(r => r.drug.trim()).length > 0 && (
+        <div style={{ padding: '14px 20px 0' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>Medication Advised</div>
+          {narrow ? (
+            <div>
+              {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
+                const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
+                const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
+                const details = [
+                  r.frequency,
+                  formatDuration(r.duration),
+                  r.route !== 'Oral' && r.route ? r.route : '',
+                  r.instructions,
+                ].filter(Boolean).join(' · ');
+                return (
+                  <div key={r.id} style={{ display: 'flex', gap: 10, padding: '9px 0', borderTop: i === 0 ? '1.5px solid #e2e8f0' : '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: 12, color: '#94a3b8', width: 16, flexShrink: 0, paddingTop: 1 }}>{i + 1}.</div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', lineHeight: 1.35 }}>{drugName}</div>
+                      {details && <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2, lineHeight: 1.4 }}>{details}</div>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+          <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
+            <thead>
+              <tr style={{ borderBottom: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
+                {['S.No.', 'Medicine name', 'Timing', 'Duration', 'Dosage'].map(h => (
+                  <th key={h} style={{ textAlign: 'left', padding: '6px 8px 6px 0', fontSize: 11, fontWeight: 600, color: '#64748b' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
+                const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
+                const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
+                const dosage = [r.route !== 'Oral' && r.route ? r.route : '', r.instructions].filter(Boolean).join(' · ');
+                const durationDisplay = formatDuration(r.duration);
+                return (
+                  <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: '8px 8px 8px 0', fontSize: 12, color: '#64748b', width: 40 }}>{i + 1}</td>
+                    <td style={{ padding: '8px 8px 8px 0', fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{drugName}</td>
+                    <td style={{ padding: '8px 8px 8px 0', fontSize: 12, color: '#374151' }}>{r.frequency}</td>
+                    <td style={{ padding: '8px 8px 8px 0', fontSize: 12, color: '#374151' }}>{durationDisplay}</td>
+                    <td style={{ padding: '8px 0 8px 0', fontSize: 12, color: '#374151' }}>{dosage}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          )}
+          <div style={{ marginTop: 10, fontSize: 11.5, color: '#64748b' }}>
+            <strong style={{ color: '#475569' }}>Substitution:</strong> apply the generic equivalent wherever applicable
+          </div>
+        </div>
+      )}
+
+      {/* ── Investigations / Advice / Follow-up ── */}
+      {ps.investigation && draft.investigation && (
+        <div style={{ padding: '12px 20px 0' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Investigations Advised</div>
+          <div style={{ fontSize: 12, color: '#374151' }}>{draft.investigation}</div>
+        </div>
+      )}
+      {ps.advice && draft.advice && (
+        <div style={{ padding: '8px 20px 0' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Advice</div>
+          <div style={{ fontSize: 12, color: '#374151' }}>{draft.advice}</div>
+        </div>
+      )}
+      {ps.followup && draft.followUp && draft.followUp !== 'No follow-up' && (
+        <div style={{ padding: '8px 20px 0' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Follow-up</div>
+          <div style={{ fontSize: 12, color: '#374151' }}>After <strong>{draft.followUp}</strong></div>
+        </div>
+      )}
+      {ps.referral && draft.referredTo && (
+        <div style={{ padding: '8px 20px 0' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Referral</div>
+          <div style={{ fontSize: 12, color: '#374151' }}>Referred to: <strong>{draft.referredTo}</strong></div>
+        </div>
+      )}
+
+      <hr style={{ margin: '14px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+
+      {/* ── Examination ── */}
+      {(() => {
+        const allBody = ps.examSection ? buildExamSummary(draft) : [];
+        const signsLine = allBody.find(l => l.startsWith('General: ')) ?? '';
+        const bodyLines = allBody.filter(l => l !== signsLine);
+        const generalText = ps.examSection ? [draft.generalExam?.trim(), signsLine.replace(/^General: (.)/, (_, c: string) => c.toUpperCase())].filter(Boolean).join('\n') : '';
+        const systemicText = ps.examSection ? draft.systemicExam?.trim() : '';
+        const specRows = ps.specialtyExam && draft.specialtyExam ? Object.entries(draft.specialtyExam).filter(([, v]) => v?.trim()) : [];
+        if (!generalText && !systemicText && !bodyLines.length && !specRows.length) return null;
+        return (
+        <>
+          <div style={{ padding: '10px 20px 0' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Examination Findings</div>
+            {generalText && (
+              <div style={{ marginBottom: 4 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>General Examination</div>
+                <div style={{ fontSize: 12, color: '#374151', marginTop: 2, whiteSpace: 'pre-line' }}>{generalText}</div>
+              </div>
+            )}
+            {systemicText && (
+              <div style={{ marginBottom: 4 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Systemic Examination</div>
+                <div style={{ fontSize: 12, color: '#374151', marginTop: 2, whiteSpace: 'pre-line' }}>{systemicText}</div>
+              </div>
+            )}
+            {bodyLines.length > 0 && (
+              <div style={{ marginBottom: 4 }}>
+                {bodyLines.map((l, i) => <div key={i} style={{ fontSize: 12, color: '#374151', marginTop: 2 }}>{l}</div>)}
+              </div>
+            )}
+            {specRows.length > 0 && (
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Specialty Findings</div>
+                <div style={{ marginTop: 2 }}>
+                  {specRows.map(([k, v]) => (
+                    <div key={k} style={{ fontSize: 12, color: '#374151', marginBottom: 2 }}><strong style={{ color: '#475569' }}>{k}:</strong> {v}</div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <hr style={{ margin: '10px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+        </>
+        );
+      })()}
+
+      {/* ── Vaccines ── */}
+      {ps.vaccines && vaccines.length > 0 && (
+        <>
+          <div style={{ padding: '10px 20px 0' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Vaccines Given</div>
+            <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
+              <thead>
+                <tr style={{ borderBottom: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
+                  {['#', 'Vaccine', 'Batch No.', 'Site'].map(h => (
+                    <th key={h} style={{ textAlign: 'left', padding: '5px 8px 5px 0', fontSize: 11, fontWeight: 600, color: '#64748b' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {vaccines.map((v, i) => (
+                  <tr key={v.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: '6px 8px 6px 0', fontSize: 12, color: '#64748b', width: 32 }}>{i + 1}</td>
+                    <td style={{ padding: '6px 8px 6px 0', fontSize: 12, fontWeight: 600, color: '#0f172a' }}>{v.name}</td>
+                    <td style={{ padding: '6px 8px 6px 0', fontSize: 12, color: '#374151' }}>{v.batchNo || '—'}</td>
+                    <td style={{ padding: '6px 0', fontSize: 12, color: '#374151' }}>{v.site || ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <hr style={{ margin: '10px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+        </>
+      )}
+
+      {/* ── Procedures ── */}
+      {ps.procedures && procedures.length > 0 && (
+        <>
+          <div style={{ padding: '10px 20px 0' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Procedures Performed</div>
+            <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
+              <thead>
+                <tr style={{ borderBottom: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
+                  {['#', 'Procedure', 'Notes'].map(h => (
+                    <th key={h} style={{ textAlign: 'left', padding: '5px 8px 5px 0', fontSize: 11, fontWeight: 600, color: '#64748b' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {procedures.map((p, i) => (
+                  <tr key={p.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: '6px 8px 6px 0', fontSize: 12, color: '#64748b', width: 32 }}>{i + 1}</td>
+                    <td style={{ padding: '6px 8px 6px 0', fontSize: 12, fontWeight: 600, color: '#0f172a' }}>{p.name}</td>
+                    <td style={{ padding: '6px 0', fontSize: 12, color: '#374151' }}>{p.notes || ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <hr style={{ margin: '10px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+        </>
+      )}
+
+      {/* ── Signature ── */}
+      <div style={{ padding: '16px 20px 8px' }}>
+        {eSignUrl && <img src={eSignUrl} alt="Signature" style={{ maxHeight: 48, maxWidth: 140, objectFit: 'contain', display: 'block', marginBottom: 6 }} />}
+        {!eSignUrl && <div style={{ height: 48 }} />}
+        {(pad as { stampUrl?: string }).stampUrl && (
+          <img src={(pad as { stampUrl?: string }).stampUrl} alt="Stamp" style={{ maxHeight: 56, maxWidth: 110, objectFit: 'contain', display: 'block', marginBottom: 6, opacity: 0.9 }} />
+        )}
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{doctorDisplayName}</div>
+        {(pad.specialty || pad.degrees) && <div style={{ fontSize: 12, color: '#475569' }}>{[pad.specialty, pad.degrees].filter(Boolean).join(', ')}</div>}
+        {pad.regNumber && <div style={{ fontSize: 12, color: '#475569' }}>Reg. No: {pad.regNumber}</div>}
+      </div>
+
+      <hr style={{ margin: '8px 20px', border: 'none', borderTop: '1.5px solid #e2e8f0' }} />
+
+      {/* ── Disclaimer ── */}
+      <div style={{ padding: '8px 20px 16px' }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Note:</div>
+        {[
+          'This prescription is issued by a registered medical practitioner.',
+          'The diagnosis and treatment are provisional. An in-person visit is advised for thorough examination.',
+          'The prescription is valid only for the period and dosage advised.',
+          'The contents of this prescription are confidential and meant solely for the intended recipient.',
+        ].map((n, i) => (
+          <div key={i} style={{ fontSize: 11, color: '#64748b', marginBottom: 3 }}>{i + 1}. {n}</div>
+        ))}
+      </div>
+
+      {/* ── Clinic footer ── */}
+      <div style={{ borderTop: `3px solid ${theme}`, padding: '8px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ fontSize: 10, color: '#475569', flex: 1 }}>
+          {(clinicName || pad.clinicName) && <div style={{ fontWeight: 600, color: '#374151' }}>{clinicName || pad.clinicName}</div>}
+          {pad.email && <div>Email: <span style={{ color: theme }}>{pad.email}</span></div>}
+          {(clinicAddress || pad.address) && <div>Address: {clinicAddress || pad.address}</div>}
+          {(clinicPhone || pad.phone) && <div>Phone: {clinicPhone || pad.phone}</div>}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <img src={`${window.location.origin}/logos/vyasa-logo.svg`} width={14} height={14} alt="Vyasa" style={{ borderRadius: 3 }} />
+          <span style={{ fontSize: 9, color: '#94a3b8' }}>Powered by <strong style={{ color: '#64748b' }}>Vyasa</strong></span>
+        </div>
+      </div>
+    </div>
+  );
+
+  // Settings pages show the real template, so what you set up is what prints.
+  if (embedded) return paper;
+
   return (
     <div className="rx-print-modal fixed inset-0 z-50 flex bg-black/60" onClick={onClose}>
       <div className="ml-auto w-full max-w-2xl bg-white h-full overflow-y-auto shadow-2xl flex flex-col"
@@ -696,347 +1054,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
 
         {/* A4 paper preview — mirrors the print layout */}
         <div className="flex-1 p-4 bg-slate-100 overflow-y-auto">
-          <div ref={printRef} className="bg-white mx-auto shadow-xl"
-            style={{ maxWidth: '595px', minHeight: '700px', fontFamily: 'Arial, sans-serif', fontSize: '13px' }}>
-
-            {/* ── Header ── */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 0, padding: '14px 20px 12px', borderBottom: `2px solid #e2e8f0` }}>
-              {/* Logo (if uploaded) or ℞ badge fallback */}
-              {(pad as { logoUrl?: string }).logoUrl ? (
-                <div style={{ width: 52, height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <img src={(pad as { logoUrl?: string }).logoUrl} alt="Logo" style={{ maxWidth: 52, maxHeight: 52, objectFit: 'contain', borderRadius: 6 }} />
-                </div>
-              ) : (
-                <div style={{ width: 44, height: 44, background: '#f59e0b', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <span style={{ color: 'white', fontSize: 22, fontWeight: 900, fontFamily: 'serif', lineHeight: 1 }}>℞</span>
-                </div>
-              )}
-              <div style={{ flex: 1, paddingLeft: 12 }}>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>{doctorDisplayName}</div>
-                {(pad.specialty || pad.degrees) && <div style={{ fontSize: 12, color: '#475569', marginTop: 1 }}>{[pad.specialty, pad.degrees].filter(Boolean).join(', ')}</div>}
-                {pad.regNumber && <div style={{ fontSize: 12, color: '#475569', marginTop: 1 }}>Reg. No: {pad.regNumber}</div>}
-              </div>
-              {qrSrc && (
-                <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                  <img src={qrSrc} width={56} height={56} alt="QR" style={{ borderRadius: 4, border: '1px solid #e2e8f0', display: 'block' }} />
-                  <div style={{ fontSize: 8, color: '#94a3b8', marginTop: 2 }}>Know your doctor</div>
-                </div>
-              )}
-            </div>
-
-            {/* ── Patient Info ── */}
-            <div style={{ padding: '12px 20px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-              {/* Details may wrap; the date column keeps its natural width so it
-                  isn't squeezed to one word per line on a phone. */}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{patient.name}</div>
-                <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
-                  {[patientAge ? `${patientAge} Yrs` : '', patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : patient.gender || ''].filter(Boolean).join(', ')}
-                </div>
-                {draft.consultationType && (
-                  <div style={{ fontSize: 11, color: '#0d9488', marginTop: 3, fontWeight: 600 }}>
-                    ◉ {draft.consultationType === 'video' ? 'Video Consultation' : 'In-Person Visit'}
-                  </div>
-                )}
-                <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>
-                  <strong>Drug Allergies</strong> • {draft.allergiesNote || (patient.allergies?.join(', ')) || 'Not recorded'}
-                </div>
-                <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                  <strong>Ongoing Medication</strong> • {draft.currentMeds || 'Not recorded'}
-                </div>
-              </div>
-              <div style={{ textAlign: 'right', fontSize: 12, color: '#475569', flexShrink: 0, whiteSpace: 'nowrap' }}>
-                <strong>Date : {today}</strong>
-                {revisedLabel && <div style={{ color: '#b45309', fontSize: 11, fontWeight: 700, marginTop: 2 }}>{revisedLabel}</div>}
-                {patient.mrn && <div style={{ color: '#94a3b8', fontSize: 11, marginTop: 2 }}>MRN: {patient.mrn}</div>}
-              </div>
-            </div>
-            <hr style={{ margin: '0 20px', border: 'none', borderTop: '1px solid #e2e8f0' }} />
-
-            {/* ── Vitals ── */}
-            {ps.vitalsRow && (draft.vitals.bp || draft.vitals.hr || draft.vitals.temp || draft.vitals.spo2 || draft.vitals.weight) && (
-              <>
-                <div style={{ padding: '8px 20px', fontSize: 12, color: '#475569', display: 'flex', flexWrap: 'wrap' as const, gap: '0 14px', background: '#f8fafc' }}>
-                  {draft.vitals.bp && <span>BP: <strong>{draft.vitals.bp}</strong></span>}
-                  {draft.vitals.hr && <span>Pulse: <strong>{draft.vitals.hr}/min</strong></span>}
-                  {draft.vitals.temp && <span>Temp: <strong>{draft.vitals.temp}°C</strong></span>}
-                  {draft.vitals.spo2 && <span>SpO₂: <strong>{draft.vitals.spo2}%</strong></span>}
-                  {draft.vitals.weight && <span>Wt: <strong>{draft.vitals.weight} kg</strong></span>}
-                  {bmiVal && <span>BMI: <strong>{bmiVal}</strong></span>}
-                </div>
-                <hr style={{ margin: '0 20px', border: 'none', borderTop: '1px solid #e2e8f0' }} />
-              </>
-            )}
-
-            {/* ── Complaints + Diagnosis — each shown on its own (see print HTML) ── */}
-            {(() => {
-              const showCC = ps.complaint && !!draft.chiefComplaint?.trim();
-              const showHopi = ps.hopi && !!draft.hopi?.trim();
-              const showComplaint = showCC || showHopi;
-              const showDx = ps.diagnosis && !!draft.diagnosis?.trim();
-              if (!showComplaint && !showDx) return null;
-              return (
-                <>
-                  <div style={{ padding: '12px 20px 0', display: 'grid', gridTemplateColumns: showComplaint && showDx ? '1fr 1fr' : '1fr', gap: 20 }}>
-                    {showComplaint && (
-                      <div>
-                        {showCC && <>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Chief Complaints</div>
-                          {draft.chiefComplaint.split(/\n|,/).map(c => c.trim()).filter(Boolean).map((c, i) => (
-                            <div key={i} style={{ fontSize: 12, color: '#374151', marginBottom: 3 }}>{c}</div>
-                          ))}
-                        </>}
-                        {showHopi && <>
-                          {!showCC && <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>History</div>}
-                          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>{draft.hopi}</div>
-                        </>}
-                      </div>
-                    )}
-                    {showDx && (
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Provisional Diagnosis</div>
-                        <div style={{ fontSize: 12, color: '#374151' }}>{draft.diagnosis}{draft.icdCode ? ` (${draft.icdCode})` : ''}</div>
-                        {draft.secondaryDx && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{draft.secondaryDx}</div>}
-                      </div>
-                    )}
-                  </div>
-                  <hr style={{ margin: '12px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
-                </>
-              );
-            })()}
-
-            {/* ── Medication table ── */}
-            {ps.rx && draft.rxRows.filter(r => r.drug.trim()).length > 0 && (
-              <div style={{ padding: '14px 20px 0' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>Medication Advised</div>
-                {narrow ? (
-                  <div>
-                    {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
-                      const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
-                      const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
-                      const details = [
-                        r.frequency,
-                        formatDuration(r.duration),
-                        r.route !== 'Oral' && r.route ? r.route : '',
-                        r.instructions,
-                      ].filter(Boolean).join(' · ');
-                      return (
-                        <div key={r.id} style={{ display: 'flex', gap: 10, padding: '9px 0', borderTop: i === 0 ? '1.5px solid #e2e8f0' : '1px solid #f1f5f9' }}>
-                          <div style={{ fontSize: 12, color: '#94a3b8', width: 16, flexShrink: 0, paddingTop: 1 }}>{i + 1}.</div>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', lineHeight: 1.35 }}>{drugName}</div>
-                            {details && <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2, lineHeight: 1.4 }}>{details}</div>}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
-                      {['S.No.', 'Medicine name', 'Timing', 'Duration', 'Dosage'].map(h => (
-                        <th key={h} style={{ textAlign: 'left', padding: '6px 8px 6px 0', fontSize: 11, fontWeight: 600, color: '#64748b' }}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
-                      const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
-                      const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
-                      const dosage = [r.route !== 'Oral' && r.route ? r.route : '', r.instructions].filter(Boolean).join(' · ');
-                      const durationDisplay = formatDuration(r.duration);
-                      return (
-                        <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '8px 8px 8px 0', fontSize: 12, color: '#64748b', width: 40 }}>{i + 1}</td>
-                          <td style={{ padding: '8px 8px 8px 0', fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{drugName}</td>
-                          <td style={{ padding: '8px 8px 8px 0', fontSize: 12, color: '#374151' }}>{r.frequency}</td>
-                          <td style={{ padding: '8px 8px 8px 0', fontSize: 12, color: '#374151' }}>{durationDisplay}</td>
-                          <td style={{ padding: '8px 0 8px 0', fontSize: 12, color: '#374151' }}>{dosage}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                )}
-                <div style={{ marginTop: 10, fontSize: 11.5, color: '#64748b' }}>
-                  <strong style={{ color: '#475569' }}>Substitution:</strong> apply the generic equivalent wherever applicable
-                </div>
-              </div>
-            )}
-
-            {/* ── Investigations / Advice / Follow-up ── */}
-            {ps.investigation && draft.investigation && (
-              <div style={{ padding: '12px 20px 0' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Investigations Advised</div>
-                <div style={{ fontSize: 12, color: '#374151' }}>{draft.investigation}</div>
-              </div>
-            )}
-            {ps.advice && draft.advice && (
-              <div style={{ padding: '8px 20px 0' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Advice</div>
-                <div style={{ fontSize: 12, color: '#374151' }}>{draft.advice}</div>
-              </div>
-            )}
-            {ps.followup && draft.followUp && draft.followUp !== 'No follow-up' && (
-              <div style={{ padding: '8px 20px 0' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Follow-up</div>
-                <div style={{ fontSize: 12, color: '#374151' }}>After <strong>{draft.followUp}</strong></div>
-              </div>
-            )}
-            {ps.referral && draft.referredTo && (
-              <div style={{ padding: '8px 20px 0' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Referral</div>
-                <div style={{ fontSize: 12, color: '#374151' }}>Referred to: <strong>{draft.referredTo}</strong></div>
-              </div>
-            )}
-
-            <hr style={{ margin: '14px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
-
-            {/* ── Examination ── */}
-            {(() => {
-              const allBody = ps.examSection ? buildExamSummary(draft) : [];
-              const signsLine = allBody.find(l => l.startsWith('General: ')) ?? '';
-              const bodyLines = allBody.filter(l => l !== signsLine);
-              const generalText = ps.examSection ? [draft.generalExam?.trim(), signsLine.replace(/^General: (.)/, (_, c: string) => c.toUpperCase())].filter(Boolean).join('\n') : '';
-              const systemicText = ps.examSection ? draft.systemicExam?.trim() : '';
-              const specRows = ps.specialtyExam && draft.specialtyExam ? Object.entries(draft.specialtyExam).filter(([, v]) => v?.trim()) : [];
-              if (!generalText && !systemicText && !bodyLines.length && !specRows.length) return null;
-              return (
-              <>
-                <div style={{ padding: '10px 20px 0' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Examination Findings</div>
-                  {generalText && (
-                    <div style={{ marginBottom: 4 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>General Examination</div>
-                      <div style={{ fontSize: 12, color: '#374151', marginTop: 2, whiteSpace: 'pre-line' }}>{generalText}</div>
-                    </div>
-                  )}
-                  {systemicText && (
-                    <div style={{ marginBottom: 4 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Systemic Examination</div>
-                      <div style={{ fontSize: 12, color: '#374151', marginTop: 2, whiteSpace: 'pre-line' }}>{systemicText}</div>
-                    </div>
-                  )}
-                  {bodyLines.length > 0 && (
-                    <div style={{ marginBottom: 4 }}>
-                      {bodyLines.map((l, i) => <div key={i} style={{ fontSize: 12, color: '#374151', marginTop: 2 }}>{l}</div>)}
-                    </div>
-                  )}
-                  {specRows.length > 0 && (
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Specialty Findings</div>
-                      <div style={{ marginTop: 2 }}>
-                        {specRows.map(([k, v]) => (
-                          <div key={k} style={{ fontSize: 12, color: '#374151', marginBottom: 2 }}><strong style={{ color: '#475569' }}>{k}:</strong> {v}</div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <hr style={{ margin: '10px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
-              </>
-              );
-            })()}
-
-            {/* ── Vaccines ── */}
-            {ps.vaccines && vaccines.length > 0 && (
-              <>
-                <div style={{ padding: '10px 20px 0' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Vaccines Given</div>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
-                    <thead>
-                      <tr style={{ borderBottom: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
-                        {['#', 'Vaccine', 'Batch No.', 'Site'].map(h => (
-                          <th key={h} style={{ textAlign: 'left', padding: '5px 8px 5px 0', fontSize: 11, fontWeight: 600, color: '#64748b' }}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {vaccines.map((v, i) => (
-                        <tr key={v.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '6px 8px 6px 0', fontSize: 12, color: '#64748b', width: 32 }}>{i + 1}</td>
-                          <td style={{ padding: '6px 8px 6px 0', fontSize: 12, fontWeight: 600, color: '#0f172a' }}>{v.name}</td>
-                          <td style={{ padding: '6px 8px 6px 0', fontSize: 12, color: '#374151' }}>{v.batchNo || '—'}</td>
-                          <td style={{ padding: '6px 0', fontSize: 12, color: '#374151' }}>{v.site || ''}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <hr style={{ margin: '10px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
-              </>
-            )}
-
-            {/* ── Procedures ── */}
-            {ps.procedures && procedures.length > 0 && (
-              <>
-                <div style={{ padding: '10px 20px 0' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Procedures Performed</div>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
-                    <thead>
-                      <tr style={{ borderBottom: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
-                        {['#', 'Procedure', 'Notes'].map(h => (
-                          <th key={h} style={{ textAlign: 'left', padding: '5px 8px 5px 0', fontSize: 11, fontWeight: 600, color: '#64748b' }}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {procedures.map((p, i) => (
-                        <tr key={p.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '6px 8px 6px 0', fontSize: 12, color: '#64748b', width: 32 }}>{i + 1}</td>
-                          <td style={{ padding: '6px 8px 6px 0', fontSize: 12, fontWeight: 600, color: '#0f172a' }}>{p.name}</td>
-                          <td style={{ padding: '6px 0', fontSize: 12, color: '#374151' }}>{p.notes || ''}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <hr style={{ margin: '10px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
-              </>
-            )}
-
-            {/* ── Signature ── */}
-            <div style={{ padding: '16px 20px 8px' }}>
-              {eSignUrl && <img src={eSignUrl} alt="Signature" style={{ maxHeight: 48, maxWidth: 140, objectFit: 'contain', display: 'block', marginBottom: 6 }} />}
-              {!eSignUrl && <div style={{ height: 48 }} />}
-              {(pad as { stampUrl?: string }).stampUrl && (
-                <img src={(pad as { stampUrl?: string }).stampUrl} alt="Stamp" style={{ maxHeight: 56, maxWidth: 110, objectFit: 'contain', display: 'block', marginBottom: 6, opacity: 0.9 }} />
-              )}
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{doctorDisplayName}</div>
-              {(pad.specialty || pad.degrees) && <div style={{ fontSize: 12, color: '#475569' }}>{[pad.specialty, pad.degrees].filter(Boolean).join(', ')}</div>}
-              {pad.regNumber && <div style={{ fontSize: 12, color: '#475569' }}>Reg. No: {pad.regNumber}</div>}
-            </div>
-
-            <hr style={{ margin: '8px 20px', border: 'none', borderTop: '1.5px solid #e2e8f0' }} />
-
-            {/* ── Disclaimer ── */}
-            <div style={{ padding: '8px 20px 16px' }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Note:</div>
-              {[
-                'This prescription is issued by a registered medical practitioner.',
-                'The diagnosis and treatment are provisional. An in-person visit is advised for thorough examination.',
-                'The prescription is valid only for the period and dosage advised.',
-                'The contents of this prescription are confidential and meant solely for the intended recipient.',
-              ].map((n, i) => (
-                <div key={i} style={{ fontSize: 11, color: '#64748b', marginBottom: 3 }}>{i + 1}. {n}</div>
-              ))}
-            </div>
-
-            {/* ── Clinic footer ── */}
-            <div style={{ borderTop: `3px solid ${theme}`, padding: '8px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ fontSize: 10, color: '#475569', flex: 1 }}>
-                {(clinicName || pad.clinicName) && <div style={{ fontWeight: 600, color: '#374151' }}>{clinicName || pad.clinicName}</div>}
-                {pad.email && <div>Email: <span style={{ color: theme }}>{pad.email}</span></div>}
-                {(clinicAddress || pad.address) && <div>Address: {clinicAddress || pad.address}</div>}
-                {(clinicPhone || pad.phone) && <div>Phone: {clinicPhone || pad.phone}</div>}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <img src={`${window.location.origin}/logos/vyasa-logo.svg`} width={14} height={14} alt="Vyasa" style={{ borderRadius: 3 }} />
-                <span style={{ fontSize: 9, color: '#94a3b8' }}>Powered by <strong style={{ color: '#64748b' }}>Vyasa</strong></span>
-              </div>
-            </div>
-          </div>
+          {paper}
         </div>
 
       </div>

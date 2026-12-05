@@ -32,6 +32,39 @@ interface StaffMember {
 type AddForm = { name: string; email: string; phone: string; role: string; department: string; temp_password: string };
 type EditForm = { role: string; department: string };
 
+const EMAIL_DOMAINS = ['gmail.com', 'vyasaa.com', 'yahoo.com', 'outlook.com', 'icloud.com', 'hotmail.com', 'rediffmail.com'];
+
+/** Doctors are always shown as "Dr. …". */
+const withDr = (name: string, role: string) =>
+  role === 'doctor' && name.trim() && !/^dr\.?\s/i.test(name.trim()) ? `Dr. ${name.trim()}` : name.trim();
+
+/**
+ * Type the part before @ and pick a domain, or type a full address.
+ * Avoids the usual typos (gmial.com, missing .com).
+ */
+function EmailField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [local, domainTyped] = value.includes('@') ? [value.slice(0, value.indexOf('@')), value.slice(value.indexOf('@') + 1)] : [value, ''];
+  const suggestions = local && !EMAIL_DOMAINS.includes(domainTyped)
+    ? EMAIL_DOMAINS.filter(d => d.startsWith(domainTyped.toLowerCase()))
+    : [];
+  return (
+    <div>
+      <input className="input" type="email" inputMode="email" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+        placeholder="name@gmail.com" value={value} onChange={e => onChange(e.target.value.replace(/\s/g, ''))} />
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-1.5" aria-label="Email domain">
+          {suggestions.map(d => (
+            <button key={d} type="button" onClick={() => onChange(`${local}@${d}`)}
+              className="text-xs font-semibold px-2.5 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-teal-400 hover:text-teal-700">
+              @{d}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function roleColor(role: string) {
   return ROLES.find(r => r.value === role)?.color ?? 'bg-slate-100 text-slate-600';
 }
@@ -56,6 +89,8 @@ export default function StaffManagementPage() {
   const [form, setForm] = useState<AddForm>(emptyAdd);
   const [editForm, setEditForm] = useState<EditForm>({ role: '', department: '' });
   const [formError, setFormError] = useState('');
+  const [created, setCreated] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   function showMsg(msg: string, type: 'success' | 'error' = 'success') {
     setToast(msg);
@@ -86,15 +121,17 @@ export default function StaffManagementPage() {
   async function addStaff() {
     setFormError('');
     if (!form.name.trim()) { setFormError('Name is required'); return; }
-    if (!form.email.trim() || !form.email.includes('@')) { setFormError('Valid email is required'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setFormError('Enter a full email address, e.g. name@gmail.com'); return; }
     if (!form.role) { setFormError('Role is required'); return; }
     setSaving(true);
     try {
-      const data = await api.post<{ existed: boolean; temp_password?: string }>('/org/staff', form);
+      const name = withDr(form.name, form.role);
+      const data = await api.post<{ existed: boolean; temp_password?: string }>('/org/staff', { ...form, name, email: form.email.trim().toLowerCase() });
       if (data.existed) {
-        showMsg(`${form.name} was already registered — added to this org`);
+        showMsg(`${name} already had a Vyasa account — added to this clinic. They sign in with their existing password.`);
       } else {
-        showMsg(`${form.name} added. Temp password: ${data.temp_password ?? '(auto-generated)'}`);
+        // Kept on screen until dismissed: the password is shown only once.
+        setCreated({ name, email: form.email.trim().toLowerCase(), password: data.temp_password ?? '' });
       }
       setShowAdd(false);
       setForm(emptyAdd);
@@ -173,6 +210,27 @@ export default function StaffManagementPage() {
         </div>
       )}
 
+      {created && (
+        <div className="card p-5 border-emerald-200 bg-emerald-50">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-semibold text-emerald-900">{created.name} has been added</p>
+              <p className="text-sm text-emerald-800">Share these sign-in details with them. The password is shown only now — they should change it after signing in.</p>
+              <div className="mt-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-sm font-mono text-slate-800">
+                <div>Website: app.vyasaa.com</div>
+                <div>Email: {created.email}</div>
+                <div>Password: {created.password}</div>
+              </div>
+            </div>
+            <button onClick={() => { setCreated(null); setCopied(false); }} aria-label="Dismiss" className="text-emerald-700 hover:text-emerald-900"><X className="w-4 h-4" /></button>
+          </div>
+          <button type="button" className="btn-secondary btn-sm mt-3"
+            onClick={() => { navigator.clipboard?.writeText(`Vyasa sign-in\nWebsite: https://app.vyasaa.com\nEmail: ${created.email}\nPassword: ${created.password}`); setCopied(true); }}>
+            {copied ? <CheckCircle2 className="w-3.5 h-3.5" /> : null} {copied ? 'Copied' : 'Copy sign-in details'}
+          </button>
+        </div>
+      )}
+
       {/* Add staff form */}
       {showAdd && (
         <div className="card p-5 border-teal-200 bg-teal-50/40">
@@ -185,13 +243,20 @@ export default function StaffManagementPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="label">Full Name *</label>
-              <input className="input" placeholder="e.g. Priya Sharma"
-                value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+              {form.role === 'doctor' ? (
+                <div className="flex">
+                  <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-slate-300 bg-slate-100 text-sm font-semibold text-slate-600">Dr.</span>
+                  <input className="input rounded-l-none" placeholder="e.g. Priya Sharma"
+                    value={form.name.replace(/^dr\.?\s*/i, '')} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+                </div>
+              ) : (
+                <input className="input" placeholder="e.g. Priya Sharma"
+                  value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+              )}
             </div>
             <div>
               <label className="label">Email *</label>
-              <input className="input" placeholder="staff@clinic.com" type="email"
-                value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
+              <EmailField value={form.email} onChange={v => setForm(f => ({ ...f, email: v }))} />
             </div>
             <div>
               <label className="label">Phone</label>
@@ -285,7 +350,7 @@ export default function StaffManagementPage() {
                     </div>
                   ) : (
                     <>
-                      <div className="text-sm font-semibold text-slate-900 truncate">{s.name}</div>
+                      <div className="text-sm font-semibold text-slate-900 truncate">{withDr(s.name, s.role)}</div>
                       <div className="text-xs text-slate-400 truncate">
                         {s.email}{s.phone ? ` · ${s.phone}` : ''}
                       </div>

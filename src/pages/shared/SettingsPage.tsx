@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { ClinicProfileTab } from '@/components/org/ClinicProfileTab';
+import { RxPadLivePreview } from '@/components/RxPadLivePreview';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Pill, Users, Building2, Save, Plus, Trash2, CheckCircle2,
   RefreshCw, Printer, Mail, Phone, Link2, Copy, Check,
@@ -15,7 +17,7 @@ import { PWAInstallGuide } from '@/components/PWAInstallGuide';
 import { cn } from '@/lib/utils';
 import type { Role, Staff, Clinic, ClinicBed } from '@/types';
 
-type Tab = 'rxpad' | 'staff' | 'clinics' | 'video' | 'legal';
+type Tab = 'rxpad' | 'staff' | 'clinics' | 'video' | 'legal' | 'clinic';
 
 // ─── Rx Pad tab ───────────────────────────────────────────────────────────────
 
@@ -33,7 +35,6 @@ function RxPadTab() {
   const [saved, setSaved] = useState(false);
   const [eSignUploading, setESignUploading] = useState(false);
   const set = (k: string, v: unknown) => setSettings({ [k]: v } as never);
-  const theme = THEMES.find(t => t.id === S.theme)?.color ?? '#0d9488';
 
   // Autofill from backend if pad is still at defaults (never configured)
   useEffect(() => {
@@ -59,7 +60,6 @@ function RxPadTab() {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const displayName = S.doctorName || user?.name || 'Dr. Your Name';
-  const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
   async function handleSave() {
     // Explicit save — push all current settings + esign to backend right now
@@ -331,62 +331,7 @@ function RxPadTab() {
               <span className="text-sm font-semibold text-slate-700 flex items-center gap-2"><Printer className="w-4 h-4 text-teal-500" /> Live Preview</span>
             </div>
             <div className="p-4 bg-slate-50 overflow-auto max-h-[60vh]">
-              <div className="bg-white shadow-sm p-5 max-w-sm mx-auto text-sm" style={{ fontFamily: 'Arial, sans-serif' }}>
-                <div className="pb-3 mb-3" style={{ borderBottom: `3px solid ${theme}` }}>
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <div style={{ color: theme, fontSize: '17px', fontWeight: 'bold' }}>{displayName}</div>
-                      {S.degrees && <div className="text-slate-600 text-xs">{S.degrees}</div>}
-                      {S.specialty && <div className="text-slate-600 text-xs font-medium">{S.specialty}</div>}
-                      {S.regNumber && <div className="text-slate-400 text-xs">Reg: {S.regNumber}</div>}
-                      {S.showQuote && S.quote && <div className="italic text-xs mt-0.5" style={{ color: theme }}>"{S.quote}"</div>}
-                    </div>
-                    <div className="text-right text-xs text-slate-500">
-                      {S.clinicName && <div className="font-semibold text-slate-700">{S.clinicName}</div>}
-                      {S.address && <div>{S.address}</div>}
-                      {S.phone && <div>📞 {S.phone}</div>}
-                      {S.showTimings && S.timings && <div>⏰ {S.timings}</div>}
-                    </div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-1 bg-slate-50 rounded px-2 py-1.5 text-xs mb-3">
-                  <div><span className="text-slate-400">Patient: </span><strong>Ravi Patel</strong></div>
-                  <div><span className="text-slate-400">Age: </span><strong>45Y/M</strong></div>
-                  <div><span className="text-slate-400">Date: </span><strong>{today}</strong></div>
-                </div>
-                <div className="text-xs font-bold mb-1" style={{ color: theme }}>Diagnosis</div>
-                <div className="text-xs font-medium mb-2">Hypertension, T2DM</div>
-                <div className="text-lg font-bold mb-2" style={{ color: theme }}>℞</div>
-                {[
-                  { n: 'Tab. Amlodipine', d: '5mg', r: 'Oral · OD · 30 days · After food' },
-                  { n: 'Tab. Metformin', d: '500mg', r: 'Oral · BD · Continued · With meals' },
-                ].map((r, i) => (
-                  <div key={i} className="mb-1.5">
-                    <div className="text-xs font-semibold">{i+1}. {r.n} {r.d}</div>
-                    <div className="text-xs text-slate-500 pl-3">{r.r}</div>
-                  </div>
-                ))}
-                <div className="text-xs font-bold mt-2 mb-0.5" style={{ color: theme }}>Follow-up</div>
-                <div className="text-xs">After 1 week</div>
-                {S.customFields.filter(cf => cf.label).map((cf, i) => (
-                  <div key={i} className="text-xs mt-1"><span className="text-slate-400">{cf.label}: </span>{cf.value}</div>
-                ))}
-                <div className="mt-5 flex justify-end">
-                  <div className="text-center min-w-[112px]">
-                    {eSignUrl && (
-                      <img src={eSignUrl} alt="Signature" className="max-h-10 max-w-[112px] object-contain mx-auto mb-1" />
-                    )}
-                    <div className="border-t border-slate-400 pt-1 text-xs text-slate-500">{displayName}</div>
-                  </div>
-                </div>
-                {(S.footerNote || true) && (
-                  <div className="mt-3 pt-2 border-t border-slate-200 flex items-center justify-between gap-1 text-[9px] text-slate-400">
-                    <span>QR</span>
-                    <span className="flex-1 text-center">{S.footerNote}</span>
-                    <span>Vyasa</span>
-                  </div>
-                )}
-              </div>
+              <RxPadLivePreview pad={{ ...S, doctorName: displayName }} />
             </div>
           </div>
         </div>
@@ -1547,6 +1492,7 @@ function LegalTab() {
 // ─── Main Settings Page ───────────────────────────────────────────────────────
 
 const TABS: { id: Tab; label: string; icon: typeof Settings; desc: string }[] = [
+  { id: 'clinic',  label: 'Clinic profile', icon: Building2, desc: 'Name · address · logo · letterhead' },
   { id: 'rxpad',   label: 'Rx Pad',     icon: Pill,      desc: 'Letterhead & prescription format' },
   { id: 'staff',   label: 'My Staff',   icon: Users,     desc: 'Add & manage clinic team' },
   { id: 'clinics', label: 'My Clinics', icon: Building2, desc: 'Locations · schedule · patient caps' },
@@ -1557,15 +1503,23 @@ const TABS: { id: Tab; label: string; icon: typeof Settings; desc: string }[] = 
 export default function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuthStore();
+  const org = usePadStore(s => s.org);
   const isClinicAdmin = user?.role === 'clinic_admin';
+  // The clinic manager owns the clinic but is not a doctor: clinic profile,
+  // locations, staff and legal — no Rx pad or video settings of their own.
+  const isManager = user?.role === 'clinic_manager';
+  const canEditClinic = !!org && (isManager || org.owner_id === user?.id);
 
   const rawTab = searchParams.get('tab') as Tab | null;
-  const visibleTabs = TABS;
-  const activeTab: Tab = (rawTab && TABS.some(t => t.id === rawTab)) ? rawTab as Tab : 'rxpad';
+  const visibleTabs = TABS.filter(t =>
+    t.id === 'clinic' ? canEditClinic
+    : isManager ? ['clinics', 'staff', 'legal'].includes(t.id)
+    : true);
+  const activeTab: Tab = (rawTab && visibleTabs.some(t => t.id === rawTab)) ? rawTab as Tab : visibleTabs[0]?.id ?? 'rxpad';
 
-  // Only clinic admins (main doctors) can access Settings.
-  // Invited doctors use /app/pad-settings for their personal Rx Pad.
-  if (!isClinicAdmin) {
+  // Invited doctors use /app/pad-settings for their personal Rx Pad; the
+  // clinic itself is managed by its manager.
+  if (!isClinicAdmin && !isManager) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center px-6">
         <Settings className="w-10 h-10 text-slate-300 mb-4" />
@@ -1606,8 +1560,18 @@ export default function SettingsPage() {
       </div>
 
       <div>
+        {activeTab === 'clinic'  && <ClinicProfileTab />}
         {activeTab === 'rxpad'   && <RxPadTab />}
         {activeTab === 'staff'   && isClinicAdmin && <StaffTab />}
+        {activeTab === 'staff'   && isManager && (
+          <div className="card p-6 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-slate-800">Clinic staff</h2>
+              <p className="text-sm text-slate-500">Add doctors, nurses and receptionists, and set their roles.</p>
+            </div>
+            <Link to="/app/org/staff" className="btn-primary">Open staff management</Link>
+          </div>
+        )}
         {activeTab === 'clinics' && <ClinicsTab />}
         {activeTab === 'video'   && <VideoTab />}
         {activeTab === 'legal'   && <LegalTab />}

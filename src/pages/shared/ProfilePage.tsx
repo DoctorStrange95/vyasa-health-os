@@ -5,6 +5,7 @@ import { usePadStore } from '@/store/usePadStore';
 import { api, isApiEnabled } from '@/lib/api';
 import { cn, initials } from '@/lib/utils';
 import { PWAInstallGuide } from '@/components/PWAInstallGuide';
+import { MyClinicCard } from '@/components/org/MyClinicCard';
 
 type Tab = 'profile' | 'security' | 'notifications' | 'app';
 
@@ -33,7 +34,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default function ProfilePage() {
   const { user, approvalStatus, isDemo } = useAuthStore();
-  const { settings: padSettings } = usePadStore();
+  const { settings: padSettings, org } = usePadStore();
   const [tab, setTab] = useState<Tab>('profile');
   const [showPhotoMenu, setShowPhotoMenu] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -671,6 +672,7 @@ export default function ProfilePage() {
       {/* ── Profile tab ── */}
       {tab === 'profile' && (
         <div className="space-y-5">
+          <MyClinicCard />
           {/* Personal Information card */}
           <div className="card p-6 space-y-5">
             <div className="flex items-center justify-between">
@@ -709,7 +711,7 @@ export default function ProfilePage() {
                   ) : (
                     <div className="flex items-center gap-2 text-sm text-slate-700 py-2 border-b border-slate-100">
                       <Icon className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                      <span>{(form as any)[key] || <span className="text-slate-400 italic">Not set</span>}</span>
+                      <span>{(form as any)[key] || (key === 'hospital' && org?.name) || <span className="text-slate-400 italic">Not set</span>}</span>
                     </div>
                   )}
                 </div>

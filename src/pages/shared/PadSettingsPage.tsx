@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
-import { Save, Plus, Trash2, CheckCircle2, RefreshCw, Printer, Upload, X, Image } from 'lucide-react';
+import { RxPadLivePreview } from '@/components/RxPadLivePreview';
+import { Save, Plus, Trash2, CheckCircle2, RefreshCw, Upload, X, Image } from 'lucide-react';
 import { usePadStore } from '@/store/usePadStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { cn } from '@/lib/utils';
@@ -48,9 +49,7 @@ export default function PadSettingsPage() {
     setSettings({ customFields: S.customFields.filter((_, idx) => idx !== i) });
   }
 
-  const theme = THEMES.find(t => t.id === S.theme)?.color ?? '#0d9488';
   const displayName = S.doctorName || user?.name || 'Dr. Your Name';
-  const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
   return (
     <div className="p-4 md:p-6">
@@ -270,80 +269,10 @@ export default function PadSettingsPage() {
           <div className="card overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
               <span className="text-sm font-semibold text-slate-700">Live Preview</span>
-              <button className="btn-secondary btn-sm">
-                <Printer className="w-3.5 h-3.5" /> Print Sample
-              </button>
+              <span className="text-xs text-slate-500">Exactly as it prints</span>
             </div>
             <div className="p-4 bg-slate-50 overflow-auto max-h-[70vh]">
-              <div className="bg-white shadow-sm p-5 max-w-sm mx-auto text-sm" style={{ fontFamily: 'Arial, sans-serif' }}>
-
-                {/* Pad header */}
-                <div className="pb-3 mb-3" style={{ borderBottom: `3px solid ${theme}` }}>
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <div style={{ color: theme, fontSize: '18px', fontWeight: 'bold' }}>{displayName}</div>
-                      {S.degrees && <div className="text-slate-600 text-xs">{S.degrees}</div>}
-                      {S.specialty && <div className="text-slate-600 text-xs font-medium">{S.specialty}</div>}
-                      {S.regNumber && <div className="text-slate-400 text-xs">Reg: {S.regNumber}</div>}
-                      {S.showQuote && S.quote && <div className="italic text-xs mt-1" style={{ color: theme }}>"{S.quote}"</div>}
-                    </div>
-                    <div className="text-right text-xs text-slate-500 min-w-0">
-                      {S.clinicName && <div className="font-semibold text-slate-700">{S.clinicName}</div>}
-                      {S.address && <div className="text-xs">{S.address}</div>}
-                      {S.phone && <div>📞 {S.phone}</div>}
-                      {S.showTimings && S.timings && <div>⏰ {S.timings}</div>}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Patient row sample */}
-                <div className="grid grid-cols-3 gap-1 bg-slate-50 rounded px-2 py-1.5 text-xs mb-3">
-                  <div><span className="text-slate-400">Patient: </span><span className="font-semibold">Ravi Patel</span></div>
-                  <div><span className="text-slate-400">Age: </span><span className="font-semibold">45Y/M</span></div>
-                  <div><span className="text-slate-400">Date: </span><span className="font-semibold">{today}</span></div>
-                </div>
-
-                <div className="text-xs mb-1" style={{ color: theme }}>C/C</div>
-                <div className="text-xs mb-3 text-slate-700">Chest pain since 2 hours</div>
-                <div className="text-xs font-bold mb-1" style={{ color: theme }}>Diagnosis</div>
-                <div className="text-xs font-medium mb-3">Acute Coronary Syndrome</div>
-
-                <div className="text-lg font-bold mb-2" style={{ color: theme }}>℞</div>
-                {[
-                  { n: 'Tab. Aspirin', d: '325mg', r: 'Oral · OD · 30 days · After food' },
-                  { n: 'Tab. Atorvastatin', d: '40mg', r: 'Oral · OD · Continued · At bedtime' },
-                ].map((r, i) => (
-                  <div key={i} className="mb-2">
-                    <div className="text-xs font-semibold">{i+1}. {r.n} {r.d}</div>
-                    <div className="text-xs text-slate-500 pl-3">{r.r}</div>
-                  </div>
-                ))}
-
-                <div className="text-xs font-bold mt-3 mb-1" style={{ color: theme }}>Advice</div>
-                <div className="text-xs text-slate-700">Low salt diet · Avoid strenuous activity</div>
-                <div className="text-xs font-bold mt-2 mb-1" style={{ color: theme }}>Follow-up</div>
-                <div className="text-xs">After 1 week</div>
-
-                {S.customFields.filter(cf => cf.label).map((cf, i) => (
-                  <div key={i} className="text-xs mt-1">
-                    <span className="text-slate-400">{cf.label}: </span>{cf.value}
-                  </div>
-                ))}
-
-                <div className="mt-6 flex justify-end">
-                  <div className="text-center">
-                    <div className="w-28 border-t border-slate-400 pt-1 text-xs text-slate-500">
-                      {displayName}
-                    </div>
-                  </div>
-                </div>
-
-                {S.footerNote && (
-                  <div className="mt-3 pt-2 border-t border-slate-200 text-xs text-slate-400 text-center">
-                    {S.footerNote}
-                  </div>
-                )}
-              </div>
+              <RxPadLivePreview pad={{ ...S, doctorName: displayName }} />
             </div>
           </div>
         </div>

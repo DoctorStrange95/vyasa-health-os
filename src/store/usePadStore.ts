@@ -81,7 +81,34 @@ export const DEMO_CLINICS: Clinic[] = [
 ];
 // Note: DEMO_CLINICS are only used when seeding demo mode (see useAuthStore loginAsDemo)
 
+/** The clinic / hospital a doctor works in (organisation), if any. */
+export interface OrgInfo {
+  id: string;
+  name: string;
+  type: 'clinic' | 'hospital';
+  address: string;
+  city: string;
+  state: string;
+  phone: string;
+  email: string;
+  gstin: string;
+  reg_number: string;
+  logo_url: string;
+  owner_id: number | null;
+  membership: { role: string; department: string; joined_at: string } | null;
+  owner: { name: string; email: string; phone: string } | null;
+  counts: { doctors: number; members: number };
+}
+
+/** "12 Park St, Kolkata, West Bengal" — empty parts left out. */
+export function orgAddress(o: OrgInfo | null | undefined): string {
+  return o ? [o.address, o.city, o.state].map(s => s?.trim()).filter(Boolean).join(', ') : '';
+}
+
 interface PadStore {
+  org: OrgInfo | null;
+  loadOrg: () => Promise<void>;
+  saveOrg: (patch: Partial<OrgInfo>) => Promise<OrgInfo>;
   settings: PadSettings;
   eSignUrl: string;
   clinics: Clinic[];
@@ -106,6 +133,19 @@ interface PadStore {
 export const usePadStore = create<PadStore>()(
   persist(
     (set, get) => ({
+      org: null,
+      loadOrg: async () => {
+        if (!isApiEnabled()) return;
+        try {
+          const r = await api.get<{ org: OrgInfo | null }>('/org/me');
+          set({ org: r?.org ?? null });
+        } catch { /* keep the last known clinic */ }
+      },
+      saveOrg: async (patch) => {
+        const r = await api.patch<{ org: OrgInfo }>('/org/me', patch);
+        await get().loadOrg();
+        return r.org;
+      },
       settings: DEFAULT,
       eSignUrl: '',
       clinics: [],        // real users start empty; demo data set via loginAsDemo
@@ -209,6 +249,7 @@ export const usePadStore = create<PadStore>()(
 
       syncPadFromApi: async () => {
         if (!isApiEnabled()) return;
+        void get().loadOrg();
         try {
           const d = await api.get<Record<string, unknown>>('/clinics/pad');
           if (!d || typeof d !== 'object') return;
