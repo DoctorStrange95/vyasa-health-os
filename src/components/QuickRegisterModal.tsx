@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
 import { cn } from '@/lib/utils';
 import type { Patient, AppointmentEntry, QueueEntry, PaymentMode } from '@/types';
+import { tempMrn, showMrn } from '@/lib/mrn';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
 
@@ -88,7 +89,7 @@ export function QuickRegisterModal() {
     const docId = doctor?.id ?? user?.id;
 
     const newId = `p-${Date.now()}`;
-    const mrn = `MRN-${String(patients.length + 1).padStart(3, '0')}`;
+    const mrn = tempMrn();
     const todayQueueCount = queue.filter(q => q.status !== 'no-show').length;
     const token = todayQueueCount + 1;
 
@@ -179,7 +180,9 @@ export function QuickRegisterModal() {
 
   // ── Success / Slip Screen ─────────────────────────────────────────────────
   if (registered) {
-    const { patient, apt } = registered;
+    const { apt } = registered;
+    // The server issues the MRN when the patient is saved; show it as soon as it arrives.
+    const patient = patients.find(x => x.id === registered.patient.id) ?? registered.patient;
     const aptDateFmt = new Date(apt.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const clinicDisplay = apt.clinicName ?? selectedClinic?.name ?? settings.clinicName;
 
@@ -189,7 +192,7 @@ export function QuickRegisterModal() {
           <div className="bg-teal-500 p-5 text-center">
             <CheckCircle2 className="w-10 h-10 text-white mx-auto mb-1" />
             <div className="text-white font-bold text-lg">Registered!</div>
-            <div className="text-teal-100 text-sm">{patient.name} · {patient.mrn}</div>
+            <div className="text-teal-100 text-sm">{patient.name} · {showMrn(patient.mrn)}</div>
           </div>
 
           {/* Printable slip */}
@@ -206,7 +209,7 @@ export function QuickRegisterModal() {
             <div className="sec-title">Patient</div>
             <div className="row"><span className="lbl">Name</span><span className="val">{patient.name}</span></div>
             <div className="row"><span className="lbl">Age / Sex</span><span className="val">{patient.age}y / {patient.gender}</span></div>
-            <div className="row"><span className="lbl">MRN</span><span className="val">{patient.mrn}</span></div>
+            <div className="row"><span className="lbl">MRN</span><span className="val">{showMrn(patient.mrn)}</span></div>
             {patient.phone && <div className="row"><span className="lbl">Phone</span><span className="val">{patient.phone}</span></div>}
 
             <hr />

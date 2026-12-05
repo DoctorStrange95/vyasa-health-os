@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
+import { tempMrn } from '@/lib/mrn';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'];
 const WARD_OPTIONS = ['General Ward', 'ICU', 'CCU', 'NICU', 'PICU', 'Private Room', 'Semi-Private', 'Casualty', 'Day Care'];
@@ -61,7 +62,7 @@ export default function AdmitPage() {
 
     const newPatient: Patient = {
       id: `p-${Date.now()}`,
-      mrn: `REG-${Date.now().toString().slice(-6)}`,
+      mrn: tempMrn(),
       name: form.name,
       age: form.dob ? Math.floor((Date.now() - new Date(form.dob).getTime()) / (365.25 * 24 * 3600 * 1000)) : 0,
       gender: form.gender,

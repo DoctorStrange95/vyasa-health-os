@@ -9,6 +9,7 @@ import {
 import { cn } from '@/lib/utils';
 import { StatusBadge } from '@/components/ui/Badge';
 import type { Patient } from '@/types';
+import { tempMrn, showMrn } from '@/lib/mrn';
 
 export function QuickRxModal() {
   const { patients, upsertPatient, showToast, closeQuickRxModal } = useAppStore();
@@ -81,7 +82,7 @@ export function QuickRxModal() {
       name: form.name.trim(),
       age: Number(form.age),
       gender: form.gender,
-      mrn: `MRN-${Date.now().toString().slice(-6)}`,
+      mrn: tempMrn(),
       phone: form.phone || undefined,
       email: form.email || undefined,
       status: 'OPD',
@@ -174,7 +175,7 @@ export function QuickRxModal() {
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-slate-900 text-sm">{p.name}</div>
                       <div className="text-xs text-slate-500">
-                        {p.age}y · {p.gender === 'M' ? 'Male' : p.gender === 'F' ? 'Female' : 'Other'} · {p.mrn}
+                        {p.age}y · {p.gender === 'M' ? 'Male' : p.gender === 'F' ? 'Female' : 'Other'} · {showMrn(p.mrn)}
                         {p.phone && <> · <Phone className="w-3 h-3 inline mx-0.5" />{p.phone}</>}
                       </div>
                       {p.diagnosis && <div className="text-xs text-slate-400 truncate">{p.diagnosis}</div>}

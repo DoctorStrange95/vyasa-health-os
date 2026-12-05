@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { usePadStore } from '@/store/usePadStore';
 import type { Patient, VisitRecord, AppointmentEntry } from '@/types';
 import { PrintPreview, formatReferral } from '@/components/PrintPreview';
+import { showMrn } from '@/lib/mrn';
 
 // ─── WhatsApp text formatter ──────────────────────────────────────────────────
 
@@ -19,7 +20,7 @@ function buildRxText(
   if (address) lines.push(address);
   lines.push('');
   lines.push(`*Patient:* ${patient.name}  |  ${patient.age}y ${patient.gender}`);
-  lines.push(`*MRN:* ${patient.mrn}  |  *Date:* ${new Date(visit.date).toLocaleDateString('en-IN')}`);
+  lines.push(`*MRN:* ${showMrn(patient.mrn)}  |  *Date:* ${new Date(visit.date).toLocaleDateString('en-IN')}`);
   lines.push(`*Dr:* ${visit.doctorName}`);
   lines.push('');
   lines.push(`*Diagnosis:* ${visit.diagnosis}`);
@@ -66,7 +67,7 @@ function RxCard({ patient, visit, settings }: { patient: Patient; visit: VisitRe
       {/* Patient info */}
       <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 rounded p-2">
         <div><span className="text-slate-400">Patient</span><div className="font-semibold">{patient.name}</div></div>
-        <div><span className="text-slate-400">MRN</span><div className="font-mono">{patient.mrn}</div></div>
+        <div><span className="text-slate-400">MRN</span><div className="font-mono">{showMrn(patient.mrn)}</div></div>
         <div><span className="text-slate-400">Age / Sex</span><div>{patient.age}y {patient.gender}</div></div>
         <div><span className="text-slate-400">Date</span><div>{new Date(visit.date).toLocaleDateString('en-IN')}</div></div>
         {patient.locality && <div className="col-span-2"><span className="text-slate-400">Area</span><div>{patient.locality}</div></div>}
@@ -372,7 +373,7 @@ export default function PrescriptionViewerPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-semibold text-slate-900 text-sm truncate">{p.name}</div>
-                      <div className="text-xs text-slate-500">{p.mrn} · {p.age}y</div>
+                      <div className="text-xs text-slate-500">{showMrn(p.mrn)} · {p.age}y</div>
                       {p.locality && <div className="text-xs text-slate-400">{p.locality}</div>}
                     </div>
                     <div className="flex flex-col items-end gap-1 flex-shrink-0">

@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useSyncNow } from '@/lib/useSyncNow';
+import { showMrn } from '@/lib/mrn';
 
 interface BookingRequest {
   id: number;
@@ -230,7 +231,7 @@ export function Topbar({ title, subtitle }: TopbarProps) {
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-semibold text-slate-900 truncate">{p.name}</div>
                         <div className="text-xs text-slate-400">
-                          {p.mrn} · {p.age}y · <span className={cn(
+                          {showMrn(p.mrn)} · {p.age}y · <span className={cn(
                             'font-medium',
                             p.status === 'Critical' ? 'text-red-600' :
                             p.status === 'IPD' ? 'text-blue-600' :

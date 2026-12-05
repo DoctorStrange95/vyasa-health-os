@@ -10,6 +10,7 @@ import {
 } from '@/lib/billing';
 import { cn, formatDateTime } from '@/lib/utils';
 import type { Patient } from '@/types';
+import { showMrn } from '@/lib/mrn';
 
 const STATUS_STYLE: Record<Bill['status'], string> = {
   open: 'bg-red-50 text-red-700', partial: 'bg-amber-50 text-amber-800', paid: 'bg-emerald-50 text-emerald-700', cancelled: 'bg-slate-100 text-slate-500',
@@ -156,7 +157,7 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
       <div className="w-full max-w-3xl h-full bg-white overflow-y-auto shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="sticky top-0 z-10 bg-white border-b px-5 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="font-bold text-slate-900 truncate">{patient.name} <span className="font-normal text-slate-500 text-sm">· {patient.mrn} · {patient.age}y {patient.gender}</span></div>
+            <div className="font-bold text-slate-900 truncate">{patient.name} <span className="font-normal text-slate-500 text-sm">· {showMrn(patient.mrn)} · {patient.age}y {patient.gender}</span></div>
             <div className="text-xs text-slate-500 flex items-center gap-2">
               {bill ? <>Bill {bill.billNo} · {new Date(bill.createdAt).toLocaleDateString('en-IN')}</> : 'New bill'}
               {bill && <span className={cn('px-2 py-0.5 rounded-full font-semibold', STATUS_STYLE[bill.status])}>{STATUS_LABEL[bill.status]}</span>}

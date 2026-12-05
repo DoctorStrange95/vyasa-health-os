@@ -7,6 +7,7 @@ import { usePadStore } from '@/store/usePadStore';
 import { StatusBadge } from '@/components/ui/Badge';
 import { localDate } from '@/lib/utils';
 import type { PatientStatus } from '@/types';
+import { showMrn } from '@/lib/mrn';
 
 type Filter = 'all' | PatientStatus;
 
@@ -235,7 +236,7 @@ export default function PatientListPage() {
                       <span className="text-[10px] font-bold bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">Critical</span>
                     )}
                   </div>
-                  <div className="text-xs text-slate-400 font-mono">{p.mrn}</div>
+                  <div className="text-xs text-slate-400 font-mono">{showMrn(p.mrn)}</div>
                   {(lastVisit?.chiefComplaint || p.diagnosis) && (
                     <div className="text-xs text-slate-500 mt-0.5 truncate">{lastVisit?.chiefComplaint || p.diagnosis}</div>
                   )}
@@ -305,7 +306,7 @@ export default function PatientListPage() {
                         <div className="font-semibold text-slate-900 text-sm truncate">{p.name}</div>
                         <div className="text-xs text-slate-400">
                           {p.age}y {p.gender === 'M' ? '♂' : p.gender === 'F' ? '♀' : '⚧'}
-                          <span className="hidden lg:inline font-mono ml-1.5">{p.mrn}</span>
+                          <span className="hidden lg:inline font-mono ml-1.5">{showMrn(p.mrn)}</span>
                         </div>
                       </div>
                     </div>

@@ -34,6 +34,7 @@ import { cn, formatDateTime, localDate } from '@/lib/utils';
 import { api, isApiEnabled, trackEvent } from '@/lib/api';
 import { connectSocket, joinPatientRoom, leavePatientRoom } from '@/lib/socket';
 import type { VaccineEntry, ProcedureEntry, AttachmentEntry, VisitRecord, LabOrder, Vitals } from '@/types';
+import { tempMrn, showMrn } from '@/lib/mrn';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -329,7 +330,7 @@ export default function ConsultPage() {
         name,
         age: (apt as any)?.patientAge ?? 0,
         gender: ((apt as any)?.patientGender as 'M' | 'F' | 'Other') ?? 'M',
-        mrn: `MRN-OPD-${patientId.slice(2)}`,
+        mrn: tempMrn(),
         phone: '',
         status: 'OPD',
         priority: 'Stable',
@@ -351,7 +352,7 @@ export default function ConsultPage() {
           name: bookingApt.patientName,
           age: bookingApt.patientAge ?? 0,
           gender: (bookingApt.patientGender as 'M' | 'F' | 'Other') ?? 'M',
-          mrn: `BK-${patientId.slice(3)}`,
+          mrn: tempMrn(),
           phone: bookingApt.patientPhone ?? '',
           status: 'OPD',
           priority: 'Stable',
@@ -375,7 +376,7 @@ export default function ConsultPage() {
         name: apt.patientName,
         age: apt.patientAge ?? 0,
         gender: 'M',
-        mrn: `MRN-BOOK-${aptId}`,
+        mrn: tempMrn(),
         phone: '',
         status: 'OPD',
         priority: 'Stable',
@@ -1055,7 +1056,7 @@ export default function ConsultPage() {
               </div>
               <div className="min-w-0 flex-auto">
                 <div className="font-semibold text-slate-900 text-sm truncate leading-tight">{patient.name}</div>
-                <div className="text-[11px] text-slate-500 leading-tight truncate">{patientAge}y · {patient.gender} · {patient.mrn}</div>
+                <div className="text-[11px] text-slate-500 leading-tight truncate">{patientAge}y · {patient.gender} · {showMrn(patient.mrn)}</div>
               </div>
               <button onClick={() => { setPatientEdit({ name: patient.name, age: String(patientAge), gender: (patient.gender as 'M'|'F'|'Other') ?? 'M' }); setEditingPatient(true); }}
                 className="ml-auto p-1 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex-shrink-0" title="Edit patient details">

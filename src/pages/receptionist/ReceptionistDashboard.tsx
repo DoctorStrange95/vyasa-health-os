@@ -10,6 +10,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
 import { cn, localDate } from '@/lib/utils';
 import type { AppointmentEntry } from '@/types';
+import { showMrn } from '@/lib/mrn';
 
 const STATUS_STYLE: Record<string, string> = {
   scheduled: 'bg-blue-100 text-blue-700',
@@ -257,7 +258,7 @@ export default function ReceptionistDashboard() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-slate-800">{p.name}</div>
-                  <div className="text-xs text-slate-400">{p.age}y · {p.gender} · {p.mrn}</div>
+                  <div className="text-xs text-slate-400">{p.age}y · {p.gender} · {showMrn(p.mrn)}</div>
                 </div>
                 {p.phone && (
                   <a href={`tel:${p.phone}`} className="text-xs text-teal-600 flex items-center gap-1 hover:underline">

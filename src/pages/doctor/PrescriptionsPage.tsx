@@ -8,6 +8,7 @@ import { RxSection, type RxRow } from '@/components/prescription/RxSection';
 import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
 import { PrintPreview } from '@/components/PrintPreview';
 import { usePadStore } from '@/store/usePadStore';
+import { showMrn } from '@/lib/mrn';
 
 const STATUS_COLORS: Record<string, string> = {
   active: 'bg-emerald-100 text-emerald-700',
@@ -219,7 +220,7 @@ export default function PrescriptionsPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-teal-900">{activePt.name}</div>
-                      <div className="text-teal-600 text-xs">{activePt.age}y · {activePt.gender} · {activePt.mrn}</div>
+                      <div className="text-teal-600 text-xs">{activePt.age}y · {activePt.gender} · {showMrn(activePt.mrn)}</div>
                     </div>
                   </div>
                 )}

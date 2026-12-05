@@ -6,6 +6,7 @@ import { Printer, Send, X, ChevronDown, Settings2, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { VaccineEntry, ProcedureEntry } from '@/types';
 import { buildExamSummary } from '@/lib/examModel';
+import { showMrn } from '@/lib/mrn';
 
 const THEME_COLORS: Record<string, string> = {
   teal: '#0d9488', navy: '#0a1628', maroon: '#7f1d1d', dark: '#1e293b',
@@ -683,7 +684,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         <div style={{ textAlign: 'right', fontSize: 12, color: '#475569', flexShrink: 0, whiteSpace: 'nowrap' }}>
           <strong>Date : {today}</strong>
           {revisedLabel && <div style={{ color: '#b45309', fontSize: 11, fontWeight: 700, marginTop: 2 }}>{revisedLabel}</div>}
-          {patient.mrn && <div style={{ color: '#94a3b8', fontSize: 11, marginTop: 2 }}>MRN: {patient.mrn}</div>}
+          {patient.mrn && <div style={{ color: '#94a3b8', fontSize: 11, marginTop: 2 }}>MRN: {showMrn(patient.mrn)}</div>}
         </div>
       </div>
       <hr style={{ margin: '0 20px', border: 'none', borderTop: '1px solid #e2e8f0' }} />

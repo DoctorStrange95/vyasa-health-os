@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { UserPlus, Search, X } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
+import { tempMrn, showMrn } from '@/lib/mrn';
 
 interface Props {
   onClose: () => void;
@@ -33,7 +34,7 @@ export function QuickRegisterConsult({ onClose }: Props) {
     }
     setSubmitting(true);
     const newId = `p-${Date.now()}`;
-    const mrn = `MRN-${String(patients.length + 1).padStart(4, '0')}`;
+    const mrn = tempMrn();
     upsertPatient({
       id: newId,
       name: form.name.trim(),
@@ -126,7 +127,7 @@ export function QuickRegisterConsult({ onClose }: Props) {
                 >
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 13, color: '#1e293b' }}>{p.name}</div>
-                    <div style={{ fontSize: 11, color: '#94a3b8' }}>{p.mrn} · {p.age}Y/{p.gender} · {p.status}</div>
+                    <div style={{ fontSize: 11, color: '#94a3b8' }}>{showMrn(p.mrn)} · {p.age}Y/{p.gender} · {p.status}</div>
                     {p.diagnosis && <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>{p.diagnosis}</div>}
                   </div>
                   <span style={{ fontSize: 11, color: '#0d9488', fontWeight: 600, padding: '3px 8px', background: '#f0fdfa', borderRadius: 6 }}>Consult →</span>

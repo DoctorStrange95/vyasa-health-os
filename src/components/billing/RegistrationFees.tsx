@@ -8,6 +8,11 @@ interface FeeRow {
   id: string;
   patient: string;
   patientId?: string;
+  mrn?: string;
+  age?: number | null;
+  gender?: string;
+  billId?: string | null;
+  billNo?: string | null;
   doctor?: string;
   date: string;
   time?: string;
@@ -25,13 +30,14 @@ const STATUS_STYLE: Record<FeeRow['status'], string> = {
 };
 
 /** Registration-fee collections: consultation fees of the clinic and what was collected — from registrations and bookings. */
-export function RegistrationFees() {
+export function RegistrationFees({ onOpenPatient, refresh = 0 }: { onOpenPatient?: (patientId: string, billId?: string) => void; refresh?: number }) {
   const [days, setDays] = useState(1);
   const [bills, setBills] = useState<FeeRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [clinicFilter, setClinicFilter] = useState('');
+  const [q, setQ] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -40,13 +46,15 @@ export function RegistrationFees() {
       .catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load collections'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [days, reload]);
+  }, [days, reload, refresh]);
 
   // "Today" means today's date only, not the last 24 hours.
   const today = new Date().toISOString().slice(0, 10);
   const clinicNames = useMemo(() => [...new Set(bills.map(b => b.clinic).filter((c): c is string => !!c))], [bills]);
   const shown = useMemo(() => (days === 1 ? bills.filter(b => b.date === today) : bills)
-    .filter(b => !clinicFilter || b.clinic === clinicFilter), [bills, days, today, clinicFilter]);
+    .filter(b => !clinicFilter || b.clinic === clinicFilter)
+    .filter(b => { const t = q.trim().toLowerCase(); return !t || (b.mrn ?? '').toLowerCase().includes(t) || b.patient.toLowerCase().includes(t) || (b.billNo ?? '').toLowerCase().includes(t); }),
+  [bills, days, today, clinicFilter, q]);
 
   const sum = useMemo(() => {
     const billed = shown.reduce((s, b) => s + b.total, 0);
@@ -75,7 +83,8 @@ export function RegistrationFees() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-500 flex items-center gap-1.5"><Receipt className="w-4 h-4 text-teal-500" /> Consultation fees recorded at registration and booking</p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input !py-1.5 !w-56 text-sm" placeholder="MRN or patient name" value={q} onChange={e => setQ(e.target.value)} aria-label="Search by MRN or name" />
           <div className="flex gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Period">
             {PERIODS.map(([d, l]) => (
               <button key={d} type="button" aria-pressed={days === d} onClick={() => { setLoading(true); setDays(d); }}
@@ -137,17 +146,32 @@ export function RegistrationFees() {
 
       <div className="table-wrapper">
         <table className="data-table">
-          <thead><tr><th>Date</th><th>Patient</th><th>Doctor{clinicNames.length > 1 ? ' · Clinic' : ''}</th><th className="text-right">Fee</th><th className="text-right">Paid</th><th>Mode</th><th>Status</th></tr></thead>
+          <thead><tr><th>Date</th><th>MRN</th><th>Patient</th><th>Doctor{clinicNames.length > 1 ? ' · Clinic' : ''}</th><th className="text-right">Fee</th><th className="text-right">Paid</th><th>Mode</th><th>Status</th><th /></tr></thead>
           <tbody>
             {shown.map(b => (
               <tr key={b.id}>
                 <td className="whitespace-nowrap text-xs text-slate-600">{formatDate(b.date)}{b.time ? ` · ${b.time}` : ''}</td>
-                <td className="font-semibold text-slate-900">{b.patientId ? <Link to={`/app/patients/${b.patientId}`} className="hover:text-teal-700">{b.patient}</Link> : b.patient}</td>
+                <td className="whitespace-nowrap font-mono text-xs font-semibold text-slate-700">{b.mrn || <span className="font-sans font-normal text-slate-400">Not registered</span>}</td>
+                <td className="font-semibold text-slate-900">
+                  {b.patientId ? <Link to={`/app/patients/${b.patientId}`} className="hover:text-teal-700">{b.patient}</Link> : b.patient}
+                  {b.age ? <span className="block text-[11px] font-normal text-slate-500">{b.age}y{b.gender ? ` · ${b.gender}` : ''}</span> : null}
+                </td>
                 <td className="text-sm text-slate-600">{b.doctor ?? '—'}{clinicNames.length > 1 && b.clinic ? <span className="block text-[11px] text-slate-400">{b.clinic}</span> : null}</td>
                 <td className="text-right tabular-nums">{rupees(b.total)}</td>
                 <td className="text-right tabular-nums">{rupees(b.paid)}</td>
                 <td className="capitalize text-sm text-slate-600">{b.mode || '—'}</td>
-                <td><span className={cn('text-xs font-semibold px-2 py-0.5 rounded-full capitalize', STATUS_STYLE[b.status])}>{b.status === 'free' ? 'No fee' : b.status}</span></td>
+                <td>
+                  <span className={cn('text-xs font-semibold px-2 py-0.5 rounded-full capitalize', STATUS_STYLE[b.status])}>{b.status === 'free' ? 'No fee' : b.status}</span>
+                  {b.billNo && <span className="block text-[11px] text-slate-500 mt-0.5">On bill {b.billNo}</span>}
+                </td>
+                <td className="text-right whitespace-nowrap">
+                  {b.patientId && onOpenPatient && (
+                    <button type="button" className={b.status === 'pending' || b.status === 'partial' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                      onClick={() => onOpenPatient(b.patientId!, b.billId ?? undefined)}>
+                      {b.billId ? 'Open bill' : b.status === 'pending' || b.status === 'partial' ? 'Collect' : 'Bill'}
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

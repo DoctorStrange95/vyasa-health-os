@@ -188,7 +188,7 @@ function SendReferralModal({ onClose, onSent }: { onClose: () => void; onSent: (
             <label className="label">Patient</label>
             <select className="input" value={selectedPatientId} onChange={e => setSelectedPatientId(e.target.value)}>
               <option value="">— Enter manually —</option>
-              {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({p.mrn})</option>)}
+              {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({showMrn(p.mrn)})</option>)}
             </select>
           </div>
 
@@ -384,6 +384,7 @@ function ReferralCard({
 
 /* ── Main Page ───────────────────────────────────────────────────────────────── */
 import { useAuthStore } from '@/store/useAuthStore';
+import { showMrn } from '@/lib/mrn';
 
 export default function ReferralsPage() {
   const user = useAuthStore(s => s.user);

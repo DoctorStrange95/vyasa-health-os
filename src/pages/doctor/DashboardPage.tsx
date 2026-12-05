@@ -14,6 +14,7 @@ import React from 'react';
 import { cn, localDate } from '@/lib/utils';
 import { api, isApiEnabled } from '@/lib/api';
 import type { AppointmentEntry, QueueEntry } from '@/types';
+import { tempMrn } from '@/lib/mrn';
 
 // ─── Today's Clinic Widget ─────────────────────────────────────────────────────
 
@@ -185,7 +186,7 @@ export default function DashboardPage() {
         name: apt.patientName,
         age: apt.patientAge ?? 0,
         gender: (apt.patientGender as 'M' | 'F' | 'Other') ?? 'M',
-        mrn: `BK-${bookingId}`,
+        mrn: tempMrn(),
         phone: apt.patientPhone ?? '',
         status: 'OPD',
         priority: 'Stable',

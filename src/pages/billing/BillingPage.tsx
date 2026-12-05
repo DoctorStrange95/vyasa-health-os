@@ -10,6 +10,7 @@ import { PriceList } from '@/components/billing/PriceList';
 import { RegistrationFees } from '@/components/billing/RegistrationFees';
 import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
+import { showMrn } from '@/lib/mrn';
 
 type Tab = 'bills' | 'prices' | 'fees';
 const TABS: [Tab, string][] = [['bills', 'Patient bills'], ['prices', 'Price list'], ['fees', 'Registration fees']];
@@ -26,6 +27,7 @@ export default function BillingPage() {
   const user = useAuthStore(s => s.user);
   const org = usePadStore(s => s.org);
   const patients = useAppStore(s => s.patients);
+  const showToast = useAppStore(s => s.showToast);
   const canEditPrices = user?.role === 'clinic_manager' || (!!org && org.owner_id === user?.id) || (!org && (user?.role === 'doctor' || user?.role === 'clinic_admin'));
 
   const [days, setDays] = useState(30);
@@ -85,7 +87,17 @@ export default function BillingPage() {
       ?? ({ id: b.patientId, name: b.patientName, mrn: b.mrn, age: 0, gender: '', clinicId: b.clinicId } as unknown as Patient);
     setOpen({ patient: p, bill: b });
   }
-  const onChanged = (b: Bill) => setBills(xs => xs.some(x => x.id === b.id) ? xs.map(x => x.id === b.id ? b : x) : [b, ...xs]);
+  // Open a patient's bill: the one asked for, else their running bill, else a new one.
+  async function openPatient(patientId: string, billId?: string) {
+    const theirs = await billingApi.list({ patientId, days: 730 }).catch(() => [] as Bill[]);
+    const bill = theirs.find(x => x.id === billId) ?? theirs.find(x => x.status === 'open' || x.status === 'partial');
+    const p = patients.find(x => x.id === patientId);
+    if (p) setOpen({ patient: p, bill });
+    else if (bill) openBill(bill);
+    else showToast('This patient is not on this device yet — press refresh at the top and try again', 'error');
+  }
+  const [changes, setChanges] = useState(0);
+  const onChanged = (b: Bill) => { setChanges(n => n + 1); setBills(xs => xs.some(x => x.id === b.id) ? xs.map(x => x.id === b.id ? b : x) : [b, ...xs]); };
   const setTab = (t: Tab) => { const n = new URLSearchParams(params); n.set('tab', t); setParams(n, { replace: true }); };
 
   return (
@@ -105,7 +117,7 @@ export default function BillingPage() {
       </div>
 
       {tab === 'prices' && <PriceList tariffs={tariffs} canEdit={canEditPrices} onSaved={t => setTariffs(xs => xs.map(x => x.clinicId === t.clinicId ? t : x))} />}
-      {tab === 'fees' && <RegistrationFees />}
+      {tab === 'fees' && <RegistrationFees refresh={changes} onOpenPatient={(pid, bid) => { void openPatient(pid, bid); }} />}
 
       {tab === 'bills' && <>
         <div className="card p-4 space-y-3">
@@ -119,7 +131,7 @@ export default function BillingPage() {
               {matches.map(p => (
                 <div key={p.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-900 truncate">{p.name} <span className="text-xs font-normal text-slate-500">{p.mrn} · {p.age}y {p.gender}{p.phone ? ` · ${p.phone}` : ''}</span></div>
+                    <div className="font-semibold text-slate-900 truncate">{p.name} <span className="text-xs font-normal text-slate-500">{showMrn(p.mrn)} · {p.age}y {p.gender}{p.phone ? ` · ${p.phone}` : ''}</span></div>
                     <div className="text-xs text-slate-500">{p.status}{p.bed ? ` · Bed ${p.bed}` : ''}{dueByPatient.get(p.id) ? <span className="text-red-600 font-semibold"> · {rupees(dueByPatient.get(p.id)!)} due</span> : null}</div>
                   </div>
                   <button type="button" className="btn-primary btn-sm flex-none" onClick={() => {
@@ -172,7 +184,7 @@ export default function BillingPage() {
               {shown.map(b => (
                 <tr key={b.id} className="cursor-pointer hover:bg-slate-50" onClick={() => openBill(b)}>
                   <td className="whitespace-nowrap"><div className="font-semibold text-slate-800">{b.billNo}</div><div className="text-[11px] text-slate-500">{new Date(b.createdAt).toLocaleDateString('en-IN')}{b.clinicName ? ` · ${b.clinicName}` : ''}</div></td>
-                  <td><div className="font-semibold text-slate-900">{b.patientName}</div><div className="text-[11px] text-slate-500">{b.mrn} · {b.items.length} item{b.items.length === 1 ? '' : 's'}</div></td>
+                  <td><div className="font-semibold text-slate-900">{b.patientName}</div><div className="text-[11px] text-slate-500">{showMrn(b.mrn)} · {b.items.length} item{b.items.length === 1 ? '' : 's'}</div></td>
                   <td className="text-right tabular-nums">{rupees(b.total)}</td>
                   <td className="text-right tabular-nums text-emerald-700">{rupees(b.paid)}</td>
                   <td className={cn('text-right tabular-nums font-semibold', b.balance > 0 ? 'text-red-700' : 'text-slate-500')}>{rupees(b.balance)}</td>

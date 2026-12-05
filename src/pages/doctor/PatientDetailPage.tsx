@@ -18,6 +18,7 @@ import { normalizeLab, cacheReport } from '@/lib/labs';
 import { Modal } from '@/components/ui/Modal';
 import { cn, formatDateTime } from '@/lib/utils';
 import type { AppointmentEntry, LabOrder } from '@/types';
+import { showMrn } from '@/lib/mrn';
 
 type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments';
 
@@ -234,7 +235,7 @@ export default function PatientDetailPage() {
           </div>
           <div className="flex items-center gap-4 mt-1 text-xs text-slate-500 flex-wrap">
             <span>{patient.age}y · {patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : 'Other'}</span>
-            <span>MRN: {patient.mrn}</span>
+            <span>MRN: {showMrn(patient.mrn)}</span>
             {patient.bloodGroup && <span>Blood: {patient.bloodGroup}</span>}
             {isIPD && patient.ward && <span>Ward: {patient.ward} · Bed: {patient.bed}</span>}
             {isIPD && patient.admitDate && <span>Admitted: {patient.admitDate}</span>}

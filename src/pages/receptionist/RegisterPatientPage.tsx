@@ -7,6 +7,7 @@ import { UserPlus, Calendar, Clock, CheckCircle2, ChevronRight, ChevronLeft, Ski
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { AppointmentEntry } from '@/types';
+import { tempMrn } from '@/lib/mrn';
 
 // ─── Slot utilities ───────────────────────────────────────────────────────────
 
@@ -61,7 +62,7 @@ interface PatientForm {
 export default function RegisterPatientPage() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const { patients, appointments, addAppointment, upsertPatient } = useAppStore();
+  const { appointments, addAppointment, upsertPatient } = useAppStore();
   const clinics = useClinicLocations();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -127,7 +128,7 @@ export default function RegisterPatientPage() {
 
   function doRegisterAndBook(slotTime: string | null) {
     const patientId = `p-${Date.now()}`;
-    const mrn = `MRN-${String(patients.length + 1).padStart(4, '0')}`;
+    const mrn = tempMrn();
 
     upsertPatient({
       id: patientId,

@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { api, isApiEnabled } from '@/lib/api';
 import { cn, localDate } from '@/lib/utils';
 import type { QueueEntry, AppointmentEntry, AppointmentStatus } from '@/types';
+import { tempMrn } from '@/lib/mrn';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -214,7 +215,7 @@ export default function OPDQueuePage() {
       name: info.name,
       age: info.age ?? 0,
       gender: info.gender ?? 'M',
-      mrn: `MRN-OPD-${Date.now().toString().slice(-8)}`,
+      mrn: tempMrn(),
       phone: info.phone || undefined,
       email: info.email || undefined,
       status: 'OPD',
@@ -274,7 +275,7 @@ export default function OPDQueuePage() {
         name: item.name,
         age: apt?.patientAge ?? 0,
         gender: (apt?.patientGender as 'M' | 'F' | 'Other') ?? 'M',
-        mrn: `MRN-OPD-${Date.now()}`,
+        mrn: tempMrn(),
         phone: '',
         status: 'OPD',
         priority: 'Stable',
@@ -303,7 +304,7 @@ export default function OPDQueuePage() {
       name: item.name,
       age: apt?.patientAge ?? 0,
       gender: (apt?.patientGender as 'M' | 'F' | 'Other') ?? 'M',
-      mrn: `BK-${bookingId}`,
+      mrn: tempMrn(),
       phone: item.phone ?? '',
       status: 'OPD',
       priority: 'Stable',

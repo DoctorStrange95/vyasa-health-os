@@ -282,7 +282,13 @@ export const useAppStore = create<AppState>()(
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
       withRetry(
-        () => api.post('/patients', p),
+        async () => {
+          // The server issues the MRN for a new patient; take its copy.
+          const saved = await api.post<Patient>('/patients', p);
+          if (saved?.mrn && saved.mrn !== p.mrn) {
+            set(s => ({ patients: s.patients.map(x => x.id === p.id ? { ...x, mrn: saved.mrn } : x) }));
+          }
+        },
         'patient',
         () => get().enqueueOutbox({ key: `patient:${p.id}`, method: 'post', path: '/patients', body: p, label: 'Patient' }),
         (e) => {
