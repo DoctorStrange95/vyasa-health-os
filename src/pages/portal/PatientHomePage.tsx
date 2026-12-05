@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { BLOOD_GROUPS, RELATION_LABEL, portalApi, type PatientProfile, type PortalMe, type Relation } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
+import { MyAppointments, MyRecords } from '@/components/portal/PatientActivity';
 
 const SEX_LABEL = { M: 'Male', F: 'Female', Other: 'Other' } as const;
 
@@ -46,7 +47,7 @@ export default function PatientHomePage() {
         </div>
 
         <div className="grid sm:grid-cols-3 gap-3">
-          <Link to="/doctors" className="card p-4 hover:border-teal-300 transition-colors">
+          <Link to="/patient/book" className="card p-4 hover:border-teal-300 transition-colors">
             <CalendarPlus className="w-6 h-6 text-teal-600" />
             <div className="font-bold text-slate-900 mt-2">Book a doctor</div>
             <div className="text-xs text-slate-500 mt-0.5">Find by speciality or city and book a visit</div>
@@ -63,6 +64,8 @@ export default function PatientHomePage() {
           </div>
         </div>
 
+        {me && <MyAppointments profiles={profiles} />}
+        {me && <MyRecords profiles={profiles} />}
         <section className="card p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3 mb-3">
             <div>
@@ -89,11 +92,6 @@ export default function PatientHomePage() {
               </div>
             ))}
           </div>
-        </section>
-
-        <section className="card p-4 sm:p-5">
-          <h2 className="font-bold text-slate-900">My records</h2>
-          <p className="text-sm text-slate-500 mt-1">Your appointments, prescriptions and lab reports will appear here once you book through your account.</p>
         </section>
       </main>
       {editing && <ProfileModal profile={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={saved} />}

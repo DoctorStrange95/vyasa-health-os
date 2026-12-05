@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { useAuthStore } from '@/store/useAuthStore';
 import {
   CheckCircle, Clock, MapPin, Phone, Mail, Globe,
   Copy, MessageCircle, Loader2, ChevronRight, ChevronLeft,
@@ -242,6 +243,8 @@ export default function DoctorPublicPage() {
   const [form, setForm] = useState({ name: '', phone: '', email: '', age: '', gender: '', reason: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [slotError, setSlotError] = useState('');
+  const authUser = useAuthStore(st => st.user);
+  const signedInPatient = authUser?.role === 'patient' ? authUser.name : '';
 
   function fetchSlots(clinicId?: string) {
     setLoadingSlots(true);
@@ -547,6 +550,14 @@ export default function DoctorPublicPage() {
             })()}
 
             <div style={{ padding: '20px 20px 22px' }}>
+              {/* Signed in as a patient: book from the account, so the visit,
+                  prescription and reports come back to it. */}
+              {signedInPatient && step !== 'done' && (
+                <Link to={`/patient/book?doctor=${encodeURIComponent(slug ?? '')}`}
+                  style={{ display: 'block', background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 12, padding: '10px 12px', marginBottom: 14, color: '#115e59', fontSize: 13, textDecoration: 'none' }}>
+                  <b>Signed in as {signedInPatient}</b> — book from your Vyasa account to keep the prescription and reports with your family's records →
+                </Link>
+              )}
               {/* STEP 0 — Pick Clinic (only when the doctor has multiple chambers) */}
               {step === 'select-clinic' && (
                 <>

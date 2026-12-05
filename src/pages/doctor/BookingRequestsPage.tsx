@@ -18,6 +18,10 @@ interface BookingRequest {
   created_at: string;
   confirmed_at: string | null;
   consultation_type?: 'offline' | 'video';
+  /** Booked from the patient's own Vyasa account. */
+  account_id?: number | null;
+  profile_allergies?: string[] | null;
+  profile_blood_group?: string | null;
 }
 
 type FilterTab = 'pending' | 'confirmed' | 'cancelled' | 'all';
@@ -194,6 +198,12 @@ export default function BookingRequestsPage() {
                           {req.clinic_name}
                         </span>
                       )}
+                      {req.account_id ? (
+                        <span title="Booked from the patient's Vyasa account. Confirming adds them to your patients with an MRN; their prescription will appear in their app."
+                          className="inline-flex items-center gap-1 mt-1 ml-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2 py-0.5">
+                          Vyasa app patient
+                        </span>
+                      ) : null}
                     </div>
                     <span style={{ background: colors.bg, color: colors.text }}
                       className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full flex-shrink-0">
@@ -209,6 +219,10 @@ export default function BookingRequestsPage() {
                         <span className="font-medium text-slate-600">Reason: </span>{req.reason}
                       </div>
                     )}
+                    {!!req.profile_allergies?.length && (
+                      <div className="col-span-2 font-semibold text-red-700">Allergies: {req.profile_allergies.join(', ')}</div>
+                    )}
+                    {req.profile_blood_group && <div className="col-span-2">Blood group: {req.profile_blood_group}</div>}
                     {req.preferred_date && (
                       <div className="flex items-center gap-1.5">
                         <CalendarDays className="w-3.5 h-3.5" />

@@ -67,3 +67,59 @@ export const STATES = [
   'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana',
   'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
 ];
+
+// ─── Booking and records (patient account) ───────────────────────────────────
+export interface PortalBooking {
+  id: number; status: 'pending' | 'confirmed' | 'cancelled'; date: string; time: string; reason: string; notes: string;
+  patientName: string; profileId: string | null; createdAt: string; doctorName: string; specialty: string; doctorSlug: string;
+  clinicName: string; clinicAddress: string; clinicPhone: string; fee: number | null;
+}
+export interface RecordDrug { form?: string; drug: string; strength?: string; dose?: string; route?: string; frequency?: string; duration?: string; instructions?: string }
+export interface RecordVisit {
+  id: string; profileId: string | null; date: string; doctorName: string; degrees: string; regNumber: string; specialty: string;
+  clinicName: string; clinicAddress: string; clinicPhone: string; chiefComplaint: string; diagnosis: string; secondaryDx: string;
+  vitals: Record<string, string> | null; drugs: RecordDrug[]; investigation: string; advice: string; followUp: string;
+  referral: { specialty: string; doctorName: string } | null; consultationType: string;
+}
+export interface RecordLab {
+  id: string; profileId: string | null; testName: string; orderedAt: string; status: string; result: string; unit: string; refRange: string;
+  params: { name: string; value: string; unit?: string; ref?: string }[] | null; resultTime: string | null; labName: string; hasReport: boolean;
+}
+export interface PortalRecords { visits: RecordVisit[]; labs: RecordLab[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string }[] }
+
+// Public doctor directory (same data as vyasaa.com/doctors)
+export interface DirectoryDoctor {
+  id: number; name: string; specialty: string; qualification: string; profileSlug: string; profilePhotoUrl: string;
+  yearsExperience: number; consultationFee: number | null; bookingOpen: boolean; city: string; state: string; clinicName: string; clinicAddress: string;
+}
+export interface DoctorChamber { id: string; name: string; fee: number | null; address: string; phone: string; city: string }
+export interface DoctorProfile {
+  id: number; name: string; specialty: string; qualification: string; profileSlug: string; profilePhotoUrl: string;
+  acceptingPatients: boolean; consultationFee: number | null; clinics: DoctorChamber[];
+}
+export interface SlotDay { date: string; slots: string[]; totalSlots: number; bookedCount: number }
+
+export const bookingApi = {
+  doctors: (q: { search?: string; city?: string; specialty?: string }) => {
+    const p = new URLSearchParams({ limit: '30' });
+    if (q.search) p.set('search', q.search);
+    if (q.city) p.set('city', q.city);
+    if (q.specialty) p.set('specialty', q.specialty);
+    return api.get<{ doctors: DirectoryDoctor[]; filters: { cities: string[]; specialties: string[] } }>(`/public/doctors?${p}`);
+  },
+  doctor: (slug: string) => api.get<DoctorProfile>(`/public/doctor/${encodeURIComponent(slug)}`),
+  slots: (slug: string, clinicId?: string) =>
+    api.get<{ days: SlotDay[] }>(`/public/doctor/${encodeURIComponent(slug)}/slots?days=14${clinicId ? `&clinic_id=${encodeURIComponent(clinicId)}` : ''}`),
+  book: (b: { doctorSlug: string; clinicId?: string; profileId: string; date: string; time: string; reason: string }) => api.post<PortalBooking>('/portal/bookings', b),
+  mine: () => api.get<PortalBooking[]>('/portal/bookings'),
+  cancel: (id: number) => api.post<{ ok: true }>(`/portal/bookings/${id}/cancel`, {}),
+  records: () => api.get<PortalRecords>('/portal/records'),
+  labReport: (id: string) => api.get<{ reportDataUrl: string }>(`/portal/records/labs/${encodeURIComponent(id)}/report`),
+};
+
+/** "10:30" → "10:30 am" */
+export function time12(t: string): string {
+  const [h, m] = t.split(':').map(Number);
+  if (Number.isNaN(h)) return t;
+  return `${((h + 11) % 12) + 1}:${String(m ?? 0).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
