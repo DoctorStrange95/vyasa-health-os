@@ -141,10 +141,18 @@ export default function OPDQueuePage() {
     return [...fromApts, ...fromWalkIns];
   }, [todayApts, walkIns, queueMap, user]);
 
-  const scheduled   = items.filter(i => i.status === 'scheduled');
-  const waiting     = items.filter(i => i.status === 'waiting');
-  const inProgress  = items.filter(i => i.status === 'in-progress');
-  const done        = items.filter(i => i.status === 'completed' || i.status === 'no-show');
+  // In a clinic with several doctors, a doctor sees their own patients first;
+  // the manager and reception always see everyone.
+  const isDoctor = user?.role === 'doctor' || user?.role === 'clinic_admin';
+  const otherDoctors = items.some(i => i.assignedDoctor && i.assignedDoctor !== user?.name);
+  const [scope, setScope] = useState<'mine' | 'all'>('mine');
+  const showMineOnly = isDoctor && otherDoctors && scope === 'mine';
+  const visible = showMineOnly ? items.filter(i => !i.assignedDoctor || i.assignedDoctor === user?.name) : items;
+
+  const scheduled   = visible.filter(i => i.status === 'scheduled');
+  const waiting     = visible.filter(i => i.status === 'waiting');
+  const inProgress  = visible.filter(i => i.status === 'in-progress');
+  const done        = visible.filter(i => i.status === 'completed' || i.status === 'no-show');
   const totalActive = waiting.length + inProgress.length;
   const atLimit     = avail ? totalActive >= avail.maxPatients : false;
 
@@ -369,6 +377,16 @@ export default function OPDQueuePage() {
           <p className="text-sm text-slate-500">
             {scheduled.length} scheduled · {waiting.length} waiting · {inProgress.length} in consult · {done.length} done
           </p>
+          {isDoctor && otherDoctors && (
+            <div className="mt-2 inline-flex gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Whose patients">
+              {(['mine', 'all'] as const).map(s => (
+                <button key={s} type="button" aria-pressed={scope === s} onClick={() => setScope(s)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold ${scope === s ? 'bg-white shadow-sm text-teal-700' : 'text-slate-500'}`}>
+                  {s === 'mine' ? 'My patients' : 'All doctors'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button

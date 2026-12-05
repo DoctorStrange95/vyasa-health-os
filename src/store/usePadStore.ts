@@ -143,8 +143,13 @@ export function orgAddress(o: OrgInfo | null | undefined): string {
   return o ? [o.address, o.city, o.state].map(s => s?.trim()).filter(Boolean).join(', ') : '';
 }
 
+export interface ClinicDoctor { id: number; name: string; specialty?: string; department?: string }
+
 interface PadStore {
   org: OrgInfo | null;
+  /** Doctors of this clinic a patient can be assigned to. */
+  clinicDoctors: ClinicDoctor[];
+  loadClinicDoctors: () => Promise<void>;
   loadOrg: () => Promise<void>;
   saveOrg: (patch: Partial<OrgInfo>) => Promise<OrgInfo>;
   settings: PadSettings;
@@ -172,6 +177,14 @@ export const usePadStore = create<PadStore>()(
   persist(
     (set, get) => ({
       org: null,
+      clinicDoctors: [],
+      loadClinicDoctors: async () => {
+        if (!isApiEnabled()) return;
+        try {
+          const r = await api.get<{ doctors: ClinicDoctor[] }>('/org/doctors');
+          set({ clinicDoctors: (r?.doctors ?? []).map(d => ({ ...d, id: Number(d.id) })) });
+        } catch { /* keep the last list */ }
+      },
       loadOrg: async () => {
         if (!isApiEnabled()) return;
         try {
@@ -290,6 +303,7 @@ export const usePadStore = create<PadStore>()(
       syncPadFromApi: async () => {
         if (!isApiEnabled()) return;
         void get().loadOrg();
+        void get().loadClinicDoctors();
         try {
           const d = await api.get<Record<string, unknown>>('/clinics/pad');
           if (!d || typeof d !== 'object') return;

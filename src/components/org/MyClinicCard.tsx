@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, Mail, MapPin, Phone, ShieldCheck, Users } from 'lucide-react';
 import { usePadStore, orgAddress } from '@/store/usePadStore';
@@ -11,6 +12,9 @@ const ROLE_LABEL: Record<string, string> = {
 /** The clinic / hospital this user works in, shown on their profile. */
 export function MyClinicCard() {
   const org = usePadStore(s => s.org);
+  const loadOrg = usePadStore(s => s.loadOrg);
+  // Re-check on open: a doctor added to a clinic sees it without signing out.
+  useEffect(() => { void loadOrg(); }, [loadOrg]);
   const user = useAuthStore(s => s.user);
   if (!org) return null;
   const address = orgAddress(org);

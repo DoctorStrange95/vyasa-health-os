@@ -1,4 +1,6 @@
 import { useState, useMemo } from 'react';
+import { DoctorPicker } from '@/components/DoctorPicker';
+import { useDoctorChoices } from '@/lib/useDoctorChoices';
 import { useNavigate } from 'react-router-dom';
 import { UserPlus, Calendar, Clock, CheckCircle2, ChevronRight, ChevronLeft, SkipForward, Building2, Users, AlertCircle } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
@@ -101,14 +103,21 @@ export default function RegisterPatientPage() {
 
   const totalBooked = Object.values(bookingsBySlot).reduce((s, n) => s + n, 0);
 
+  const { doctors, defaultId, mustChoose } = useDoctorChoices();
+  const [doctorId, setDoctorId] = useState<number | null>(null);
+  const chosenId = doctorId ?? defaultId;
+  const doctor = doctors.find(d => d.id === chosenId) ?? null;
+  const [doctorError, setDoctorError] = useState('');
+
   function validateStep1() {
     const e: Partial<PatientForm> = {};
+    if (mustChoose && !doctor) setDoctorError('Choose the doctor this patient will see.');
     if (!form.name.trim()) e.name = 'Name is required';
     if (!form.age || Number(form.age) < 0 || Number(form.age) > 130) e.age = 'Valid age required';
     if (!form.phone.trim()) e.phone = 'Phone is required';
     if (!form.reason.trim()) e.reason = 'Chief complaint is required';
     setErrors(e);
-    return Object.keys(e).length === 0;
+    return Object.keys(e).length === 0 && !(mustChoose && !doctor);
   }
 
   function handleStep1Next() {
@@ -133,8 +142,8 @@ export default function RegisterPatientPage() {
       status: 'OPD',
       priority: 'Stable',
       allergies: [],
-      attendingDoctor: user?.name ?? '',
-      attendingDoctorId: user?.id,
+      attendingDoctor: doctor?.name ?? user?.name ?? '',
+      attendingDoctorId: doctor?.id ?? user?.id,
     });
 
     if (slotTime && selectedClinic) {
@@ -148,8 +157,8 @@ export default function RegisterPatientPage() {
         date: selectedDate,
         time: slotTime,
         reason: form.reason.trim(),
-        doctorId: user?.id,
-        doctorName: user?.name ?? '',
+        doctorId: doctor?.id ?? user?.id,
+        doctorName: doctor?.name ?? user?.name ?? '',
         status: 'scheduled',
         token: totalBooked + 1,
         createdAt: new Date().toISOString(),
@@ -279,6 +288,11 @@ export default function RegisterPatientPage() {
             />
             {errors.reason && <p className="text-xs text-red-500 mt-1">{errors.reason}</p>}
           </div>
+
+          {(mustChoose || doctors.length > 1) && (
+            <DoctorPicker doctors={doctors} value={chosenId} error={doctorError}
+              onChange={id => { setDoctorId(id); setDoctorError(''); }} />
+          )}
         </div>
 
         <div className="flex justify-end">

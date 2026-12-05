@@ -1,4 +1,6 @@
 import { useState, useRef } from 'react';
+import { DoctorPicker } from '@/components/DoctorPicker';
+import { useDoctorChoices } from '@/lib/useDoctorChoices';
 import { X, User, Calendar, CreditCard, Printer, CheckCircle2, Stethoscope } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '@/store/useAppStore';
@@ -46,6 +48,13 @@ export function QuickRegisterModal() {
   const [clinicId, setClinicId] = useState(clinics[0]?.id ?? '');
   const [reason, setReason] = useState('');
 
+  // The doctor this patient goes to (the manager / reception must choose).
+  const { doctors, defaultId, mustChoose } = useDoctorChoices();
+  const [doctorId, setDoctorId] = useState<number | null>(null);
+  const chosenId = doctorId ?? defaultId;
+  const doctor = doctors.find(d => d.id === chosenId) ?? null;
+  const [doctorError, setDoctorError] = useState('');
+
   // Payment fields
   const [fee, setFee] = useState(defaultFee);
   const [amountPaid, setAmountPaid] = useState(defaultFee);
@@ -67,6 +76,9 @@ export function QuickRegisterModal() {
 
   function handleRegister() {
     if (!name.trim() || !age) return;
+    if (mustChoose && !doctor) { setDoctorError('Choose the doctor this patient will see.'); return; }
+    const docName = doctor?.name ?? user?.name ?? '';
+    const docId = doctor?.id ?? user?.id;
 
     const newId = `p-${Date.now()}`;
     const mrn = `MRN-${String(patients.length + 1).padStart(3, '0')}`;
@@ -85,8 +97,8 @@ export function QuickRegisterModal() {
       priority: 'Stable',
       allergies: [],
       diagnosis: reason || undefined,
-      attendingDoctor: user?.name ?? '',
-      attendingDoctorId: user?.id,
+      attendingDoctor: docName,
+      attendingDoctorId: docId,
       clinicId: clinicId || undefined,
     };
 
@@ -100,8 +112,8 @@ export function QuickRegisterModal() {
       date: appointmentDate,
       time: apptTime,
       reason: reason || 'OPD Visit',
-      doctorId: user?.id,
-      doctorName: user?.name,
+      doctorId: docId,
+      doctorName: docName,
       status: 'scheduled',
       createdAt: new Date().toISOString(),
       consultationFee: fee,
@@ -123,7 +135,7 @@ export function QuickRegisterModal() {
         reason: reason || 'OPD Visit',
         status: 'waiting',
         registeredAt: new Date().toISOString(),
-        assignedDoctor: user?.name,
+        assignedDoctor: docName,
       };
       setQueue([...queue, qEntry]);
     }
@@ -295,6 +307,11 @@ export function QuickRegisterModal() {
               </div>
             </div>
           </div>
+
+          {(mustChoose || doctors.length > 1) && (
+            <DoctorPicker doctors={doctors} value={chosenId} error={doctorError}
+              onChange={id => { setDoctorId(id); setDoctorError(''); }} />
+          )}
 
           {/* ── Appointment ── */}
           <div>

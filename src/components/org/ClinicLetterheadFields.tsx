@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, Lock } from 'lucide-react';
 import { usePadStore, orgAddress } from '@/store/usePadStore';
@@ -19,6 +20,9 @@ const FIELDS: { key: string; label: string; placeholder: string; span?: number }
  */
 export function ClinicLetterheadFields() {
   const { settings: S, setSettings, org } = usePadStore();
+  const loadOrg = usePadStore(s => s.loadOrg);
+  // Re-check on open: a doctor added to a clinic sees it without signing out.
+  useEffect(() => { void loadOrg(); }, [loadOrg]);
   const user = useAuthStore(s => s.user);
   const set = (k: string, v: string) => setSettings({ [k]: v } as never);
   const input = (f: (typeof FIELDS)[number]) => (
