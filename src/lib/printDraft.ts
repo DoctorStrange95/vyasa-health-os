@@ -6,8 +6,8 @@ import type { ProcedureEntry, VaccineEntry, VisitRecord } from '@/types';
 
 type SavedVisit = Partial<VisitRecord>;
 
-export function visitToPrintDraft(visit: SavedVisit) {
-  const v = visit;
+export function visitToPrintDraft(visit: SavedVisit | null | undefined) {
+  const v: SavedVisit = visit ?? {};
   const vs = (v.vitalsSnapshot ?? {}) as Record<string, string | undefined>;
   return {
     chiefComplaint: v.chiefComplaint ?? '',
@@ -54,5 +54,5 @@ export function visitToPrintDraft(visit: SavedVisit) {
   };
 }
 
-export const visitVaccines = (v: SavedVisit): VaccineEntry[] => (v.vaccines ?? []);
-export const visitProcedures = (v: SavedVisit): ProcedureEntry[] => (v.procedures ?? []);
+export const visitVaccines = (v?: SavedVisit | null): VaccineEntry[] => (v?.vaccines ?? []);
+export const visitProcedures = (v?: SavedVisit | null): ProcedureEntry[] => (v?.procedures ?? []);

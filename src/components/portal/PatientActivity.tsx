@@ -182,7 +182,15 @@ export function MyRecords({ profiles }: { profiles: PatientProfile[] }) {
           </div>
         </div>
       )}
-      {open && <IssuedPrescription visit={open} issuer={open.doctorId != null ? data?.issuers?.[String(open.doctorId)] : undefined} onClose={() => setOpen(null)} />}
+      {open && (() => {
+        const who = profiles.find(p => p.id === open.profileId);
+        const fallbackPatient = {
+          name: who?.name ?? '', age: who?.age ?? null, gender: who?.sex ?? '', allergies: who?.allergies ?? [],
+          mrn: data?.clinics.find(c => c.profileId === open.profileId)?.mrn ?? '',
+        };
+        return <IssuedPrescription visit={open} fallbackPatient={fallbackPatient}
+          issuer={open.doctorId != null ? data?.issuers?.[String(open.doctorId)] : undefined} onClose={() => setOpen(null)} />;
+      })()}
     </section>
   );
 }
@@ -191,12 +199,19 @@ export function MyRecords({ profiles }: { profiles: PatientProfile[] }) {
  * The prescription exactly as the doctor issued it: the doctor's own pad,
  * clinic letterhead, signature and QR — the same component the doctor prints.
  */
-function IssuedPrescription({ visit: v, issuer, onClose }: { visit: RecordVisit; issuer?: PrescriptionIssuer; onClose: () => void }) {
+function IssuedPrescription({ visit: v, issuer, fallbackPatient, onClose }: {
+  visit: RecordVisit; issuer?: PrescriptionIssuer; fallbackPatient: RecordVisit['patient']; onClose: () => void;
+}) {
   const pad = { ...DEFAULT_PAD, ...(issuer?.pad ?? { doctorName: v.doctorName, degrees: v.degrees, specialty: v.specialty, regNumber: v.regNumber }) };
-  const printed = v.printed as Partial<VisitRecord>;
+  // Built from the summary fields if the server didn't send the full printed visit.
+  const printed = (v.printed ?? {
+    chiefComplaint: v.chiefComplaint, diagnosis: v.diagnosis, secondaryDx: v.secondaryDx, drugs: v.drugs,
+    vitalsSnapshot: v.vitals ?? undefined, investigation: v.investigation, advice: v.advice, followUp: v.followUp,
+    referral: v.referral ?? undefined, consultationType: v.consultationType,
+  }) as Partial<VisitRecord>;
   return (
     <PrintPreview
-      patient={v.patient}
+      patient={v.patient ?? fallbackPatient}
       draft={visitToPrintDraft(printed)}
       pad={pad}
       vaccines={visitVaccines(printed)}
