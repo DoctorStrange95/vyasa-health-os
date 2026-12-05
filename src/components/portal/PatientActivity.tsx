@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, FileText, FlaskConical, Loader2, MapPin, Phone, Printer, X } from 'lucide-react';
-import { Modal } from '@/components/ui/Modal';
-import { bookingApi, time12, type PatientProfile, type PortalBooking, type PortalRecords, type RecordVisit } from '@/lib/portal';
+import { CalendarClock, FileText, FlaskConical, Loader2, MapPin, Phone } from 'lucide-react';
+import { PrintPreview } from '@/components/PrintPreview';
+import { DEFAULT_PAD } from '@/store/usePadStore';
+import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
+import { bookingApi, time12, type PatientProfile, type PortalBooking, type PortalRecords, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
+import type { VisitRecord } from '@/types';
 import { cn } from '@/lib/utils';
 
 const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
@@ -179,70 +182,33 @@ export function MyRecords({ profiles }: { profiles: PatientProfile[] }) {
           </div>
         </div>
       )}
-      {open && <PrescriptionModal visit={open} patientName={name(open.profileId)} onClose={() => setOpen(null)} />}
+      {open && <IssuedPrescription visit={open} issuer={open.doctorId != null ? data?.issuers?.[String(open.doctorId)] : undefined} onClose={() => setOpen(null)} />}
     </section>
   );
 }
 
-function esc(s: string) { return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!)); }
-
-function drugLine(d: RecordVisit['drugs'][number]) {
-  return {
-    name: [d.form, d.drug, d.strength].filter(Boolean).join(' '),
-    how: [d.dose, d.route, d.frequency, d.duration].filter(Boolean).join(' · '),
-    note: d.instructions ?? '',
-  };
-}
-
-function PrescriptionModal({ visit: v, patientName, onClose }: { visit: RecordVisit; patientName: string; onClose: () => void }) {
-  function print() {
-    const meds = v.drugs.map((d, i) => { const x = drugLine(d); return `<tr><td>${i + 1}.</td><td><b>${esc(x.name)}</b><div>${esc(x.how)}</div>${x.note ? `<div class="m">${esc(x.note)}</div>` : ''}</td></tr>`; }).join('');
-    const w = window.open('', '_blank', 'width=800,height=900');
-    if (!w) { window.alert('Allow pop-ups to print'); return; }
-    w.document.write(`<!doctype html><html><head><title>Prescription — ${esc(v.date)}</title><style>
-      body{font-family:Arial,sans-serif;margin:28px;color:#0f172a;font-size:13px} h1{font-size:18px;margin:0} .m{color:#475569;font-size:12px}
-      table{width:100%;border-collapse:collapse;margin-top:6px} td{padding:5px 4px;vertical-align:top;border-bottom:1px solid #e2e8f0} h3{font-size:13px;margin:16px 0 4px}
-    </style></head><body>
-      <h1>${esc(v.doctorName)}</h1><div class="m">${esc([v.degrees, v.specialty].filter(Boolean).join(' · '))}${v.regNumber ? ` · Reg. ${esc(v.regNumber)}` : ''}</div>
-      <div class="m">${esc(v.clinicName)}${v.clinicAddress ? `, ${esc(v.clinicAddress)}` : ''}${v.clinicPhone ? ` · ${esc(v.clinicPhone)}` : ''}</div><hr/>
-      <div><b>${esc(patientName)}</b> · ${esc(new Date(v.date).toLocaleDateString('en-IN'))}${v.consultationType === 'video' ? ' · Teleconsultation' : ''}</div>
-      ${v.diagnosis ? `<h3>Diagnosis</h3><div>${esc(v.diagnosis)}${v.secondaryDx ? `; ${esc(v.secondaryDx)}` : ''}</div>` : ''}
-      ${meds ? `<h3>Rx</h3><table>${meds}</table>` : ''}
-      ${v.investigation ? `<h3>Tests advised</h3><div>${esc(v.investigation)}</div>` : ''}
-      ${v.advice ? `<h3>Advice</h3><div style="white-space:pre-wrap">${esc(v.advice)}</div>` : ''}
-      ${v.followUp ? `<h3>Follow-up</h3><div>${esc(v.followUp)}</div>` : ''}
-      <p class="m" style="margin-top:28px">Copy from the patient's Vyasa account</p>
-      <script>window.onload=()=>window.print()</script></body></html>`);
-    w.document.close();
-  }
-
+/**
+ * The prescription exactly as the doctor issued it: the doctor's own pad,
+ * clinic letterhead, signature and QR — the same component the doctor prints.
+ */
+function IssuedPrescription({ visit: v, issuer, onClose }: { visit: RecordVisit; issuer?: PrescriptionIssuer; onClose: () => void }) {
+  const pad = { ...DEFAULT_PAD, ...(issuer?.pad ?? { doctorName: v.doctorName, degrees: v.degrees, specialty: v.specialty, regNumber: v.regNumber }) };
+  const printed = v.printed as Partial<VisitRecord>;
   return (
-    <Modal open onClose={onClose} title={`Prescription · ${dayLabel(v.date)}`}
-      footer={<><button onClick={onClose} className="btn-secondary"><X className="w-4 h-4" /> Close</button><button onClick={print} className="btn-primary"><Printer className="w-4 h-4" /> Print / save PDF</button></>}>
-      <div className="space-y-3 text-sm">
-        <div>
-          <div className="font-bold text-slate-900">{v.doctorName}</div>
-          <div className="text-xs text-slate-500">{[v.degrees, v.specialty, v.regNumber && `Reg. ${v.regNumber}`].filter(Boolean).join(' · ')}</div>
-          <div className="text-xs text-slate-500">{v.clinicName}</div>
-        </div>
-        {patientName && <div className="text-xs text-slate-600">For <b>{patientName}</b>{v.consultationType === 'video' ? ' · Teleconsultation' : ''}</div>}
-        {v.diagnosis && <div><div className="text-xs font-bold text-slate-500 uppercase">Diagnosis</div>{v.diagnosis}{v.secondaryDx ? `; ${v.secondaryDx}` : ''}</div>}
-        {v.drugs.length > 0 && (
-          <div>
-            <div className="text-xs font-bold text-slate-500 uppercase">Medicines</div>
-            <ol className="space-y-1.5 mt-1">
-              {v.drugs.map((d, i) => { const x = drugLine(d); return (
-                <li key={i} className="rounded-lg bg-slate-50 px-3 py-2"><div className="font-semibold text-slate-900">{i + 1}. {x.name}</div>
-                  {x.how && <div className="text-xs text-slate-700">{x.how}</div>}{x.note && <div className="text-xs text-slate-500">{x.note}</div>}</li>
-              ); })}
-            </ol>
-          </div>
-        )}
-        {v.investigation && <div><div className="text-xs font-bold text-slate-500 uppercase">Tests advised</div>{v.investigation}</div>}
-        {v.advice && <div><div className="text-xs font-bold text-slate-500 uppercase">Advice</div><div className="whitespace-pre-wrap">{v.advice}</div></div>}
-        {v.followUp && <div><div className="text-xs font-bold text-slate-500 uppercase">Follow-up</div>{v.followUp}</div>}
-        {v.referral?.specialty && <div><div className="text-xs font-bold text-slate-500 uppercase">Referred to</div>{v.referral.specialty}{v.referral.doctorName ? ` — ${v.referral.doctorName}` : ''}</div>}
-      </div>
-    </Modal>
+    <PrintPreview
+      patient={v.patient}
+      draft={visitToPrintDraft(printed)}
+      pad={pad}
+      vaccines={visitVaccines(printed)}
+      procedures={visitProcedures(printed)}
+      visitDate={v.date}
+      revisedAt={v.revisedAt ?? undefined}
+      clinicName={v.printClinicName || undefined}
+      clinicAddress={v.clinicAddress || undefined}
+      clinicPhone={v.clinicPhone || undefined}
+      issuer={{ org: issuer?.org ?? null, eSignUrl: issuer?.eSignUrl ?? '', bookingUrl: issuer?.bookingUrl ?? '' }}
+      patientCopy
+      onClose={onClose}
+    />
   );
 }

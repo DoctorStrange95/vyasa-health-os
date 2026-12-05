@@ -19,6 +19,7 @@ import { Modal } from '@/components/ui/Modal';
 import { cn, formatDateTime } from '@/lib/utils';
 import type { AppointmentEntry, LabOrder } from '@/types';
 import { showMrn } from '@/lib/mrn';
+import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
 
 type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments';
 
@@ -481,37 +482,6 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
   const places = useClinicLocations();
   const visitClinic = places.find(c => c.id === visit?.atClinicId) ?? (places.length === 1 ? places[0] : undefined) ?? clinics[0];
 
-  // Map a stored visit into the PrintPreview "draft" shape so it prints on the customised PAD
-  function visitToDraft(v: any) {
-    const vs = v?.vitalsSnapshot ?? {};
-    return {
-      chiefComplaint: v?.chiefComplaint ?? '',
-      hopi: v?.hopi ?? '',
-      diagnosis: v?.diagnosis ?? '',
-      icdCode: v?.icdCode ?? '',
-      secondaryDx: v?.secondaryDx ?? '',
-      rxRows: (v?.drugs ?? []).map((d: any, i: number) => ({
-        id: String(i),
-        form: d.form ?? 'Tab',
-        drug: d.drug ?? '',
-        dose: d.dose ?? '',
-        strength: d.strength ?? '',
-        puffs: d.puffs ?? '',
-        route: d.route ?? 'Oral',
-        frequency: d.frequency ?? '',
-        duration: d.duration ?? '',
-        instructions: d.instructions ?? '',
-      })),
-      vitals: {
-        bp: vs.bp ?? '', hr: vs.hr ?? '', temp: vs.temp ?? '', spo2: vs.spo2 ?? '',
-        weight: vs.weight ?? '', height: vs.height ?? '', rr: vs.rr ?? '',
-      },
-      investigation: v?.investigation ?? '',
-      advice: v?.advice ?? '',
-      followUp: v?.followUp ?? '',
-      referredTo: formatReferral(v?.referral),
-    };
-  }
 
   if (visits.length === 0) {
     return (
@@ -843,8 +813,10 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
       {showPrint && visit && (
         <PrintPreview
           patient={patient}
-          draft={visitToDraft(visit)}
+          draft={visitToPrintDraft(visit)}
           pad={pad}
+          vaccines={visitVaccines(visit)}
+          procedures={visitProcedures(visit)}
           visitDate={visit.date}
           revisedAt={visit.editCount ? visit.updatedAt : undefined}
           clinicName={visitClinic?.name}

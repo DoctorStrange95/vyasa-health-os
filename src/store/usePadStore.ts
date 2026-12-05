@@ -64,7 +64,8 @@ export function padNoteLines(s: Pick<PadSettings, 'noteLines'>): string[] {
   return (s.noteLines ?? DEFAULT_NOTE_LINES).map(l => l.trim()).filter(Boolean);
 }
 
-const DEFAULT: PadSettings = {
+/** A blank prescription pad; saved settings are laid over it. */
+export const DEFAULT_PAD: PadSettings = {
   doctorName: '',
   degrees: '',
   specialty: '',
@@ -201,7 +202,7 @@ export const usePadStore = create<PadStore>()(
         await get().loadOrg();
         return r.org;
       },
-      settings: DEFAULT,
+      settings: DEFAULT_PAD,
       eSignUrl: '',
       clinics: [],        // real users start empty; demo data set via loginAsDemo
       favDrugs: [],
@@ -260,7 +261,7 @@ export const usePadStore = create<PadStore>()(
           return { settings: updated };
         });
       },
-      resetSettings: () => set({ settings: DEFAULT }),
+      resetSettings: () => set({ settings: DEFAULT_PAD }),
       addClinic: (c) => {
         set(state => ({ clinics: [...state.clinics, c] }));
         if (isApiEnabled()) withRetry(() => api.post('/clinics', c), 'clinic');

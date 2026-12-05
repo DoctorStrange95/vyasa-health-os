@@ -3,8 +3,9 @@ import { Search, Printer, MessageCircle, CheckCircle2, IndianRupee, CreditCard, 
 import { useAppStore } from '@/store/useAppStore';
 import { usePadStore } from '@/store/usePadStore';
 import type { Patient, VisitRecord, AppointmentEntry } from '@/types';
-import { PrintPreview, formatReferral } from '@/components/PrintPreview';
+import { PrintPreview } from '@/components/PrintPreview';
 import { showMrn } from '@/lib/mrn';
+import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
 
 // ─── WhatsApp text formatter ──────────────────────────────────────────────────
 
@@ -282,38 +283,6 @@ export default function PrescriptionViewerPage() {
   const todayStr = new Date().toISOString().slice(0, 10);
   const todayApts = appointments.filter(a => a.date === todayStr);
 
-  // Map a stored visit into the PrintPreview "draft" shape so the receptionist prints
-  // the SAME customised PAD (logo + QR + branding) the doctor generates.
-  function visitToDraft(v: VisitRecord) {
-    const vs: any = (v as any)?.vitalsSnapshot ?? {};
-    return {
-      chiefComplaint: (v as any)?.chiefComplaint ?? '',
-      hopi: (v as any)?.hopi ?? '',
-      diagnosis: (v as any)?.diagnosis ?? '',
-      icdCode: (v as any)?.icdCode ?? '',
-      secondaryDx: (v as any)?.secondaryDx ?? '',
-      rxRows: ((v as any)?.drugs ?? []).map((d: any, i: number) => ({
-        id: String(i),
-        form: d.form ?? 'Tab',
-        drug: d.drug ?? '',
-        dose: d.dose ?? '',
-        strength: d.strength ?? '',
-        puffs: d.puffs ?? '',
-        route: d.route ?? 'Oral',
-        frequency: d.frequency ?? '',
-        duration: d.duration ?? '',
-        instructions: d.instructions ?? '',
-      })),
-      vitals: {
-        bp: vs.bp ?? '', hr: vs.hr ?? '', temp: vs.temp ?? '', spo2: vs.spo2 ?? '',
-        weight: vs.weight ?? '', height: vs.height ?? '', rr: vs.rr ?? '',
-      },
-      investigation: (v as any)?.investigation ?? '',
-      advice: (v as any)?.advice ?? '',
-      followUp: (v as any)?.followUp ?? '',
-      referredTo: formatReferral((v as any)?.referral),
-    };
-  }
 
   function handleWhatsApp(patient: Patient, visit: VisitRecord) {
     const text = buildRxText(patient, visit, settings.doctorName, settings.clinicName, settings.address);
@@ -513,7 +482,9 @@ export default function PrescriptionViewerPage() {
       {showPrint && selectedVisit && (
         <PrintPreview
           patient={selectedVisit.patient}
-          draft={visitToDraft(selectedVisit.visit) as any}
+          draft={visitToPrintDraft(selectedVisit.visit)}
+          vaccines={visitVaccines(selectedVisit.visit)}
+          procedures={visitProcedures(selectedVisit.visit)}
           pad={settings}
           onClose={() => setShowPrint(false)}
           onWhatsApp={() => handleWhatsApp(selectedVisit.patient, selectedVisit.visit)}

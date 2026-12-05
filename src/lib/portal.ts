@@ -1,6 +1,7 @@
 // Patient, pharmacy and lab accounts: their API and where each one lives in the app.
 import { api } from '@/lib/api';
 import type { Role } from '@/types';
+import type { OrgInfo } from '@/store/usePadStore';
 
 export const PORTAL_ROLES: Role[] = ['patient', 'pharmacy', 'lab'];
 export const isPortalRole = (r?: string | null) => !!r && (PORTAL_ROLES as string[]).includes(r);
@@ -80,12 +81,20 @@ export interface RecordVisit {
   clinicName: string; clinicAddress: string; clinicPhone: string; chiefComplaint: string; diagnosis: string; secondaryDx: string;
   vitals: Record<string, string> | null; drugs: RecordDrug[]; investigation: string; advice: string; followUp: string;
   referral: { specialty: string; doctorName: string } | null; consultationType: string;
+  /** The same paper the doctor printed: the printed fields, the patient as on the clinic record. */
+  doctorId: number | null;
+  printed: Record<string, unknown>;
+  patient: { name: string; age: number | null; gender: string; mrn: string; allergies: string[] };
+  printClinicName: string;
+  revisedAt: string | null;
 }
+/** The doctor who issued a prescription: their pad, clinic letterhead, signature and booking link. */
+export interface PrescriptionIssuer { pad: Record<string, unknown>; eSignUrl: string; bookingUrl: string; org: OrgInfo | null }
 export interface RecordLab {
   id: string; profileId: string | null; testName: string; orderedAt: string; status: string; result: string; unit: string; refRange: string;
   params: { name: string; value: string; unit?: string; ref?: string }[] | null; resultTime: string | null; labName: string; hasReport: boolean;
 }
-export interface PortalRecords { visits: RecordVisit[]; labs: RecordLab[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string }[] }
+export interface PortalRecords { issuers: Record<string, PrescriptionIssuer>; visits: RecordVisit[]; labs: RecordLab[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string }[] }
 
 // Public doctor directory (same data as vyasaa.com/doctors)
 export interface DirectoryDoctor {

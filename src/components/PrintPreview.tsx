@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/useAuthStore';
-import { usePadStore, orgAddress, padHeadings, padNoteLines } from '@/store/usePadStore';
+import { usePadStore, orgAddress, padHeadings, padNoteLines, type OrgInfo } from '@/store/usePadStore';
 import { api, trackEvent } from '@/lib/api';
 import { Printer, Send, X, ChevronDown, Settings2, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -78,6 +78,14 @@ interface PrintPreviewProps {
   visitDate?: string;
   /** Render only the paper (no toolbar), e.g. as a live preview in pad settings. */
   embedded?: boolean;
+  /**
+   * The doctor who wrote the prescription, when it is not the signed-in user
+   * (the patient's own copy): their clinic letterhead, signature and booking
+   * link. Without it, the signed-in doctor's are used.
+   */
+  issuer?: { org: OrgInfo | null; eSignUrl: string; bookingUrl: string };
+  /** Patient's copy: print exactly as issued, without the doctor's section switches. */
+  patientCopy?: boolean;
 }
 
 // Strip stale form prefixes so drug name never double-prints (e.g. "Syr. Tab. Metronidazole" → "Syr. Metronidazole")
@@ -113,13 +121,15 @@ export function formatReferral(r?: { specialty?: string; doctorName?: string; re
   return `${who || 'Specialist'}${urgency}${reason}`;
 }
 
-export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded }: PrintPreviewProps) {
+export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer, patientCopy }: PrintPreviewProps) {
   const printDate = visitDate && !isNaN(new Date(visitDate).getTime()) ? new Date(visitDate) : new Date();
   const revisedLabel = revisedAt
     ? `Revised ${new Date(revisedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
     : '';
   const printRef = useRef<HTMLDivElement>(null);
-  const { eSignUrl, org } = usePadStore();
+  const padStore = usePadStore();
+  const eSignUrl = issuer ? issuer.eSignUrl : padStore.eSignUrl;
+  const org = issuer ? issuer.org : padStore.org;
   const H = padHeadings(pad as { headings?: Record<string, string> });
   const noteLines = padNoteLines(pad as { noteLines?: string[] });
   const padX = pad as { quote?: string; showQuote?: boolean; timings?: string; showTimings?: boolean; customFields?: { label: string; value: string }[] };
@@ -615,6 +625,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
   const user = useAuthStore(s => s.user);
   const [bookingUrl, setBookingUrl] = useState('');
   useEffect(() => {
+    if (issuer) return; // the issuing doctor's link comes with the prescription
     api.get<{ profile_slug?: string }>('/auth/me/public-profile').then(p => {
       const slug = p?.profile_slug
         ?? (user?.name ?? '').toLowerCase().replace(/^dr\.?\s+/i, '').replace(/[^a-z0-9\s]/g, '').trim().replace(/\s+/g, '-');
@@ -624,9 +635,10 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         : 'https://vyasaa.com';
       setBookingUrl(`${base}/dr/${slug}`);
     }).catch(() => {});
-  }, [user?.name]);
-  const qrSrc = bookingUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(bookingUrl)}&bgcolor=ffffff&color=0a1628&margin=2`
+  }, [user?.name, issuer]);
+  const qrUrl = issuer ? issuer.bookingUrl : bookingUrl;
+  const qrSrc = qrUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(qrUrl)}&bgcolor=ffffff&color=0a1628&margin=2`
     : '';
 
   // The paper itself — the same element the print and the Rx Pad Settings preview use.
@@ -985,7 +997,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             the actions sharing the width equally. One row used to overflow. */}
         <div className="sticky top-0 bg-white border-b px-4 py-3 z-10 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-slate-800">Prescription Preview</span>
+            <span className="font-semibold text-slate-800">{patientCopy ? 'Prescription' : 'Prescription Preview'}</span>
             <div className="flex items-center gap-1.5">
               {onEndConsult && (
                 <button onClick={onEndConsult} className="text-sm font-semibold px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-1.5 whitespace-nowrap transition-colors">
@@ -1012,8 +1024,8 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           </div>
         </div>
 
-        {/* Section toggles — dropdown */}
-        <div className="bg-slate-50 border-b border-slate-200 px-4 py-2">
+        {/* Section toggles — dropdown (the doctor's choice; a patient's copy prints as issued) */}
+        {!patientCopy && <div className="bg-slate-50 border-b border-slate-200 px-4 py-2">
           <div className="relative">
             <button type="button" onClick={() => setSectionsOpen(o => !o)}
               className={cn(
@@ -1058,7 +1070,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
               </>
             )}
           </div>
-        </div>
+        </div>}
 
         {/* A4 paper preview — mirrors the print layout */}
         <div className="flex-1 p-4 bg-slate-100 overflow-y-auto">
