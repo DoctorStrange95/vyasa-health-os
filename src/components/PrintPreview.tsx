@@ -129,9 +129,12 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
   // clinic manager changes it, so the clinic's details win over anything in a
   // doctor's own pad (or a single-clinic selection) when they are set.
   if (org) {
-    clinicName = org.name || clinicName || pad.clinicName;
-    clinicAddress = orgAddress(org) || clinicAddress || pad.address;
-    clinicPhone = org.phone || clinicPhone || pad.phone;
+    // The clinic passed in is one of the organisation's own clinics (never the
+    // doctor's personal pad), so its address and phone come first.
+    const branch = clinicName && clinicName !== org.name ? clinicName : '';
+    clinicName = org.name ? (branch ? `${org.name} — ${branch}` : org.name) : (clinicName || pad.clinicName);
+    clinicAddress = clinicAddress || orgAddress(org) || pad.address;
+    clinicPhone = clinicPhone || org.phone || pad.phone;
     if (org.logo_url) pad = { ...pad, logoUrl: org.logo_url };
   }
   const theme = THEME_COLORS[pad.theme] ?? THEME_COLORS.teal;

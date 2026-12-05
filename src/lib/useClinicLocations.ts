@@ -16,7 +16,7 @@ export function useClinicLocations(): Clinic[] {
       const own = clinics.find(c => c.id === l.id);
       return {
         ...(own ?? {}),
-        id: l.id, name: l.name, address: l.address ?? own?.address ?? '',
+        id: l.id, name: l.name, address: l.address ?? own?.address ?? '', phone: l.phone || own?.phone || '',
         fee: l.fee || own?.fee || 0, maxPatients: l.maxPatients ?? own?.maxPatients ?? 30,
         timings: l.timings ?? own?.timings ?? '',
         schedule: (l.schedule?.length ? l.schedule : own?.schedule) ?? [],

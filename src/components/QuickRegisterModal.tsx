@@ -53,8 +53,11 @@ export function QuickRegisterModal() {
   // The doctor this patient goes to (the manager / reception must choose).
   const { doctors, defaultId, mustChoose } = useDoctorChoices();
   const [doctorId, setDoctorId] = useState<number | null>(null);
-  const chosenId = doctorId ?? defaultId;
-  const doctor = doctors.find(d => d.id === chosenId) ?? null;
+  // Doctors who work at the chosen clinic (doctors with no assignment work at all).
+  const placeForDoctors = clinicId || clinics[0]?.id || '';
+  const doctorsHere = doctors.filter(d => !d.clinic_ids?.length || !placeForDoctors || d.clinic_ids.includes(placeForDoctors));
+  const chosenId = doctorId ?? (doctorsHere.some(d => d.id === defaultId) ? defaultId : doctorsHere.length === 1 ? doctorsHere[0].id : null);
+  const doctor = doctorsHere.find(d => d.id === chosenId) ?? null;
   const [doctorError, setDoctorError] = useState('');
 
   // Payment fields
@@ -313,7 +316,7 @@ export function QuickRegisterModal() {
           </div>
 
           {(mustChoose || doctors.length > 1) && (
-            <DoctorPicker doctors={doctors} value={chosenId} error={doctorError}
+            <DoctorPicker doctors={doctorsHere} value={chosenId} error={doctorError}
               onChange={id => { setDoctorId(id); setDoctorError(''); }} />
           )}
 
@@ -353,7 +356,7 @@ export function QuickRegisterModal() {
                 {/* Only asked when there is a real choice of location. */}
                 {clinics.length > 1 ? (
                   <div>
-                    <label className="label">Location</label>
+                    <label className="label">Clinic</label>
                     <select value={placeId} onChange={e => handleClinicChange(e.target.value)} className="input">
                       {clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>

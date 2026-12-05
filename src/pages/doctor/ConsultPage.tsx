@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, createContext, useContext } from 'react';
+import { useClinicLocations } from '@/lib/useClinicLocations';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { editTimeLeft, formatTimeLeft } from '@/lib/visitEdit';
 import {
@@ -266,9 +267,16 @@ export default function ConsultPage() {
   const navigate = useNavigate();
   const { patients, appointments, queue, prescriptions, labOrders, vitals, visits, addPrescription, addVitals, upsertPatient, addVisit, updateVisit, updateAppointment, showToast, setVitals } = useAppStore();
   const { user } = useAuthStore();
-  const { settings: pad, clinics, recordPrescriptionUsage, consultLayout, setConsultLayout } = usePadStore();
-  const [selectedClinicId, setSelectedClinicId] = useState<string>(clinics[0]?.id ?? '');
-  const activeClinic = clinics.find(c => c.id === selectedClinicId) ?? clinics[0];
+  const { settings: pad, recordPrescriptionUsage, consultLayout, setConsultLayout, org } = usePadStore();
+  // The clinic this consultation happens at: one of the clinics this doctor
+  // works at (in an organisation: its clinics), defaulting to the clinic of
+  // the patient's appointment today. It decides the prescription's address.
+  const allClinics = useClinicLocations();
+  const myClinicIds = org?.myClinicIds ?? [];
+  const clinics = myClinicIds.length ? allClinics.filter(c => myClinicIds.includes(c.id)) : allClinics;
+  const todayAptClinicId = appointments.find(a => a.patientId === patientId && a.date === localDate() && clinics.some(c => c.id === a.clinicId))?.clinicId;
+  const [selectedClinicId, setSelectedClinicId] = useState<string>('');
+  const activeClinic = clinics.find(c => c.id === (selectedClinicId || todayAptClinicId)) ?? clinics[0];
 
   // Nurses cannot open the consultation (vitals-only) — bounce deep-links out.
   useEffect(() => {
@@ -724,6 +732,9 @@ export default function ConsultPage() {
       privateNote: draft.privateNote,
       specialtyExam: Object.keys(draft.specialtyExam).length ? draft.specialtyExam : undefined,
       consultationType: draft.consultationType,
+      // Which clinic of the organisation this visit happened at.
+      atClinicId: activeClinic?.id,
+      atClinicName: activeClinic?.name,
     };
 
     if (editVisitId) {
@@ -1054,7 +1065,7 @@ export default function ConsultPage() {
                   <span className="text-[11px] font-semibold text-blue-800">{patient.ward || 'Ward'}</span>
                 </div>
               ) : clinics.length > 0 && (
-                <select value={selectedClinicId} onChange={e => setSelectedClinicId(e.target.value)}
+                <select value={activeClinic?.id ?? ''} onChange={e => setSelectedClinicId(e.target.value)}
                   className="hidden sm:block text-[11px] font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg px-1.5 py-0.5 outline-none cursor-pointer min-w-0 flex-shrink max-w-28">
                   {clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
@@ -1095,7 +1106,7 @@ export default function ConsultPage() {
         {!isIPD && clinics.length > 1 && (
           <div className="sm:hidden px-3 pb-2 flex items-center gap-2">
             <span className="text-[11px] text-slate-400 font-medium flex-shrink-0">Clinic</span>
-            <select value={selectedClinicId} onChange={e => setSelectedClinicId(e.target.value)}
+            <select value={activeClinic?.id ?? ''} onChange={e => setSelectedClinicId(e.target.value)}
               className="flex-1 min-w-0 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg px-2 py-1 outline-none">
               {clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>

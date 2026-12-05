@@ -1,4 +1,5 @@
 import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { useClinicLocations } from '@/lib/useClinicLocations';
 import { buildExamSummary, hasBodyExam } from '@/lib/examModel';
 import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Activity, Pill, FlaskConical, MessageSquare, ClipboardList, FileText, Info, Send, Plus, AlertTriangle, Printer, History, Syringe, Scissors, Camera, Skull, Calendar, MoreVertical, Trash2 } from 'lucide-react';
@@ -472,6 +473,9 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
   const visit = sorted.find(v => v.id === selected) ?? sorted[0];
   const { settings: pad, clinics } = usePadStore();
   const [showPrint, setShowPrint] = useState(false);
+  // Reprints use the clinic the visit happened at (organisations with several clinics).
+  const places = useClinicLocations();
+  const visitClinic = places.find(c => c.id === visit?.atClinicId) ?? (places.length === 1 ? places[0] : undefined) ?? clinics[0];
 
   // Map a stored visit into the PrintPreview "draft" shape so it prints on the customised PAD
   function visitToDraft(v: any) {
@@ -839,9 +843,9 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
           pad={pad}
           visitDate={visit.date}
           revisedAt={visit.editCount ? visit.updatedAt : undefined}
-          clinicName={clinics[0]?.name}
-          clinicAddress={clinics[0]?.address}
-          clinicPhone={clinics[0]?.phone}
+          clinicName={visitClinic?.name}
+          clinicAddress={visitClinic?.address}
+          clinicPhone={visitClinic?.phone}
           onClose={() => setShowPrint(false)}
         />
       )}

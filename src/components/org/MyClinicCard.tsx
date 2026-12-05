@@ -71,9 +71,16 @@ export function MyClinicCard() {
           <div className="flex items-start gap-2 sm:col-span-2">
             <MapPin className="w-4 h-4 text-slate-400 mt-0.5" />
             <div>
-              <dt className="text-xs text-slate-500">Locations ({org.locations!.length}) — patients can be registered at any of these</dt>
+              <dt className="text-xs text-slate-500">Clinics of this {org.type} ({org.locations!.length}) — patients are shared across all of them</dt>
               <dd className="text-slate-800">{org.locations!.map(l => `${l.name}${l.main ? ' (main)' : ''}`).join(' · ')}
-                {isManager && <> · <Link to="/app/settings?tab=clinics" className="text-teal-700 font-semibold">Manage locations</Link></>}</dd>
+                {isManager && <> · <Link to="/app/settings?tab=clinics" className="text-teal-700 font-semibold">Manage clinics</Link></>}</dd>
+              {!isManager && (
+                <dd className="text-sm text-teal-800 font-semibold mt-0.5">
+                  You work at: {org.myClinicIds?.length
+                    ? org.locations!.filter(l => org.myClinicIds!.includes(l.id)).map(l => l.name).join(', ')
+                    : 'all clinics'}
+                </dd>
+              )}
             </div>
           </div>
         )}

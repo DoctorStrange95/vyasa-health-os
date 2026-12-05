@@ -147,7 +147,12 @@ export default function OPDQueuePage() {
   const otherDoctors = items.some(i => i.assignedDoctor && i.assignedDoctor !== user?.name);
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const showMineOnly = isDoctor && otherDoctors && scope === 'mine';
-  const visible = showMineOnly ? items.filter(i => !i.assignedDoctor || i.assignedDoctor === user?.name) : items;
+  // Organisations with several clinics: filter the queue by clinic.
+  const clinicNames = [...new Set(items.map(i => i.clinicName).filter((n): n is string => !!n))];
+  const [clinicFilter, setClinicFilter] = useState<string>('');
+  const visible = items
+    .filter(i => !showMineOnly || !i.assignedDoctor || i.assignedDoctor === user?.name)
+    .filter(i => !clinicFilter || i.clinicName === clinicFilter);
 
   const scheduled   = visible.filter(i => i.status === 'scheduled');
   const waiting     = visible.filter(i => i.status === 'waiting');
@@ -377,6 +382,16 @@ export default function OPDQueuePage() {
           <p className="text-sm text-slate-500">
             {scheduled.length} scheduled · {waiting.length} waiting · {inProgress.length} in consult · {done.length} done
           </p>
+          {clinicNames.length > 1 && (
+            <div className="mt-2 mr-2 inline-flex flex-wrap gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Clinic">
+              {['', ...clinicNames].map(n => (
+                <button key={n || 'all'} type="button" aria-pressed={clinicFilter === n} onClick={() => setClinicFilter(n)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold ${clinicFilter === n ? 'bg-white shadow-sm text-teal-700' : 'text-slate-500'}`}>
+                  {n || 'All clinics'}
+                </button>
+              ))}
+            </div>
+          )}
           {isDoctor && otherDoctors && (
             <div className="mt-2 inline-flex gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Whose patients">
               {(['mine', 'all'] as const).map(s => (

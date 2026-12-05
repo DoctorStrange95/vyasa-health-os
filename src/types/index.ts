@@ -274,6 +274,9 @@ export interface VisitRecord {
   specialtyExam?: Record<string, string>;
   consultationType?: 'offline' | 'video';
   doctorId?: number;
+  /** Clinic of the organisation where the visit happened. */
+  atClinicId?: string;
+  atClinicName?: string;
 
   // Set by the server — see lib/visitEdit for the editing rules.
   createdAt?: string;       // first saved; the 24-hour edit window starts here

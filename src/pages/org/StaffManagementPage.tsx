@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { usePadStore } from '@/store/usePadStore';
 import { UserPlus, Trash2, Edit2, CheckCircle2, X, Loader2, Users, Shield, AlertTriangle } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { api } from '@/lib/api';
@@ -26,11 +27,37 @@ interface StaffMember {
   phone?: string;
   role: string;
   om_department?: string;
+  clinic_ids?: string[];
   joined_at: string;
 }
 
-type AddForm = { name: string; email: string; phone: string; role: string; department: string; temp_password: string };
-type EditForm = { role: string; department: string };
+type AddForm = { name: string; email: string; phone: string; role: string; department: string; temp_password: string; clinic_ids: string[] };
+type EditForm = { role: string; department: string; clinic_ids: string[] };
+
+/** Tick the clinics a staff member works at (shown only when the organisation has several). */
+function ClinicChecklist({ clinics, value, onChange, compact }: {
+  clinics: { id: string; name: string; main?: boolean }[]; value: string[]; onChange: (v: string[]) => void; compact?: boolean;
+}) {
+  if (clinics.length < 2) return null;
+  return (
+    <div className={compact ? 'flex flex-wrap gap-1.5' : 'sm:col-span-2'}>
+      {!compact && <label className="label">Works at *</label>}
+      <div className="flex flex-wrap gap-1.5">
+        {clinics.map(c => {
+          const on = value.includes(c.id);
+          return (
+            <button key={c.id} type="button" aria-pressed={on}
+              onClick={() => onChange(on ? value.filter(x => x !== c.id) : [...value, c.id])}
+              className={cn('px-2.5 py-1 rounded-full border text-xs font-semibold',
+                on ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-300')}>
+              {on ? '✓ ' : ''}{c.name}{c.main ? ' (main)' : ''}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 const EMAIL_DOMAINS = ['gmail.com', 'vyasaa.com', 'yahoo.com', 'outlook.com', 'icloud.com', 'hotmail.com', 'rediffmail.com'];
 
@@ -85,9 +112,15 @@ export default function StaffManagementPage() {
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
   const [confirmRemove, setConfirmRemove] = useState<number | null>(null);
 
-  const emptyAdd: AddForm = { name: '', email: '', phone: '', role: 'doctor', department: 'OPD', temp_password: '' };
+  // The organisation's clinics, so staff can be assigned to the ones they work at.
+  const orgClinics = usePadStore(s => s.org?.locations ?? []);
+  const loadOrg = usePadStore(s => s.loadOrg);
+  useEffect(() => { void loadOrg(); }, [loadOrg]);
+  const clinicName = (id: string) => orgClinics.find(c => c.id === id)?.name ?? '';
+  const mainClinic = orgClinics.find(c => c.main)?.id;
+  const emptyAdd: AddForm = { name: '', email: '', phone: '', role: 'doctor', department: 'OPD', temp_password: '', clinic_ids: mainClinic ? [mainClinic] : [] };
   const [form, setForm] = useState<AddForm>(emptyAdd);
-  const [editForm, setEditForm] = useState<EditForm>({ role: '', department: '' });
+  const [editForm, setEditForm] = useState<EditForm>({ role: '', department: '', clinic_ids: [] });
   const [formError, setFormError] = useState('');
   const [created, setCreated] = useState<{ name: string; email: string; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -123,6 +156,7 @@ export default function StaffManagementPage() {
     if (!form.name.trim()) { setFormError('Name is required'); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setFormError('Enter a full email address, e.g. name@gmail.com'); return; }
     if (!form.role) { setFormError('Role is required'); return; }
+    if (orgClinics.length > 1 && !form.clinic_ids.length) { setFormError('Choose at least one clinic they work at'); return; }
     setSaving(true);
     try {
       const name = withDr(form.name, form.role);
@@ -285,6 +319,7 @@ export default function StaffManagementPage() {
               <input className="input" placeholder="Auto-generated if empty"
                 value={form.temp_password} onChange={e => setForm(f => ({ ...f, temp_password: e.target.value }))} />
             </div>
+            <ClinicChecklist clinics={orgClinics} value={form.clinic_ids} onChange={v => setForm(f => ({ ...f, clinic_ids: v }))} />
           </div>
           {formError && (
             <div className="mt-3 text-sm text-red-600 font-medium bg-red-50 border border-red-200 rounded-lg px-3 py-2">
@@ -347,6 +382,7 @@ export default function StaffManagementPage() {
                         value={editForm.department} onChange={e => setEditForm(f => ({ ...f, department: e.target.value }))}>
                         {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
                       </select>
+                      <ClinicChecklist compact clinics={orgClinics} value={editForm.clinic_ids} onChange={v => setEditForm(f => ({ ...f, clinic_ids: v }))} />
                     </div>
                   ) : (
                     <>
@@ -354,6 +390,11 @@ export default function StaffManagementPage() {
                       <div className="text-xs text-slate-400 truncate">
                         {s.email}{s.phone ? ` · ${s.phone}` : ''}
                       </div>
+                      {orgClinics.length > 1 && (
+                        <div className="text-[11px] text-teal-700 truncate">
+                          {s.clinic_ids?.length ? `Works at: ${s.clinic_ids.map(clinicName).filter(Boolean).join(', ')}` : 'Works at: all clinics (not assigned)'}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>
@@ -394,7 +435,7 @@ export default function StaffManagementPage() {
                     ) : (
                       <>
                         <button
-                          onClick={() => { setEditId(s.id); setEditForm({ role: s.role, department: s.om_department ?? '' }); }}
+                          onClick={() => { setEditId(s.id); setEditForm({ role: s.role, department: s.om_department ?? '', clinic_ids: s.clinic_ids ?? [] }); }}
                           className="btn-ghost btn-sm !px-2 !py-1 text-slate-400 hover:text-teal-600">
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>

@@ -136,8 +136,10 @@ export interface OrgInfo {
   membership: { role: string; department: string; joined_at: string } | null;
   owner: { name: string; email: string; phone: string } | null;
   counts: { doctors: number; members: number };
-  /** Where patients are registered. The main one is shared by all staff. */
-  locations?: { id: string; name: string; address?: string; fee?: number; maxPatients?: number; timings?: string; schedule?: Clinic['schedule']; main?: boolean }[];
+  /** Clinics of this organisation this user works at (empty = all). */
+  myClinicIds?: string[];
+  /** The organisation's clinics. Patients are shared across all of them. */
+  locations?: { id: string; name: string; address?: string; phone?: string; fee?: number; maxPatients?: number; timings?: string; schedule?: Clinic['schedule']; main?: boolean }[];
 }
 
 /** "12 Park St, Kolkata, West Bengal" — empty parts left out. */
@@ -145,7 +147,7 @@ export function orgAddress(o: OrgInfo | null | undefined): string {
   return o ? [o.address, o.city, o.state].map(s => s?.trim()).filter(Boolean).join(', ') : '';
 }
 
-export interface ClinicDoctor { id: number; name: string; specialty?: string; department?: string }
+export interface ClinicDoctor { id: number; name: string; specialty?: string; department?: string; clinic_ids?: string[] }
 
 interface PadStore {
   org: OrgInfo | null;
