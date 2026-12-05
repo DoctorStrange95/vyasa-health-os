@@ -132,7 +132,11 @@ function BookingForm({ slug, onChangeDoctor }: { slug: string; onChangeDoctor: (
   const fee = clinic?.fee ?? doctor?.consultationFee ?? null;
 
   async function book() {
-    if (!time) { setError('Choose a time'); return; }
+    if (!time) {
+      setError('Tap a time above (e.g. 10:00 am) — then press Request booking.');
+      document.getElementById('pick-time')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     if (!profileId) { setError('Choose who the visit is for'); return; }
     setError(''); setBusy(true);
     try {
@@ -194,7 +198,7 @@ function BookingForm({ slug, onChangeDoctor }: { slug: string; onChangeDoctor: (
         </section>
       )}
 
-      <section className="card p-4 space-y-3">
+      <section id="pick-time" className={cn('card p-4 space-y-3', error.startsWith('Tap a time') && !time && 'ring-2 ring-amber-400')}>
         <h2 className="font-bold text-slate-900">Day & time{clinic && doctor.clinics.length === 1 ? <span className="font-normal text-sm text-slate-500"> · {clinic.name}</span> : null}</h2>
         {!days && <div className="py-4 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
         {days && openDays.length === 0 && <p className="text-sm text-slate-500">No free times in the next two weeks at this clinic.</p>}
@@ -210,7 +214,7 @@ function BookingForm({ slug, onChangeDoctor }: { slug: string; onChangeDoctor: (
             </div>
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Time">
               {times.map(t => (
-                <button key={t} type="button" role="radio" aria-checked={time === t} onClick={() => setTime(t)}
+                <button key={t} type="button" role="radio" aria-checked={time === t} onClick={() => { setTime(t); setError(''); }}
                   className={cn('rounded-lg border px-2.5 py-1.5 text-sm', time === t ? 'bg-teal-600 border-teal-600 text-white font-semibold' : 'border-slate-300 text-slate-700')}>{time12(t)}</button>
               ))}
             </div>
@@ -239,10 +243,10 @@ function BookingForm({ slug, onChangeDoctor }: { slug: string; onChangeDoctor: (
       {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
       <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm text-slate-600">
-          {time ? <><b>{dayLabel(pickedDate)}</b> at <b>{time12(time)}</b></> : 'Choose a time'}
+          {time ? <><b>{dayLabel(pickedDate)}</b> at <b>{time12(time)}</b></> : <span className="text-amber-700 font-semibold">Tap a time above</span>}
           {fee ? <> · Fee <b>₹{fee}</b>, paid at the clinic</> : null}
         </div>
-        <button type="button" className="btn-primary" disabled={busy || !time || !profileId || !doctor.acceptingPatients} onClick={book}>
+        <button type="button" className={cn('btn-primary', !time && 'opacity-80')} disabled={busy || !doctor.acceptingPatients} onClick={book}>
           {busy && <Loader2 className="w-4 h-4 animate-spin" />} Request booking
         </button>
       </div>

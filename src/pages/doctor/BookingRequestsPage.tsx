@@ -76,20 +76,29 @@ export default function BookingRequestsPage() {
       .catch(() => {});
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const [loadError, setLoadError] = useState('');
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       const params = tab !== 'all' ? `?status=${tab}` : '';
       const rows = await api.get<BookingRequest[]>(`/booking-requests${params}`);
       setRequests(rows);
-    } catch {
-      /* noop */
+      setLoadError('');
+    } catch (e) {
+      // Never show "no requests" when the list simply failed to load.
+      setLoadError(e instanceof Error ? e.message : 'Could not load booking requests');
     } finally {
       setLoading(false);
     }
   }, [tab]);
 
   useEffect(() => { load(); }, [load]);
+  // New requests arrive while the page is open (patients book from the app
+  // and the public page) — check quietly every 30 s.
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 30_000);
+    return () => clearInterval(t);
+  }, [load]);
 
   async function updateStatus(id: number, status: string, notes?: string) {
     setUpdating(id);
@@ -141,9 +150,9 @@ export default function BookingRequestsPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Booking Requests</h1>
-          <p className="text-sm text-slate-500 mt-1">Patient appointment requests from your public profile</p>
+          <p className="text-sm text-slate-500 mt-1">Appointment requests from your public page and patients' Vyasa app</p>
         </div>
-        <button onClick={load} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500" title="Refresh">
+        <button onClick={() => load()} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500" title="Refresh">
           <RefreshCw className="w-4 h-4" />
         </button>
       </div>
@@ -166,11 +175,17 @@ export default function BookingRequestsPage() {
         <div className="flex items-center justify-center py-16">
           <Loader2 className="w-7 h-7 animate-spin text-teal-500" />
         </div>
+      ) : loadError && requests.length === 0 ? (
+        <div className="text-center py-12 bg-red-50 border border-red-200 rounded-xl">
+          <p className="text-red-700 font-semibold">Booking requests could not be loaded</p>
+          <p className="text-red-600 text-sm mt-1">{loadError}</p>
+          <button onClick={() => load()} className="btn-secondary btn-sm mt-3">Try again</button>
+        </div>
       ) : requests.length === 0 ? (
         <div className="text-center py-16">
           <CalendarDays className="w-12 h-12 text-slate-300 mx-auto mb-3" />
           <p className="text-slate-500 font-medium">No {tab !== 'all' ? tab : ''} requests</p>
-          <p className="text-slate-400 text-sm mt-1">Share your public profile link to start receiving bookings</p>
+          <p className="text-slate-400 text-sm mt-1">Requests from your public page and from patients' Vyasa app appear here.</p>
         </div>
       ) : (
         <div className="space-y-3">
