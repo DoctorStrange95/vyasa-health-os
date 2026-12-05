@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isPortalRole } from '@/lib/portal';
 import { persist } from 'zustand/middleware';
 import type { StaffUser, Role } from '@/types';
 import { api, setTokens, clearTokens, setAuthLostHandler, getAccessToken } from '@/lib/api';
@@ -27,6 +28,7 @@ interface AuthState {
   completeGoogleRegister: (data: GoogleRegisterPayload) => Promise<void>;
   loginAsDemo: (role: Role) => void;
   logout: () => void;
+  portalSignIn: (data: BackendAuthResponse) => void;
   recordConsent: () => Promise<void>;
   setSubscriptionPaid: (paymentId: string) => void;
 }
@@ -89,6 +91,8 @@ const DEMO_STAFF: Record<Role, StaffUser> = {
   billing:         { id: 6,  name: 'Billing Staff',     role: 'billing',         email: 'billing@vyasa.health' },
   receptionist:    { id: 7,  name: 'Reception',         role: 'receptionist',    email: 'reception@vyasa.health' },
   patient:         { id: 8,  name: 'Patient Demo',      role: 'patient',         email: 'patient@vyasa.health' },
+  pharmacy:        { id: 11, name: 'Pharmacy Demo',     role: 'pharmacy',        email: 'pharmacy@vyasa.health' },
+  lab:             { id: 12, name: 'Lab Demo',          role: 'lab',             email: 'lab@vyasa.health' },
   superadmin:      { id: 0,  name: 'Super Admin',       role: 'superadmin',      email: 'admin@vyasa.health' },
 };
 
@@ -143,6 +147,8 @@ export const useAuthStore = create<AuthState>()(
           consentGivenAt: backendConsent ?? get().consentGivenAt,
           recentAccount: { name: staffUser.name, email: staffUser.email, role: staffUser.role, specialty: staffUser.specialty, loginMethod: 'email' },
         });
+        // Patients, pharmacies and labs have no clinic data to sync.
+        if (isPortalRole(staffUser.role)) return;
         // Sync backend data into app store
         import('./useAppStore').then(({ useAppStore }) =>
           useAppStore.getState().syncFromBackend()
@@ -151,6 +157,17 @@ export const useAuthStore = create<AuthState>()(
         import('./usePadStore').then(({ usePadStore }) => {
           usePadStore.getState().syncPadFromApi();
           usePadStore.getState().syncClinicsFromApi();
+        });
+      },
+
+      // ─── Patient / pharmacy / lab: signed in straight after sign-up ────────
+      portalSignIn: (data) => {
+        setTokens(data.accessToken, data.refreshToken);
+        const u = toStaffUser(data.user);
+        set({
+          user: u, token: data.accessToken, isDemo: false, sessionExpired: false,
+          approvalStatus: (data.user.approvalStatus ?? 'approved') as AuthState['approvalStatus'],
+          recentAccount: { name: u.name, email: u.email, role: u.role, loginMethod: 'email' },
         });
       },
 

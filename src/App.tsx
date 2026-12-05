@@ -7,6 +7,7 @@ import { PWAUpdateBanner } from '@/components/PWAUpdateBanner';
 import { PaywallModal } from '@/components/PaywallModal';
 import { installAnalytics, trackPageView } from '@/lib/analytics';
 import { Loader2 } from 'lucide-react';
+import { isPortalRole, portalHome } from '@/lib/portal';
 
 // Installs global error capture once, then logs a page_view on every route change.
 function AnalyticsTracker() {
@@ -57,6 +58,11 @@ const StaffManagementPage = lazy(() => import('@/pages/org/StaffManagementPage')
 const ReceptionistDashboard = lazy(() => import('@/pages/receptionist/ReceptionistDashboard'));
 const RegisterPatientPage = lazy(() => import('@/pages/receptionist/RegisterPatientPage'));
 const PrescriptionViewerPage = lazy(() => import('@/pages/receptionist/PrescriptionViewerPage'));
+const PatientSignupPage = lazy(() => import('@/pages/portal/PatientSignupPage'));
+const PartnerSignupPage = lazy(() => import('@/pages/portal/PartnerSignupPage'));
+const ForgotPasswordPage = lazy(() => import('@/pages/portal/ForgotPasswordPage'));
+const PatientHomePage = lazy(() => import('@/pages/portal/PatientHomePage'));
+const PartnerHomePage = lazy(() => import('@/pages/portal/PartnerHomePage'));
 
 function Spinner() {
   return (
@@ -150,6 +156,22 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   );
 }
 
+// The clinic app is for clinic staff and doctors. Patients, pharmacies and
+// labs are sent to their own home before any clinic data is loaded.
+function StaffOnly({ children }: { children: React.ReactNode }) {
+  const role = useAuthStore(s => s.user?.role);
+  if (isPortalRole(role)) return <Navigate to={portalHome(role)} replace />;
+  return <>{children}</>;
+}
+
+// Patient / pharmacy / lab home pages — only for that kind of account.
+function PortalOnly({ roles, children }: { roles: string[]; children: React.ReactNode }) {
+  const user = useAuthStore(s => s.user);
+  if (!user) return <Navigate to={`/login?as=${roles[0] === 'patient' ? 'patient' : roles[0]}`} replace />;
+  if (!roles.includes(user.role)) return <Navigate to={isPortalRole(user.role) ? portalHome(user.role) : '/app'} replace />;
+  return <>{children}</>;
+}
+
 // Redirect to the correct home page based on role
 function RoleIndex() {
   const { user } = useAuthStore();
@@ -193,7 +215,14 @@ export default function App() {
           <Route path="/dr/:slug" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><DoctorPublicPage /></Suspense>} />
           <Route path="/doctors" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><DoctorsDirectoryPage /></Suspense>} />
 
-          <Route path="/app" element={<RequireAuth><AppLayout /></RequireAuth>}>
+          <Route path="/signup/patient" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientSignupPage /></Suspense>} />
+          <Route path="/signup/pharmacy" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerSignupPage kind="pharmacy" /></Suspense>} />
+          <Route path="/signup/lab" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerSignupPage kind="lab" /></Suspense>} />
+          <Route path="/forgot-password" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><ForgotPasswordPage /></Suspense>} />
+          <Route path="/patient" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientHomePage /></Suspense></PortalOnly>} />
+          <Route path="/partner" element={<PortalOnly roles={['pharmacy', 'lab']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerHomePage /></Suspense></PortalOnly>} />
+
+          <Route path="/app" element={<StaffOnly><RequireAuth><AppLayout /></RequireAuth></StaffOnly>}>
             {/* Role-aware home redirect */}
             <Route index element={<RoleIndex />} />
 

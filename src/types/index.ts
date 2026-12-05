@@ -55,7 +55,9 @@ export type Role =
   | 'admin'          // hospital/facility administrator
   | 'billing'
   | 'receptionist'
-  | 'patient'
+  | 'patient'        // patient's own account (portal)
+  | 'pharmacy'       // a pharmacy's own account (portal) — not clinic staff
+  | 'lab'            // a lab's own account (portal) — not clinic staff
   | 'superadmin';
 
 export interface StaffUser {

@@ -3,8 +3,9 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   Eye, EyeOff, Loader2, ShieldCheck, X, Clock, ChevronRight,
   Building2, WifiOff, FileText, Users, BarChart2, Shield,
-  Stethoscope, UserCircle, Rocket, CheckCircle2, Pill, ClipboardList,
+  Stethoscope, UserCircle, Rocket, CheckCircle2, Pill, ClipboardList, HeartPulse, FlaskConical,
 } from 'lucide-react';
+import { isPortalRole, portalHome } from '@/lib/portal';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
@@ -44,7 +45,17 @@ const STATES = [
   'Uttarakhand','West Bengal',
 ];
 
-type SignInAs = 'solo' | 'clinic';
+type SignInAs = 'patient' | 'solo' | 'clinic' | 'pharmacy' | 'lab';
+
+// Who is signing in. The account itself decides where they land; this choice
+// sets the hints, the sign-up link and whether Google sign-in is offered.
+const SIGN_IN_AS: { key: SignInAs; Icon: typeof Stethoscope; title: string; desc: string; placeholder: string; register: string; registerLabel: string }[] = [
+  { key: 'patient',  Icon: HeartPulse,  title: 'Patient',           desc: 'Book & consult',          placeholder: 'you@gmail.com',       register: '/signup/patient',  registerLabel: 'Create patient account' },
+  { key: 'solo',     Icon: Stethoscope, title: 'Doctor',            desc: 'Your practice',           placeholder: 'doctor@clinic.com',   register: '/register',        registerLabel: 'Create doctor account' },
+  { key: 'clinic',   Icon: Building2,   title: 'Clinic / Hospital', desc: 'Manager & staff',         placeholder: 'name@yourclinic.com', register: '/org-register',    registerLabel: 'Register clinic / hospital' },
+  { key: 'pharmacy', Icon: Pill,        title: 'Pharmacy',          desc: 'Medicine orders',         placeholder: 'store@pharmacy.com',  register: '/signup/pharmacy', registerLabel: 'Register your pharmacy' },
+  { key: 'lab',      Icon: FlaskConical, title: 'Lab',              desc: 'Tests & reports',         placeholder: 'contact@lab.com',     register: '/signup/lab',      registerLabel: 'Register your lab' },
+];
 
 const DEMO_ROLES: { role: Role; label: string; icon: React.ReactNode }[] = [
   { role: 'clinic_admin',   label: 'Solo Doctor',     icon: <Stethoscope size={17} strokeWidth={1.8} /> },
@@ -172,8 +183,13 @@ export default function LoginPage() {
   const [params] = useSearchParams();
   const justRegistered = params.get('registered') === '1';
 
-  // "Solo Doctor" vs "Clinic / Staff" — changes the register CTA destination
-  const [signInAs, setSignInAs] = useState<SignInAs>('solo');
+  // Who is signing in — changes hints, Google sign-in and the register link
+  const [signInAs, setSignInAs] = useState<SignInAs>(() => {
+    const as = params.get('as');
+    return SIGN_IN_AS.some(x => x.key === as) ? (as as SignInAs) : 'solo';
+  });
+  const current = SIGN_IN_AS.find(x => x.key === signInAs)!;
+  const staffSide = signInAs === 'solo' || signInAs === 'clinic';
 
   // Login form
   const [email, setEmail] = useState('');
@@ -226,8 +242,11 @@ export default function LoginPage() {
 
   function afterLogin() {
     const { approvalStatus, user: u } = useAuthStore.getState();
-    if (approvalStatus === 'pending') { navigate('/pending-approval'); return; }
     const role = u?.role;
+    // Patients, pharmacies and labs have their own home (a pending pharmacy or
+    // lab can finish setting up there while it waits for approval).
+    if (isPortalRole(role)) { navigate(portalHome(role)); return; }
+    if (approvalStatus === 'pending') { navigate('/pending-approval'); return; }
     const dest = role === 'receptionist' ? '/app/reception'
       : role === 'pharmacist'  ? '/app/pharmacy'
       : role === 'billing'     ? '/app/billing'
@@ -329,9 +348,9 @@ export default function LoginPage() {
     navigate('/app/dashboard');
   }
 
-  // Register destination depends on which portal is selected
-  const registerPath = signInAs === 'clinic' ? '/org-register' : '/register';
-  const registerLabel = signInAs === 'clinic' ? 'Register clinic / hospital' : 'Create doctor account';
+  // Register destination depends on who is signing in
+  const registerPath = current.register;
+  const registerLabel = current.registerLabel;
 
   // ─── Render ────────────────────────────────────────────────────────────────
   return (
@@ -365,11 +384,11 @@ export default function LoginPage() {
           {/* Headline */}
           <div style={{ marginBottom: 36 }}>
             <h1 style={{ fontSize: 38, fontWeight: 900, color: '#0f2040', lineHeight: 1.15, letterSpacing: '-1px', margin: '0 0 14px' }}>
-              Built for Doctors.<br />
-              <span style={{ color: '#0d9488' }}>Designed for Care.</span>
+              Healthcare,<br />
+              <span style={{ color: '#0d9488' }}>connected.</span>
             </h1>
             <p style={{ fontSize: 15, color: '#64748b', lineHeight: 1.6, maxWidth: 340, margin: 0 }}>
-              One integrated platform to manage your practice, prescriptions, staff, and clinic operations seamlessly.
+              Patients, doctors, clinics, pharmacies and labs — on one platform, with one shared record of care.
             </p>
           </div>
 
@@ -419,35 +438,27 @@ export default function LoginPage() {
           {/* ── MAIN CARD ── */}
           <div className="lp-card" style={{ padding: '32px 32px 28px' }}>
             <h2 style={{ fontSize: 22, fontWeight: 800, color: '#111827', margin: '0 0 4px' }}>Welcome back</h2>
-            <p style={{ fontSize: 13, color: '#9ca3af', margin: '0 0 22px' }}>Sign in to your Vyasa workspace</p>
+            <p style={{ fontSize: 13, color: '#9ca3af', margin: '0 0 22px' }}>Sign in to Vyasa</p>
 
             {/* Portal selector */}
             <p style={{ fontSize: 12, fontWeight: 600, color: '#6b7280', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.4px' }}>I want to sign in as</p>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 20 }}>
-              {([
-                { key: 'solo' as SignInAs, Icon: Stethoscope, title: 'Solo Doctor', desc: 'Personal workspace' },
-                { key: 'clinic' as SignInAs, Icon: Building2, title: 'Clinic / Staff', desc: 'Clinic dashboard & team' },
-              ] as const).map(({ key, Icon, title, desc }) => (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 20 }} role="radiogroup" aria-label="Sign in as">
+              {SIGN_IN_AS.map(({ key, Icon, title, desc }) => (
                 <button
-                  key={key} type="button"
-                  onClick={() => setSignInAs(key)}
+                  key={key} type="button" role="radio" aria-checked={signInAs === key}
+                  onClick={() => { setSignInAs(key); setError(''); }}
                   style={{
                     border: `2px solid ${signInAs === key ? '#0d9488' : '#e5e7eb'}`,
-                    borderRadius: 14, padding: '14px 16px',
+                    borderRadius: 12, padding: '10px 10px',
                     background: signInAs === key ? '#f0fdfa' : 'white',
-                    cursor: 'pointer', textAlign: 'left', position: 'relative', transition: 'all 0.15s',
+                    cursor: 'pointer', textAlign: 'left', transition: 'all 0.15s', minWidth: 0,
                   }}
                 >
-                  {signInAs === key && (
-                    <div style={{ position: 'absolute', top: 10, right: 10, width: 18, height: 18, borderRadius: '50%', background: '#0d9488', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><polyline points="1.5,5 4,7.5 8.5,2.5" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                    </div>
-                  )}
-                  <div style={{ marginBottom: 7, color: signInAs === key ? '#0d9488' : '#9ca3af' }}>
-                    <Icon size={20} strokeWidth={1.8} />
+                  <div style={{ marginBottom: 4, color: signInAs === key ? '#0d9488' : '#9ca3af' }}>
+                    <Icon size={18} strokeWidth={1.8} />
                   </div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{title}</div>
-                  <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2, lineHeight: 1.4 }}>{desc}</div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#111827', lineHeight: 1.2 }}>{title}</div>
+                  <div style={{ fontSize: 10.5, color: '#9ca3af', marginTop: 2, lineHeight: 1.3 }}>{desc}</div>
                 </button>
               ))}
             </div>
@@ -476,15 +487,15 @@ export default function LoginPage() {
             {/* Login form */}
             <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <Field
-                label="Email or Phone"
+                label={staffSide ? 'Email or Phone' : 'Email'}
                 value={email} onChange={setEmail}
-                placeholder="doctor@clinic.com"
+                placeholder={current.placeholder}
                 required autoComplete="username"
               />
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                   <label style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Password</label>
-                  <span style={{ fontSize: 12, color: '#9ca3af' }}>Forgot? Contact support@vyasaa.com</span>
+                  <Link to={`/forgot-password${email.includes('@') ? `?email=${encodeURIComponent(email.trim())}` : ''}`} style={{ fontSize: 12, color: '#0d9488', fontWeight: 600, textDecoration: 'none' }}>Forgot password?</Link>
                 </div>
                 <Field
                   type={showPw ? 'text' : 'password'}
@@ -517,6 +528,7 @@ export default function LoginPage() {
               </button>
             </form>
 
+            {staffSide && <>
             {/* Divider */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '16px 0' }}>
               <div style={{ flex: 1, height: 1, background: '#f3f4f6' }} />
@@ -539,6 +551,7 @@ export default function LoginPage() {
                 : GOOGLE_SVG}
               {googleLoading ? 'Connecting…' : 'Continue with Google'}
             </button>
+            </>}
           </div>
 
           {/* ── NEW TO VYASA ── */}

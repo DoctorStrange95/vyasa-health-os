@@ -22,6 +22,8 @@ interface AdminUser {
   approval_status: 'pending' | 'approved' | 'rejected' | 'suspended';
   rejection_reason: string | null;
   created_at: string; last_login: string | null; login_count: number;
+  partner_kind?: 'pharmacy' | 'lab' | null; partner_contact?: string | null; partner_address?: string | null;
+  partner_pincode?: string | null; partner_gstin?: string | null; partner_nabl?: string | null; partner_licence?: string | null;
 }
 
 interface DoctorOverview {
@@ -101,7 +103,7 @@ const STATUS_STYLE: Record<string, string> = {
 const ROLE_LABELS: Record<string, string> = {
   clinic_admin: 'Solo Doctor', doctor: 'Doctor', nurse: 'Nurse', pharmacist: 'Pharmacist',
   labtech: 'Lab Tech', admin: 'Hospital Admin', billing: 'Billing', receptionist: 'Reception',
-  patient: 'Patient',
+  patient: 'Patient', pharmacy: 'Pharmacy', lab: 'Lab',
 };
 
 interface ClinicMember {
@@ -1711,9 +1713,14 @@ export default function SuperAdminPage() {
                       {u.phone && <div className="text-sm text-teal-600 font-semibold mt-0.5">📱 {u.phone}</div>}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 mt-2 text-xs text-slate-600">
                         {u.specialty && <div><span className="text-slate-400">Specialty:</span> <span className="font-semibold">{u.specialty}</span></div>}
-                        {(u.license_number || u.reg_number) && (
+                        {!u.partner_kind && (u.license_number || u.reg_number) && (
                           <div><span className="text-slate-400">MCI / License:</span> <span className="font-bold text-slate-800">{u.license_number || u.reg_number}</span></div>
                         )}
+                        {u.partner_kind === 'pharmacy' && <div><span className="text-slate-400">Drug licence:</span> <span className="font-bold text-slate-800">{u.partner_licence || '—'}</span></div>}
+                        {u.partner_kind === 'lab' && <div><span className="text-slate-400">NABL / reg.:</span> <span className="font-bold text-slate-800">{[u.partner_nabl, u.partner_licence].filter(Boolean).join(' · ') || '—'}</span></div>}
+                        {u.partner_contact && <div><span className="text-slate-400">{u.partner_kind === 'lab' ? 'In charge' : 'Pharmacist'}:</span> <span className="font-semibold">{u.partner_contact}</span></div>}
+                        {u.partner_gstin && <div><span className="text-slate-400">GSTIN:</span> <span className="font-semibold">{u.partner_gstin}</span></div>}
+                        {u.partner_address && <div className="col-span-2"><span className="text-slate-400">Address:</span> <span className="font-semibold">{u.partner_address}{u.partner_pincode ? ` – ${u.partner_pincode}` : ''}</span></div>}
                         {(u.city || u.state) && <div><span className="text-slate-400">Location:</span> <span className="font-semibold">{[u.city, u.state].filter(Boolean).join(', ')}</span></div>}
                         {u.degrees && <div><span className="text-slate-400">Degrees:</span> <span className="font-semibold">{u.degrees}</span></div>}
                       </div>
