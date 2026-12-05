@@ -41,8 +41,14 @@ export class ApiError extends Error {
 // 4xx means the server will never accept this write as sent — except 408
 // (timeout) and 429 (rate limit), which are worth retrying. Network errors and
 // 5xx are transient.
+// 401 is not permanent either: it means the session ended, not that the
+// record is wrong — the write must be kept and sent after the next sign-in.
 export function isPermanentFailure(e: unknown): boolean {
-  return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+  return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 408 && e.status !== 429;
+}
+
+export function isSessionFailure(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 401;
 }
 
 // Notified only when the server genuinely rejects our credentials, so the UI
@@ -151,6 +157,8 @@ export function withRetry(
       if (isPermanentFailure(e)) {
         console.warn(`[${label} sync] rejected by server:`, msg);
         onRejected?.(e);
+      } else if (isSessionFailure(e)) {
+        onExhausted?.(msg);   // signed out: keep it for after sign-in
       } else if (n < 3) {
         setTimeout(() => attempt(n + 1), 1000 * Math.pow(2, n));
       } else {

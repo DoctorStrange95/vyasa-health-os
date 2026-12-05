@@ -11,6 +11,7 @@ import { sendEmail, sendDirectEmail, EMAIL_TEMPLATES } from '@/lib/emailService'
 import { AnalyticsDashboard } from './AnalyticsDashboard';
 import { FeedbackTab } from './FeedbackTab';
 import { PartnerApplicationsTab } from './PartnerApplicationsTab';
+import { DataHealthTab } from './DataHealthTab';
 
 interface AdminUser {
   id: number; name: string; email: string; role: string;
@@ -115,7 +116,7 @@ interface ClinicOverview {
 }
 
 type Filter = 'pending' | 'all' | 'approved' | 'rejected';
-type MainTab = 'insights' | 'feedback' | 'partners' | 'users' | 'doctors' | 'staff' | 'templates' | 'activity';
+type MainTab = 'health' | 'insights' | 'feedback' | 'partners' | 'users' | 'doctors' | 'staff' | 'templates' | 'activity';
 type DoctorFilter = 'all' | 'active' | 'inactive' | 'dormant';
 
 // Clinic / polyclinic staff & invitees — everyone who is NOT a solo doctor,
@@ -1539,6 +1540,13 @@ export default function SuperAdminPage() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex gap-1 bg-slate-100 rounded-xl p-1">
           <button
+            onClick={() => setMainTab('health')}
+            className={cn('py-2 px-5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2',
+              mainTab === 'health' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700')}
+          >
+            <Activity className="w-4 h-4" /> Data health
+          </button>
+          <button
             onClick={() => setMainTab('insights')}
             className={cn('py-2 px-5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2',
               mainTab === 'insights' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700')}
@@ -1617,6 +1625,7 @@ export default function SuperAdminPage() {
       {mainTab === 'insights' && <AnalyticsDashboard />}
 
       {/* ── FEEDBACK TAB ── */}
+      {mainTab === 'health' && <DataHealthTab />}
       {mainTab === 'feedback' && <FeedbackTab />}
 
       {/* ── PARTNER APPLICATIONS TAB ── */}

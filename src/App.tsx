@@ -120,6 +120,9 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     };
     document.addEventListener('visibilitychange', resync);
     window.addEventListener('focus', resync);
+    // Back online: send anything saved while offline straight away.
+    const onOnline = () => { void useAppStore.getState().flushOutbox(); };
+    window.addEventListener('online', onOnline);
     // Active poll every 30s — catches new patients/appointments even when the
     // user never switches tabs (e.g. doctor has the app open on desktop all day)
     const poll = setInterval(() => {
@@ -130,6 +133,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     }, 30000);
     return () => {
       document.removeEventListener('visibilitychange', resync);
+      window.removeEventListener('online', onOnline);
       window.removeEventListener('focus', resync);
       clearInterval(poll);
     };

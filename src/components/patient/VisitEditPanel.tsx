@@ -19,6 +19,7 @@ export function VisitEditBar({ visit }: { visit: VisitRecord }) {
   // Refresh the countdown every minute while the visit is open.
   useEffect(() => { const t = setInterval(() => tick(n => n + 1), 60_000); return () => clearInterval(t); }, []);
 
+  const pendingUpload = useAppStore(s => s.outbox.some(o => o.key === `visit:${visit.id}`));
   const left = editTimeLeft(visit, user);
   const mine = isAuthor(visit, user);
   const edits = visit.editCount ?? 0;
@@ -35,6 +36,12 @@ export function VisitEditBar({ visit }: { visit: VisitRecord }) {
           <span className="flex items-center gap-1.5 bg-white/15 border border-white/20 px-2.5 py-1 rounded-xl text-[11px] font-semibold"
             title={mine ? 'Consultations can be edited for 24 hours. Add an addendum below.' : 'Only the doctor who wrote this consultation can edit it.'}>
             <Lock className="w-3 h-3" /> {mine ? 'Locked after 24 h' : 'Read-only'}
+          </span>
+        )}
+        {pendingUpload && (
+          <span className="flex items-center gap-1.5 bg-amber-400/90 text-amber-950 px-2.5 py-1 rounded-xl text-[11px] font-bold"
+            title="Saved on this device. It uploads automatically when the server can be reached and you are signed in.">
+            ⏳ Not on server yet — uploading
           </span>
         )}
         {edits > 0 && (

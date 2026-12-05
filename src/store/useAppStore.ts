@@ -236,6 +236,34 @@ const EMPTY_STATE = {
   recoverable: [] as OutboxOp[],
 };
 
+// ─── Saving to the server ─────────────────────────────────────────────────────
+// Every clinical write goes through here. It is sent now if possible; if the
+// network or the server is down, or the session has expired, it is queued on
+// this device (outbox) and sent again on the next sync. Only a write the
+// server deliberately refuses is not queued — and that is said out loud.
+type StoreGet = () => AppState;
+function persistWrite(get: StoreGet, op: Omit<OutboxOp, 'failedAt'>, onSaved?: (res: unknown) => void) {
+  void (async () => {
+    const { isApiEnabled, api, withRetry } = await import('@/lib/api');
+    if (!isApiEnabled()) {
+      // Signed out or session expired: keep it for the next sign-in (demo data never leaves the device).
+      const { useAuthStore } = await import('@/store/useAuthStore');
+      if (!useAuthStore.getState().isDemo) get().enqueueOutbox(op);
+      return;
+    }
+    withRetry(async () => {
+      const res = op.method === 'patch' ? await api.patch(op.path, op.body) : await api.post(op.path, op.body);
+      onSaved?.(res);
+    }, op.label, () => get().enqueueOutbox(op),
+    (e) => get().showToast(`${op.label} was not saved on the server: ${e instanceof Error ? e.message : 'refused'}`, 'error'));
+  })();
+}
+
+function patientSnapshot(get: StoreGet, patientId: string) {
+  const p = get().patients.find(x => x.id === patientId);
+  return p ? { id: p.id, name: p.name, age: p.age, gender: p.gender, mrn: p.mrn, phone: p.phone } : undefined;
+}
+
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
@@ -272,12 +300,7 @@ export const useAppStore = create<AppState>()(
     set(s => ({
       vitals: { ...s.vitals, [v.patientId]: [v, ...(s.vitals[v.patientId] || [])] }
     }));
-    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
-      if (!isApiEnabled()) return;
-      withRetry(() => api.post('/vitals', v), 'vitals', () =>
-        get().enqueueOutbox({ key: `vitals:${v.id}`, method: 'post', path: '/vitals', body: v, label: 'Vitals' })
-      );
-    });
+    persistWrite(get, { key: `vitals:${v.id}`, method: 'post', path: '/vitals', body: v, label: 'Vitals' });
     import('@/lib/socket').then(({ emitVitalsUpdate }) => emitVitalsUpdate(v)).catch(() => {});
   },
   setPrescriptions: (pid, rx) => set(s => ({ prescriptions: { ...s.prescriptions, [pid]: rx } })),
@@ -287,22 +310,13 @@ export const useAppStore = create<AppState>()(
     set(s => ({
       prescriptions: { ...s.prescriptions, [rx.patientId!]: [rx, ...(s.prescriptions[rx.patientId!] || [])] }
     }));
-    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
-      if (!isApiEnabled()) return;
-      withRetry(() => api.post('/prescriptions', rx), 'prescription', () =>
-        get().enqueueOutbox({ key: `prescription:${rx.id}`, method: 'post', path: '/prescriptions', body: rx, label: 'Prescription' })
-      );
-    });
+    const body = { ...rx, patient: patientSnapshot(get, rx.patientId!) };
+    persistWrite(get, { key: `prescription:${rx.id}`, method: 'post', path: '/prescriptions', body, label: 'Prescription' });
   },
   setLabOrders: (pid, labs) => set(s => ({ labOrders: { ...s.labOrders, [pid]: labs } })),
   addLabOrder: (lab) => {
     set(s => ({ labOrders: { ...s.labOrders, [lab.patientId]: [lab, ...(s.labOrders[lab.patientId] || [])] } }));
-    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
-      if (!isApiEnabled()) return;
-      withRetry(() => api.post('/labs', lab), 'lab order', () =>
-        get().enqueueOutbox({ key: `lab:${lab.id}`, method: 'post', path: '/labs', body: lab, label: 'Lab order' })
-      );
-    });
+    persistWrite(get, { key: `lab:${lab.id}`, method: 'post', path: '/labs', body: lab, label: 'Lab order' });
   },
   updateLabResult: (id, patientId, patch) => {
     set(s => ({
@@ -469,15 +483,11 @@ export const useAppStore = create<AppState>()(
     set(s => ({
       visits: { ...s.visits, [v.patientId]: [{ ...v, createdAt: v.createdAt ?? new Date().toISOString() }, ...(s.visits[v.patientId] ?? [])] },
     }));
-    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
-      if (!isApiEnabled()) return;
-      withRetry(async () => {
-        const saved = await api.post<VisitRecord>('/visits', v);
-        if (saved?.id) get().mergeVisitMeta(saved);
-      }, 'visit', () =>
-        get().enqueueOutbox({ key: `visit:${v.id}`, method: 'post', path: '/visits', body: v, label: 'Consultation' })
-      );
-    });
+    // The patient travels with the consultation, so the server can create
+    // them if their own upload never arrived — no consultation without a patient.
+    const body = { ...v, patient: patientSnapshot(get, v.patientId) };
+    persistWrite(get, { key: `visit:${v.id}`, method: 'post', path: '/visits', body, label: 'Consultation' },
+      saved => { if ((saved as VisitRecord)?.id) get().mergeVisitMeta(saved as VisitRecord); });
   },
   updateVisit: (id, patch) => {
     let merged: VisitRecord | undefined;
@@ -495,18 +505,12 @@ export const useAppStore = create<AppState>()(
       ),
     }));
     if (!merged) return;
-    const body = merged;
     // The whole visit is sent; the server keeps the previous version and
-    // refuses edits by anyone but the author or after 24 hours.
-    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
-      if (!isApiEnabled()) return;
-      withRetry(async () => {
-        const saved = await api.post<VisitRecord>('/visits', body);
-        if (saved?.id) get().mergeVisitMeta(saved);
-      }, 'visit update', () =>
-        get().enqueueOutbox({ key: `visit:${id}`, method: 'post', path: '/visits', body, label: 'Consultation update' }),
-      (e) => get().showToast(e instanceof Error ? e.message : 'The server refused this edit.', 'error'));
-    });
+    // refuses edits by anyone but the author or after 24 hours (keeping the
+    // refused text in the visit's history).
+    const body = { ...merged, patient: patientSnapshot(get, merged.patientId) };
+    persistWrite(get, { key: `visit:${id}`, method: 'post', path: '/visits', body, label: 'Consultation update' },
+      saved => { if ((saved as VisitRecord)?.id) get().mergeVisitMeta(saved as VisitRecord); });
   },
   mergeVisitMeta: (saved) => set(s => {
     const list = s.visits[saved.patientId];
@@ -610,24 +614,33 @@ export const useAppStore = create<AppState>()(
     const queue = get().outbox;
     if (!queue.length) return;
 
-    const { isPermanentFailure } = await import('@/lib/api');
+    const { isPermanentFailure, isSessionFailure } = await import('@/lib/api');
     const stillFailing: OutboxOp[] = [];
     const forget: string[] = [];
-    for (const op of queue) {
+    const refused: string[] = [];
+    for (let i = 0; i < queue.length; i++) {
+      const op = queue[i];
       try {
         if (op.method === 'patch') await api.patch(op.path, op.body);
         else await api.post(op.path, op.body);
       } catch (e) {
+        // Session ended mid-flush: keep this and everything after it for the next sign-in.
+        if (isSessionFailure(e)) { stillFailing.push(...queue.slice(i)); break; }
         // Decide by HTTP status, not by searching the message: server messages
         // are plain English ("Patient not found"), so the old text match kept
         // rejected writes in the queue forever.
         if (!isPermanentFailure(e)) { stillFailing.push(op); continue; }
         if ((e as { status?: number }).status === 410 && op.key.startsWith('patient:')) {
           forget.push(op.key.slice('patient:'.length));
+        } else {
+          refused.push(`${op.label}: ${e instanceof Error ? e.message : 'refused'}`);
         }
       }
     }
-    set({ outbox: stillFailing });
+    // Writes added while this flush ran must not be wiped by it.
+    const flushed = new Set(queue.map(o => o.key));
+    set(s => ({ outbox: [...stillFailing, ...s.outbox.filter(o => !flushed.has(o.key))] }));
+    if (refused.length) get().showToast(`Not saved on the server — ${refused.slice(0, 2).join('; ')}`, 'error');
     for (const pid of forget) get().forgetPatient(pid);
     const sent = queue.length - stillFailing.length;
     if (sent > 0) get().showToast(`${sent} offline record${sent > 1 ? 's' : ''} synced to your account`, 'success');
@@ -706,6 +719,12 @@ export const useAppStore = create<AppState>()(
       console.warn('[vyasa] patients sync failed:', patientsResult.reason);
     }
 
+    const autoUpload: OutboxOp[] = [];
+    const me = (await import('@/store/useAuthStore')).useAuthStore.getState().user;
+    const isMine = (v: VisitRecord) => !!me && (v.doctorId != null ? v.doctorId === me.id : v.doctorName === me.name);
+    const visitsCutoff = visitsResult.status === 'fulfilled' && visitsResult.value.length >= 1000
+      ? Math.min(...visitsResult.value.map(v => new Date(v.date).getTime()).filter(Number.isFinite))
+      : 0;
     if (visitsResult.status === 'fulfilled') {
       const visitsMap: Record<string, VisitRecord[]> = {};
       for (const v of visitsResult.value) {
@@ -718,7 +737,14 @@ export const useAppStore = create<AppState>()(
         const backendVisitIds = new Set((visitsMap[pid] ?? []).map(v => v.id));
         const localOnly = list.filter(v => !backendVisitIds.has(v.id));
         for (const v of localOnly) {
-          if (!queued.has(`visit:${v.id}`)) found.push({ key: `visit:${v.id}`, method: 'post', path: '/visits', body: v, label: 'Consultation', failedAt: now() });
+          if (queued.has(`visit:${v.id}`)) continue;
+          // When the server list hit its size limit, an older visit missing
+          // from it is not evidence that the server lacks it.
+          if (visitsCutoff && new Date(v.date).getTime() < visitsCutoff) continue;
+          const op = { key: `visit:${v.id}`, method: 'post' as const, path: '/visits', body: { ...v, patient: patientSnapshot(get, v.patientId) }, label: 'Consultation', failedAt: now() };
+          // A consultation this doctor wrote is uploaded without asking: the
+          // server never lets it overwrite a newer or someone else's record.
+          if (isMine(v)) autoUpload.push(op); else found.push(op);
         }
         if (localOnly.length) visitsMap[pid] = [...(visitsMap[pid] ?? []), ...localOnly];
       }
@@ -805,6 +831,10 @@ export const useAppStore = create<AppState>()(
       && labsResult.status === 'fulfilled'
       && appointmentsResult.status === 'fulfilled';
     set({ recoverable: pullsOk ? found : [] });
+    if (pullsOk && autoUpload.length) {
+      set(s => ({ outbox: [...s.outbox.filter(o => !autoUpload.some(a => a.key === o.key)), ...autoUpload] }));
+      void get().flushOutbox();
+    }
   },
     }),
     {

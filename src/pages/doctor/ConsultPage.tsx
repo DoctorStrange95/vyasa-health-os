@@ -735,7 +735,7 @@ export default function ConsultPage() {
       }
       updateVisit(editVisitId, visitPayload);
     } else {
-      addVisit({ id: `visit-${Date.now()}`, ...visitPayload });
+      addVisit({ id: `visit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, ...visitPayload });
     }
 
     showToast(editVisitId ? 'Consultation updated' : 'Consultation saved', 'success');
