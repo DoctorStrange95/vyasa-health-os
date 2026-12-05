@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, createContext, useContext } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { editTimeLeft, formatTimeLeft } from '@/lib/visitEdit';
 import {
   ChevronDown, ChevronUp, CheckCircle2, Printer, Send, Save,
   Plus, ArrowLeft, FileText, Loader2,
@@ -434,6 +435,8 @@ export default function ConsultPage() {
   const [procDropOpen, setProcDropOpen] = useState(false);
   const [procSearch, setProcSearch] = useState('');
   const [editVisitId, setEditVisitId] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const editParam = searchParams.get('edit');
   const autoSaveTimer = useRef<number>(0);
 
   // ── Drag-and-drop section order ────────────────────────────────────────────
@@ -483,13 +486,21 @@ export default function ConsultPage() {
     }
   }, [patientId]);
 
-  // Detect and load today's existing visit (edit mode)
+  // Edit mode: a consultation chosen from Visit History (?edit=<id>), or
+  // today's. Only the doctor who wrote it may edit, for 24 hours after it was
+  // first saved; otherwise a new consultation starts.
   useEffect(() => {
-    const today = localDate();
-    const todayVisit = (visits[patientId ?? ''] ?? []).find(v => v.date.startsWith(today));
+    const list = visits[patientId ?? ''] ?? [];
+    const requested = editParam ? list.find(v => v.id === editParam) : undefined;
+    const todayVisit = requested ?? list.find(v => v.date.startsWith(localDate()));
     if (!todayVisit) { setEditVisitId(null); return; }
     const p = useAppStore.getState().patients.find(p => p.id === patientId);
     const isIPDPatient = p?.status === 'IPD' || p?.status === 'Critical';
+    if (!isIPDPatient && editTimeLeft(todayVisit, useAuthStore.getState().user) <= 0) {
+      setEditVisitId(null);
+      if (requested) showToast('This consultation can no longer be edited. Add an addendum from Visit History instead.', 'error');
+      return;
+    }
     if (!isIPDPatient) {
       setEditVisitId(todayVisit.id);
     } else {
@@ -552,7 +563,7 @@ export default function ConsultPage() {
     }
     if (todayVisit.vaccines?.length) setVaccines(todayVisit.vaccines);
     if (todayVisit.procedures?.length) setProcedures(todayVisit.procedures);
-  }, [patientId]);
+  }, [patientId, editParam]);
 
   const set = useCallback(<K extends keyof ConsultDraft>(key: K, val: ConsultDraft[K]) => {
     setDraft(d => ({ ...d, [key]: val }));
@@ -716,6 +727,12 @@ export default function ConsultPage() {
     };
 
     if (editVisitId) {
+      const original = (visits[patient.id] ?? []).find(v => v.id === editVisitId);
+      if (original && editTimeLeft(original, user) <= 0) {
+        showToast('The 24-hour editing window has closed. Add an addendum from Visit History instead.', 'error');
+        setSaving(false);
+        return;
+      }
       updateVisit(editVisitId, visitPayload);
     } else {
       addVisit({ id: `visit-${Date.now()}`, ...visitPayload });
@@ -975,6 +992,7 @@ export default function ConsultPage() {
   const quickHideable = consultLayout === 'quick' && !isIPD
     ? Object.keys(sectionHasData).filter(sid => !QUICK_SECTIONS.has(sid) && !sectionHasData[sid])
     : [];
+  const editingVisit = editVisitId ? (visits[patientId ?? ''] ?? []).find(v => v.id === editVisitId) : undefined;
   const stillHidden = quickHideable.filter(sid => !revealed.has(sid));
   const hiddenSections = new Set(showAllSections ? [] : stillHidden);
 
@@ -1213,10 +1231,13 @@ export default function ConsultPage() {
       <div className="flex-1 overflow-y-auto p-4 pb-32 sm:pb-20">
 
         {/* Edit-mode banner */}
-        {editVisitId && (
+        {editVisitId && editingVisit && (
           <div className="flex items-center gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 text-sm text-amber-800 mb-3">
             <CheckCircle2 className="w-4 h-4 text-amber-500 flex-shrink-0" />
-            <span><strong>Editing today's consultation</strong> — changes will update the existing record, not create a new one.</span>
+            <span>
+              <strong>Editing the consultation of {formatDateTime(editingVisit.createdAt ?? editingVisit.date)}</strong>
+              {' '}— editable for {formatTimeLeft(editTimeLeft(editingVisit, user))} more. The earlier version is kept in the visit history, and a reprint is marked “Revised”.
+            </span>
           </div>
         )}
 
@@ -2433,6 +2454,8 @@ export default function ConsultPage() {
           doctorSpecialty={user?.specialty}
           vaccines={vaccines}
           procedures={procedures}
+          revisedAt={editVisitId ? new Date().toISOString() : undefined}
+          visitDate={editingVisit?.date}
           onEndConsult={printFromSave ? () => {
             const aptId = patientId?.startsWith('apt-') ? patientId.slice(4) : null;
             if (aptId) updateAppointment(aptId, { status: 'completed' });

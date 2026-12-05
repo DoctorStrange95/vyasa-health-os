@@ -68,6 +68,9 @@ interface AppState {
   addVisit: (v: VisitRecord) => void;
   setPatientVisits: (patientId: string, visitList: VisitRecord[]) => void;
   updateVisit: (id: string, patch: Partial<VisitRecord>) => void;
+  /** Copies server-owned fields (createdAt, editCount, addenda) onto the local visit. */
+  mergeVisitMeta: (saved: VisitRecord) => void;
+  addVisitAddendum: (visitId: string, patientId: string, text: string, by: string) => void;
   addAppointment: (a: AppointmentEntry) => void;
   updateAppointment: (id: string, patch: Partial<AppointmentEntry>) => void;
   setTodayAvailability: (a: DoctorAvailability | null) => void;
@@ -464,30 +467,69 @@ export const useAppStore = create<AppState>()(
 
   addVisit: (v) => {
     set(s => ({
-      visits: { ...s.visits, [v.patientId]: [v, ...(s.visits[v.patientId] ?? [])] },
+      visits: { ...s.visits, [v.patientId]: [{ ...v, createdAt: v.createdAt ?? new Date().toISOString() }, ...(s.visits[v.patientId] ?? [])] },
     }));
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
-      withRetry(() => api.post('/visits', v), 'visit', () =>
+      withRetry(async () => {
+        const saved = await api.post<VisitRecord>('/visits', v);
+        if (saved?.id) get().mergeVisitMeta(saved);
+      }, 'visit', () =>
         get().enqueueOutbox({ key: `visit:${v.id}`, method: 'post', path: '/visits', body: v, label: 'Consultation' })
       );
     });
   },
   updateVisit: (id, patch) => {
+    let merged: VisitRecord | undefined;
     set(s => ({
       visits: Object.fromEntries(
         Object.entries(s.visits).map(([pid, list]) => [
           pid,
-          list.map(v => v.id === id ? { ...v, ...patch } : v),
+          list.map(v => {
+            if (v.id !== id) return v;
+            // An edit never moves the visit to a new date or resets its edit window.
+            merged = { ...v, ...patch, date: v.date, createdAt: v.createdAt, doctorId: v.doctorId, doctorName: v.doctorName };
+            return merged;
+          }),
         ])
       ),
     }));
-    // Push update to backend so other devices get the latest version
+    if (!merged) return;
+    const body = merged;
+    // The whole visit is sent; the server keeps the previous version and
+    // refuses edits by anyone but the author or after 24 hours.
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
-      withRetry(() => api.patch(`/visits/${id}`, patch), 'visit update', () =>
-        get().enqueueOutbox({ key: `visit-update:${id}`, method: 'patch', path: `/visits/${id}`, body: patch, label: 'Consultation update' })
-      );
+      withRetry(async () => {
+        const saved = await api.post<VisitRecord>('/visits', body);
+        if (saved?.id) get().mergeVisitMeta(saved);
+      }, 'visit update', () =>
+        get().enqueueOutbox({ key: `visit:${id}`, method: 'post', path: '/visits', body, label: 'Consultation update' }),
+      (e) => get().showToast(e instanceof Error ? e.message : 'The server refused this edit.', 'error'));
+    });
+  },
+  mergeVisitMeta: (saved) => set(s => {
+    const list = s.visits[saved.patientId];
+    if (!list) return {};
+    return {
+      visits: {
+        ...s.visits,
+        [saved.patientId]: list.map(v => v.id === saved.id
+          ? { ...v, createdAt: saved.createdAt ?? v.createdAt, updatedAt: saved.updatedAt, editCount: saved.editCount, addenda: saved.addenda ?? v.addenda }
+          : v),
+      },
+    };
+  }),
+  addVisitAddendum: (visitId, patientId, text, by) => {
+    const entry = { id: `add-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: new Date().toISOString(), by };
+    set(s => ({
+      visits: { ...s.visits, [patientId]: (s.visits[patientId] ?? []).map(v => v.id === visitId ? { ...v, addenda: [...(v.addenda ?? []), entry] } : v) },
+    }));
+    import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
+      if (!isApiEnabled()) return;
+      withRetry(() => api.post(`/visits/${visitId}/addenda`, entry), 'addendum', () =>
+        get().enqueueOutbox({ key: `addendum:${entry.id}`, method: 'post', path: `/visits/${visitId}/addenda`, body: entry, label: 'Addendum' }),
+      (e) => get().showToast(e instanceof Error ? e.message : 'Could not add the addendum.', 'error'));
     });
   },
   setTodayAvailability: (a) => set({ todayAvailability: a }),

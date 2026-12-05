@@ -273,6 +273,21 @@ export interface VisitRecord {
   privateNote?: string;
   specialtyExam?: Record<string, string>;
   consultationType?: 'offline' | 'video';
+  doctorId?: number;
+
+  // Set by the server — see lib/visitEdit for the editing rules.
+  createdAt?: string;       // first saved; the 24-hour edit window starts here
+  updatedAt?: string;       // last edited
+  editCount?: number;       // earlier versions kept
+  addenda?: VisitAddendum[];
+}
+
+export interface VisitAddendum {
+  id: string;
+  text: string;
+  at: string;
+  by: string;
+  doctorId?: number;
 }
 
 // ─── MAR ─────────────────────────────────────────────────────────────────────

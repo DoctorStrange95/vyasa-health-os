@@ -12,6 +12,7 @@ import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
 import { ScheduleModal } from '@/components/ScheduleModal';
 import { PatientOverview } from '@/components/patient/PatientOverview';
 import { LabsPanel } from '@/components/patient/LabsPanel';
+import { VisitEditBar, VisitAddenda } from '@/components/patient/VisitEditPanel';
 import { normalizeLab, cacheReport } from '@/lib/labs';
 import { Modal } from '@/components/ui/Modal';
 import { cn, formatDateTime } from '@/lib/utils';
@@ -607,7 +608,7 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
               <div className="min-w-0">
                 <div className="text-[10px] font-bold uppercase tracking-widest text-teal-200/80 mb-1">Consultation Sheet</div>
                 <div className="text-base font-bold leading-tight">{vDate(visit)}</div>
-                <div className="text-xs text-teal-200 mt-0.5">{vTime(visit)} &nbsp;·&nbsp; Dr. {visit.doctorName}</div>
+                <div className="text-xs text-teal-200 mt-0.5">{vTime(visit)} &nbsp;·&nbsp; {/^dr\.?\s/i.test(visit.doctorName ?? '') ? visit.doctorName : `Dr. ${visit.doctorName}`}</div>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
                 {visit.drugs?.length > 0 && (
@@ -621,6 +622,7 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
                 )}
               </div>
             </div>
+            <div className="mt-3"><VisitEditBar visit={visit} /></div>
           </div>
 
           <div className="p-4 space-y-4 bg-white">
@@ -816,6 +818,8 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
                 <p className="text-sm text-amber-900 leading-relaxed">{visit.privateNote}</p>
               </div>
             )}
+
+            <VisitAddenda visit={visit} />
           </div>
         </div>
       )}
@@ -826,6 +830,8 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
           patient={patient}
           draft={visitToDraft(visit)}
           pad={pad}
+          visitDate={visit.date}
+          revisedAt={visit.editCount ? visit.updatedAt : undefined}
           clinicName={clinics[0]?.name}
           clinicAddress={clinics[0]?.address}
           clinicPhone={clinics[0]?.phone}

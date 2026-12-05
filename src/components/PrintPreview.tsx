@@ -71,6 +71,10 @@ interface PrintPreviewProps {
   doctorSpecialty?: string;
   vaccines?: VaccineEntry[];
   procedures?: ProcedureEntry[];
+  /** Set when an already-saved consultation was edited: the print says "Revised". */
+  revisedAt?: string;
+  /** Date of the consultation being printed; defaults to today for a new one. */
+  visitDate?: string;
 }
 
 // Strip stale form prefixes so drug name never double-prints (e.g. "Syr. Tab. Metronidazole" → "Syr. Metronidazole")
@@ -106,12 +110,16 @@ export function formatReferral(r?: { specialty?: string; doctorName?: string; re
   return `${who || 'Specialist'}${urgency}${reason}`;
 }
 
-export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [] }: PrintPreviewProps) {
+export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate }: PrintPreviewProps) {
+  const printDate = visitDate && !isNaN(new Date(visitDate).getTime()) ? new Date(visitDate) : new Date();
+  const revisedLabel = revisedAt
+    ? `Revised ${new Date(revisedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+    : '';
   const printRef = useRef<HTMLDivElement>(null);
   const { eSignUrl } = usePadStore();
   const theme = THEME_COLORS[pad.theme] ?? THEME_COLORS.teal;
   const patientAge = typeof patient.age === 'number' ? patient.age : '';
-  const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const today = printDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   const _wKg = parseFloat(draft.vitals.weight || '');
   const _hCm = parseFloat(draft.vitals.height || '');
   const bmiVal = _wKg > 0 && _hCm > 0 ? (_wKg / ((_hCm / 100) ** 2)).toFixed(1) : '';
@@ -209,7 +217,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       </div>`;
 
     // ── PATIENT INFO ────────────────────────────────────────────────────────
-    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const dateStr = printDate.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
     const ptName = esc(patient.name || '');
     const ptAgeGender = [patientAge ? `${patientAge} Yrs` : '', patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : patient.gender || ''].filter(Boolean).join(', ');
     // Empty means nobody asked — print that, not 'None'. On a signed
@@ -229,6 +237,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         </div>
         <div style="text-align:right;font-size:12px;color:#475569;flex-shrink:0;white-space:nowrap;">
           <strong>Date : ${esc(dateStr)}</strong>
+          ${revisedLabel ? `<div style="color:#b45309;font-size:11px;font-weight:700;margin-top:2px;">${esc(revisedLabel)}</div>` : ''}
           ${patient.mrn ? `<div style="color:#94a3b8;font-size:11px;margin-top:2px;">MRN: ${esc(patient.mrn)}</div>` : ''}
         </div>
       </div>
@@ -738,6 +747,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
               </div>
               <div style={{ textAlign: 'right', fontSize: 12, color: '#475569', flexShrink: 0, whiteSpace: 'nowrap' }}>
                 <strong>Date : {today}</strong>
+                {revisedLabel && <div style={{ color: '#b45309', fontSize: 11, fontWeight: 700, marginTop: 2 }}>{revisedLabel}</div>}
                 {patient.mrn && <div style={{ color: '#94a3b8', fontSize: 11, marginTop: 2 }}>MRN: {patient.mrn}</div>}
               </div>
             </div>
