@@ -28,6 +28,7 @@ const STATUS_STYLES: Record<AppointmentStatus, { label: string; chip: string; do
   scheduled:    { label: 'Scheduled',   chip: 'bg-teal-100 text-teal-700',    dot: 'bg-teal-500' },
   confirmed:    { label: 'Confirmed',   chip: 'bg-blue-100 text-blue-700',    dot: 'bg-blue-500' },
   'checked-in': { label: 'Checked In', chip: 'bg-amber-100 text-amber-700',  dot: 'bg-amber-500' },
+  'in-consult': { label: 'With doctor', chip: 'bg-teal-100 text-teal-700',   dot: 'bg-teal-600' },
   completed:    { label: 'Completed',   chip: 'bg-slate-100 text-slate-500',  dot: 'bg-slate-400' },
   cancelled:    { label: 'Cancelled',   chip: 'bg-red-100 text-red-600',      dot: 'bg-red-400' },
   'no-show':    { label: 'No Show',     chip: 'bg-orange-100 text-orange-600', dot: 'bg-orange-400' },

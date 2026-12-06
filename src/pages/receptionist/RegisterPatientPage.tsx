@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { AppointmentEntry } from '@/types';
 import { tempMrn } from '@/lib/mrn';
+import { localDate } from '@/lib/utils';
 
 // ─── Slot utilities ───────────────────────────────────────────────────────────
 
@@ -161,8 +162,8 @@ export default function RegisterPatientPage() {
         reason: form.reason.trim(),
         doctorId: doctor?.id ?? user?.id,
         doctorName: doctor?.name ?? user?.name ?? '',
-        status: 'scheduled',
-        token: totalBooked + 1,
+        // Here now → checked in; the server issues the token
+        status: selectedDate === localDate() ? 'checked-in' : 'scheduled',
         createdAt: new Date().toISOString(),
       };
       addAppointment(apt);

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Patient, Alert, Vitals, Medication, LabOrder, NursingNote, ChatMessage, MAREntry, QueueEntry, Bed, Staff, Bill, VisitRecord, DoctorAvailability, AppointmentEntry, NursingPhoto, BookingSlot } from '@/types';
+import { localDate } from '@/lib/utils';
 
 interface AppState {
   // Data
@@ -262,6 +263,15 @@ function persistWrite(get: StoreGet, op: Omit<OutboxOp, 'failedAt'>, onSaved?: (
   })();
 }
 
+/** Fields of an appointment the server decides (token, queue times, MRN …). */
+function pickServer(a: Partial<AppointmentEntry>): Partial<AppointmentEntry> {
+  const out: Partial<AppointmentEntry> = {};
+  for (const k of ['status', 'token', 'checkedInAt', 'startedAt', 'completedAt', 'mrn', 'clinicId', 'clinicName', 'doctorId'] as const) {
+    if (a[k] !== undefined && a[k] !== null) (out as Record<string, unknown>)[k] = a[k];
+  }
+  return out;
+}
+
 function patientSnapshot(get: StoreGet, patientId: string) {
   const p = get().patients.find(x => x.id === patientId);
   return p ? { id: p.id, name: p.name, age: p.age, gender: p.gender, mrn: p.mrn, phone: p.phone } : undefined;
@@ -443,7 +453,11 @@ export const useAppStore = create<AppState>()(
     set(s => ({ appointments: [...s.appointments, a] }));
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
-      withRetry(() => api.post('/appointments', a), 'appointment', () =>
+      // The server issues the token and may correct the clinic/doctor: take its copy.
+      withRetry(async () => {
+        const saved = await api.post<Partial<AppointmentEntry>>('/appointments', a);
+        if (saved?.id) set(s => ({ appointments: s.appointments.map(x => x.id === a.id ? { ...x, ...pickServer(saved) } : x) }));
+      }, 'appointment', () =>
         get().enqueueOutbox({ key: `appointment:${a.id}`, method: 'post', path: '/appointments', body: a, label: 'Appointment' })
       );
     });
@@ -452,7 +466,10 @@ export const useAppStore = create<AppState>()(
     set(s => ({ appointments: s.appointments.map(a => a.id === id ? { ...a, ...patch } : a) }));
     import('@/lib/api').then(({ isApiEnabled, api, withRetry }) => {
       if (!isApiEnabled()) return;
-      withRetry(() => api.patch(`/appointments/${id}`, patch), 'appointment update', () =>
+      withRetry(async () => {
+        const saved = await api.patch<Partial<AppointmentEntry>>(`/appointments/${id}`, patch);
+        if (saved?.id) set(s => ({ appointments: s.appointments.map(x => x.id === id ? { ...x, ...pickServer(saved) } : x) }));
+      }, 'appointment update', () =>
         get().enqueueOutbox({ key: `appointment-update:${id}`, method: 'patch', path: `/appointments/${id}`, body: patch, label: 'Appointment update' })
       );
     });
@@ -504,8 +521,14 @@ export const useAppStore = create<AppState>()(
     set(s => ({ visits: { ...s.visits, [patientId]: visitList } })),
 
   addVisit: (v) => {
+    // A saved consultation finishes this patient's visit in today's OPD — here
+    // at once, and on the server (so every device) when the visit is saved.
+    const today = localDate();
+    const OPEN = ['scheduled', 'confirmed', 'checked-in', 'in-consult'];
     set(s => ({
       visits: { ...s.visits, [v.patientId]: [{ ...v, createdAt: v.createdAt ?? new Date().toISOString() }, ...(s.visits[v.patientId] ?? [])] },
+      appointments: s.appointments.map(a => (a.patientId === v.patientId || a.id === v.patientId.replace(/^apt-/, '')) && a.date === today && OPEN.includes(a.status)
+        ? { ...a, status: 'completed' as const } : a),
     }));
     // The patient travels with the consultation, so the server can create
     // them if their own upload never arrived — no consultation without a patient.

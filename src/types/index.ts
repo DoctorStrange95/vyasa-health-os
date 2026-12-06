@@ -342,7 +342,7 @@ export interface Alert {
 
 // ─── Appointment ─────────────────────────────────────────────────────────────
 
-export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked-in' | 'completed' | 'cancelled' | 'no-show';
+export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked-in' | 'in-consult' | 'completed' | 'cancelled' | 'no-show';
 
 export type PaymentMode = 'cash' | 'upi' | 'card' | 'insurance';
 
@@ -372,6 +372,11 @@ export interface AppointmentEntry {
   consultationType?: 'offline' | 'video';
   googleMeetLink?: string;
   durationMins?: number;
+  // OPD queue — set by the server, the same on every device
+  mrn?: string;
+  checkedInAt?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
 }
 
 // ─── OPD Queue ───────────────────────────────────────────────────────────────

@@ -8,7 +8,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
 import { cn } from '@/lib/utils';
-import type { Patient, AppointmentEntry, QueueEntry, PaymentMode } from '@/types';
+import type { Patient, AppointmentEntry, PaymentMode } from '@/types';
 import { tempMrn, showMrn } from '@/lib/mrn';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
@@ -28,7 +28,7 @@ function fmtTime(t: string) {
 }
 
 export function QuickRegisterModal() {
-  const { patients, queue, closeQuickRegister, upsertPatient, setQueue, addAppointment, showToast } = useAppStore();
+  const { patients, appointments, closeQuickRegister, upsertPatient, addAppointment, showToast } = useAppStore();
   const { user } = useAuthStore();
   const { settings } = usePadStore();
   const clinics = useClinicLocations();
@@ -90,8 +90,9 @@ export function QuickRegisterModal() {
 
     const newId = `p-${Date.now()}`;
     const mrn = tempMrn();
-    const todayQueueCount = queue.filter(q => q.status !== 'no-show').length;
-    const token = todayQueueCount + 1;
+    // Registered for today = the patient is here: checked in, and the server
+    // issues the token (the same number on every device, never a duplicate).
+    const here = appointmentDate === todayStr;
 
     const patient: Patient = {
       id: newId,
@@ -122,33 +123,17 @@ export function QuickRegisterModal() {
       reason: reason || 'OPD Visit',
       doctorId: docId,
       doctorName: docName,
-      status: 'scheduled',
+      status: here ? 'checked-in' : 'scheduled',
       createdAt: new Date().toISOString(),
       consultationFee: fee,
       amountPaid,
       paymentMode: payMode,
-      token,
     };
 
     upsertPatient(patient);
     addAppointment(apt);
 
-    // Add to today's live queue only if appointment is for today
-    if (appointmentDate === todayStr) {
-      const qEntry: QueueEntry = {
-        id: `Q-${Date.now()}`,
-        patientId: newId,
-        patientName: name.trim(),
-        token,
-        reason: reason || 'OPD Visit',
-        status: 'waiting',
-        registeredAt: new Date().toISOString(),
-        assignedDoctor: docName,
-      };
-      setQueue([...queue, qEntry]);
-    }
-
-    showToast(`${name.trim()} registered — Token ${token}`, 'success');
+    showToast(here ? `${name.trim()} registered and checked in` : `${name.trim()} booked for ${appointmentDate}`, 'success');
     setRegistered({ patient, apt });
   }
 
@@ -180,7 +165,8 @@ export function QuickRegisterModal() {
 
   // ── Success / Slip Screen ─────────────────────────────────────────────────
   if (registered) {
-    const { apt } = registered;
+    // The token arrives from the server a moment after saving.
+    const apt = appointments.find(a => a.id === registered.apt.id) ?? registered.apt;
     // The server issues the MRN when the patient is saved; show it as soon as it arrives.
     const patient = patients.find(x => x.id === registered.patient.id) ?? registered.patient;
     const aptDateFmt = new Date(apt.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -201,7 +187,7 @@ export function QuickRegisterModal() {
             <div className="sub">{clinicDisplay}{settings.phone ? ` · ${settings.phone}` : ''}</div>
 
             <div className="token-box">
-              <div className="token-num">{apt.token}</div>
+              <div className="token-num">{apt.token ?? '…'}</div>
               <div className="token-lbl">Token Number</div>
             </div>
 

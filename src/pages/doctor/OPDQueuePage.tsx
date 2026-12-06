@@ -1,14 +1,13 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  Clock, UserCheck, Stethoscope, Plus, Building2, AlertTriangle,
-  User2, UserPlus, CalendarCheck, RefreshCw, CheckCircle2, XCircle, ChevronRight, Phone, PlayCircle,
+  Stethoscope, Plus, AlertTriangle, UserPlus, CalendarCheck, RefreshCw, CheckCircle2, XCircle, ChevronRight, Phone, PlayCircle,
 } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { api, isApiEnabled } from '@/lib/api';
 import { cn, localDate } from '@/lib/utils';
-import type { QueueEntry, AppointmentEntry, AppointmentStatus } from '@/types';
+import type { AppointmentEntry, AppointmentStatus } from '@/types';
 import { tempMrn } from '@/lib/mrn';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -29,22 +28,31 @@ interface OPDItem {
   assignedDoctor: string | null;
   assignedNurse: string | null;
   phone?: string;
+  mrn?: string;
+  age?: number | null;
+  gender?: string;
+  checkedInAt?: string | null;
+  source: 'walk-in' | 'online' | 'app' | 'registered' | 'request';
 }
 
-const STATUS_CONFIG: Record<DisplayStatus, { label: string; color: string; dot: string }> = {
-  scheduled:    { label: 'Scheduled',  color: 'bg-blue-100 text-blue-700',   dot: 'bg-blue-400' },
-  waiting:      { label: 'Waiting',    color: 'bg-amber-100 text-amber-700', dot: 'bg-amber-400' },
-  'in-progress':{ label: 'In Consult', color: 'bg-teal-100 text-teal-700',   dot: 'bg-teal-500 animate-pulse' },
-  completed:    { label: 'Done',       color: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-400' },
-  'no-show':    { label: 'No Show',    color: 'bg-red-100 text-red-500',     dot: 'bg-red-400' },
+// The server's appointment status is the queue — the same on every device.
+const FROM_SERVER: Record<string, DisplayStatus> = {
+  scheduled: 'scheduled', confirmed: 'scheduled', 'checked-in': 'waiting', 'in-consult': 'in-progress', completed: 'completed', 'no-show': 'no-show',
 };
+function sourceOf(id: string): OPDItem['source'] {
+  if (id.startsWith('BR-')) return 'request';
+  if (id.startsWith('APT-WI') ) return 'walk-in';
+  if (id.startsWith('BOOK-')) return 'online';
+  return 'registered';
+}
+
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function OPDQueuePage() {
   const {
     queue, patients, appointments, todayAvailability,
-    setQueue, staff, assignNurse, showToast, upsertPatient,
+    staff, assignNurse, showToast, upsertPatient,
     openQuickRegister, refreshAppointments, addAppointment, updateAppointment,
   } = useAppStore();
   const { user } = useAuthStore();
@@ -65,9 +73,15 @@ export default function OPDQueuePage() {
 
   useEffect(() => {
     doRefresh();
-    const t = setInterval(() => doRefresh(), 30000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (document.visibilityState === 'visible') doRefresh(); }, 15000);
+    const onFocus = () => doRefresh();
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(t); window.removeEventListener('focus', onFocus); };
   }, [doRefresh]);
+
+  // Clock for "waiting 12 min" — ticks in the background, not during render.
+  const [now, setNow] = useState(() => new Date().toISOString());
+  useEffect(() => { const t = setInterval(() => setNow(new Date().toISOString()), 30000); return () => clearInterval(t); }, []);
 
   // ── Build unified OPD item list ───────────────────────────────────────────
   const admittedIds = useMemo(
@@ -82,65 +96,34 @@ export default function OPDQueuePage() {
     [appointments, todayDateStr, admittedIds]
   );
 
-  const queueMap = useMemo(() => new Map(queue.map(q => [q.patientId, q])), [queue]);
-
-  // Booking-derived appointments have patient_id = NULL in DB; use 'apt-{id}' as stable key
+  // Booking-derived appointments may have no patient record yet; use 'apt-{id}' as the stable key
   const aptDerivedId = (a: { patientId?: string | null; id: string }) =>
     (a.patientId && a.patientId !== 'null') ? a.patientId : `apt-${a.id}`;
 
-  // Walk-ins = queue entries with no matching appointment today (compare using derived keys)
-  const walkIns = useMemo(() => {
-    const aptIds = new Set(todayApts.map(aptDerivedId));
-    return queue.filter(q => !aptIds.has(q.patientId));
-  }, [queue, todayApts]);
-
-  const items: OPDItem[] = useMemo(() => {
-    const fromApts: OPDItem[] = todayApts.map(a => {
-      const pid = aptDerivedId(a);
-      const q = queueMap.get(pid);
-      // Priority: local queue status > backend appointment status
-      let status: DisplayStatus = 'scheduled';
-      if (q) {
-        status = q.status as DisplayStatus;
-      } else if (a.status === 'checked-in') {
-        status = 'waiting'; // persisted in backend — survives refresh on any device
-      } else if (a.status === 'completed' || a.status === 'no-show') {
-        status = a.status as DisplayStatus;
-      }
-      return {
-        key: `apt-${a.id}`,
-        aptId: a.id,
-        queueId: q?.id ?? null,
-        patientId: pid,
-        name: a.patientName,
-        reason: a.reason ?? '',
-        time: a.time ?? null,
-        clinicName: a.clinicName ?? null,
-        token: q?.token ?? null,
-        status,
-        assignedDoctor: a.doctorName ?? user?.name ?? null,
-        assignedNurse: (q as any)?.assignedNurse ?? null,
-        phone: a.patientPhone,
-      };
-    });
-
-    const fromWalkIns: OPDItem[] = walkIns.map(q => ({
-      key: `wi-${q.id}`,
-      aptId: null,
-      queueId: q.id,
-      patientId: q.patientId,
-      name: q.patientName,
-      reason: q.reason ?? '',
-      time: null,
-      clinicName: null,
-      token: q.token ?? null,
-      status: q.status as DisplayStatus,
-      assignedDoctor: q.assignedDoctor ?? null,
-      assignedNurse: (q as any).assignedNurse ?? null,
-    }));
-
-    return [...fromApts, ...fromWalkIns];
-  }, [todayApts, walkIns, queueMap, user]);
+  const items: OPDItem[] = useMemo(() => todayApts.map(a => {
+    const pid = aptDerivedId(a);
+    const p = patients.find(x => x.id === pid);
+    return {
+      key: `apt-${a.id}`,
+      aptId: a.id,
+      queueId: null,
+      patientId: pid,
+      name: a.patientName,
+      reason: a.reason ?? '',
+      time: a.time ?? null,
+      clinicName: a.clinicName ?? null,
+      token: a.token ?? null,
+      status: FROM_SERVER[a.status] ?? 'scheduled',
+      assignedDoctor: a.doctorName ?? null,
+      assignedNurse: p?.assignedNurseName ?? null,
+      phone: a.patientPhone,
+      mrn: a.mrn || p?.mrn,
+      age: a.patientAge ?? p?.age ?? null,
+      gender: a.patientGender ?? p?.gender,
+      checkedInAt: a.checkedInAt ?? null,
+      source: sourceOf(a.id),
+    };
+  }), [todayApts, patients]);
 
   // In a clinic with several doctors, a doctor sees their own patients first;
   // the manager and reception always see everyone.
@@ -156,60 +139,42 @@ export default function OPDQueuePage() {
     .filter(i => !clinicFilter || i.clinicName === clinicFilter);
 
   const scheduled   = visible.filter(i => i.status === 'scheduled');
-  const waiting     = visible.filter(i => i.status === 'waiting');
+  const waiting     = visible.filter(i => i.status === 'waiting').sort((a, b) => (a.token ?? 999) - (b.token ?? 999));
   const inProgress  = visible.filter(i => i.status === 'in-progress');
   const done        = visible.filter(i => i.status === 'completed' || i.status === 'no-show');
   const totalActive = waiting.length + inProgress.length;
   const atLimit     = avail ? totalActive >= avail.maxPatients : false;
 
-  // ── Status actions ────────────────────────────────────────────────────────
+  // ── Status actions — saved on the server, so every device sees them ─────
+  function setStatus(item: OPDItem, status: AppointmentStatus) {
+    if (item.aptId) updateAppointment(item.aptId, { status });
+  }
+
   function checkIn(item: OPDItem) {
     if (atLimit) { showToast(`Queue full — max ${avail!.maxPatients} patients`, 'warning'); return; }
-    if (item.queueId) {
-      // Already in queue, just update status
-      setQueue(queue.map(q => q.id === item.queueId ? { ...q, status: 'waiting' } : q));
-      return;
-    }
-    const token = useAppStore.getState().queue.length + 1;  // read live state, not stale closure
-    const qEntry: QueueEntry = {
-      id: `Q${Date.now()}`,
-      patientId: item.patientId,
-      patientName: item.name,
-      reason: item.reason,
-      token,
-      status: 'waiting',
-      waitMins: 0,
-      registeredAt: new Date().toISOString(),
-      assignedDoctor: item.assignedDoctor ?? user?.name,
-    };
-    setQueue([...queue, qEntry]);
-    // Persist to backend so status survives refresh / other devices
-    if (item.aptId) updateAppointment(item.aptId, { status: 'checked-in' as AppointmentStatus });
-    showToast(`${item.name} checked in — Token ${token}`, 'success');
+    setStatus(item, 'checked-in');
+    showToast(`${item.name} checked in — token is being issued`, 'success');
   }
 
   function markNoShow(item: OPDItem) {
-    if (item.queueId) {
-      setQueue(queue.map(q => q.id === item.queueId ? { ...q, status: 'no-show' } : q));
-    }
-    if (item.aptId) updateAppointment(item.aptId, { status: 'no-show' });
-    showToast(`Marked as No Show`, 'info');
+    setStatus(item, 'no-show');
+    showToast('Marked as no-show — use Undo if that was a mistake', 'info');
   }
 
   function markDone(item: OPDItem) {
-    if (item.queueId) {
-      setQueue(queue.map(q => q.id === item.queueId ? { ...q, status: 'completed' } : q));
-    }
-    if (item.aptId) updateAppointment(item.aptId, { status: 'completed' });
+    setStatus(item, 'completed');
     showToast(`${item.name} marked as done`, 'success');
+  }
+
+  function undo(item: OPDItem) {
+    setStatus(item, item.checkedInAt ? 'checked-in' : 'scheduled');
+    showToast(`${item.name} is back in the queue`, 'info');
   }
 
   function addWalkin(info: { name: string; age?: number; gender?: 'M' | 'F' | 'Other'; phone?: string; email?: string; reason: string }) {
     if (atLimit) { showToast(`Queue full — max ${avail!.maxPatients} patients`, 'warning'); return; }
-    const token = useAppStore.getState().queue.length + 1;  // live state, not stale closure
     const wiId = `WI${Date.now()}`;
-
-    // Create a proper patient record so "Consult" works from anywhere
+    // A proper patient record (the server gives it an MRN) so "Consult" works from anywhere
     upsertPatient({
       id: wiId,
       name: info.name,
@@ -226,37 +191,25 @@ export default function OPDQueuePage() {
       clinicId: avail?.clinicId ?? '',
       allergies: [],
     });
-
-    const qEntry: QueueEntry = {
-      id: `Q${Date.now()}`,
-      patientId: wiId,
-      patientName: info.name,
-      reason: info.reason,
-      token,
-      status: 'waiting',
-      waitMins: 0,
-      registeredAt: new Date().toISOString(),
-      assignedDoctor: user?.name,
-    };
-    setQueue([...queue, qEntry]);
-
+    // Here now: checked in straight away; the server issues the token.
     addAppointment({
-      id: `APT-WI-${Date.now()}`,   // distinct from patientId so queue filter doesn't exclude the walk-in
+      id: `APT-WI-${Date.now()}`,
       patientId: wiId,
       patientName: info.name,
       patientAge: info.age,
       patientGender: info.gender,
+      patientPhone: info.phone || undefined,
       clinicId: avail?.clinicId ?? '',
       clinicName: avail?.clinicName ?? '',
-      doctorId: undefined,
+      doctorId: typeof user?.id === 'number' ? user.id : undefined,
       doctorName: user?.name ?? '',
       date: todayDateStr,
       time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }),
       reason: info.reason || 'Walk-in',
-      status: 'scheduled',
+      status: 'checked-in',
       createdAt: new Date().toISOString(),
     } as AppointmentEntry);
-    showToast(`Walk-in added — Token ${token}`, 'success');
+    showToast(`${info.name} added — token is being issued`, 'success');
     setShowAddWalkin(false);
   }
 
@@ -265,7 +218,8 @@ export default function OPDQueuePage() {
     showToast(`Assigned to ${nurseName}`, 'success');
   }
 
-  // If patient doesn't exist yet (booking-derived, no patient record), create one on the fly
+  // A booking with no patient record yet gets one now, tied to the appointment,
+  // so the saved consultation marks this visit done on every device.
   function goConsult(item: OPDItem) {
     const exists = patients.some(p => p.id === item.patientId);
     if (!exists) {
@@ -276,115 +230,75 @@ export default function OPDQueuePage() {
         age: apt?.patientAge ?? 0,
         gender: (apt?.patientGender as 'M' | 'F' | 'Other') ?? 'M',
         mrn: tempMrn(),
-        phone: '',
+        phone: apt?.patientPhone ?? '',
         status: 'OPD',
         priority: 'Stable',
-        clinicId: avail?.clinicId ?? apt?.clinicId ?? '',
+        clinicId: apt?.clinicId ?? avail?.clinicId ?? '',
         attendingDoctor: user?.name,
         attendingDoctorId: typeof user?.id === 'number' ? user.id : undefined,
         diagnosis: item.reason,
         allergies: [],
       });
+      if (item.aptId && !item.aptId.startsWith('BR-')) updateAppointment(item.aptId, { patientId: item.patientId });
     }
     navigate(`/app/consult/${item.patientId}`);
   }
 
-  // Confirm a pending booking request → creates patient record + moves to Waiting queue
+  // Doctor starts the consultation: the patient is "with the doctor" for everyone.
+  function startConsult(item: OPDItem) {
+    if (item.status === 'scheduled' && atLimit) { showToast(`Queue full — max ${avail!.maxPatients} patients`, 'warning'); return; }
+    if (item.status !== 'in-progress') setStatus(item, 'in-consult');
+    goConsult(item);
+  }
+
+  // Confirm a pending booking request — it becomes a scheduled appointment.
   function confirmBooking(item: OPDItem) {
     const bookingId = item.aptId?.replace('BR-', '');
-    if (!bookingId) return;
-    if (atLimit) { showToast(`Queue full — max ${avail!.maxPatients} patients`, 'warning'); return; }
-
-    const stablePatientId = `BR-${bookingId}`;
-    const apt = appointments.find(a => a.id === item.aptId);
-
-    // Create a real patient record so consult works without "patient not found"
-    upsertPatient({
-      id: stablePatientId,
-      name: item.name,
-      age: apt?.patientAge ?? 0,
-      gender: (apt?.patientGender as 'M' | 'F' | 'Other') ?? 'M',
-      mrn: tempMrn(),
-      phone: item.phone ?? '',
-      status: 'OPD',
-      priority: 'Stable',
-      diagnosis: item.reason,
-      attendingDoctor: user?.name,
-      attendingDoctorId: typeof user?.id === 'number' ? user.id : undefined,
-      clinicId: avail?.clinicId ?? apt?.clinicId ?? '',
-      allergies: [],
-    });
-
-    const token = queue.length + 1;
-    setQueue([...queue, {
-      id: `Q${Date.now()}`,
-      patientId: stablePatientId,
-      patientName: item.name,
-      reason: item.reason,
-      token,
-      status: 'waiting',
-      waitMins: 0,
-      registeredAt: new Date().toISOString(),
-      assignedDoctor: user?.name,
-    } as QueueEntry]);
-
-    // Confirm on backend (fire-and-forget; refreshAppointments removes the BR- entry)
-    if (isApiEnabled()) {
-      api.patch(`/booking-requests/${bookingId}`, { status: 'confirmed' })
-        .then(() => refreshAppointments())
-        .catch(() => {});
-    }
-    showToast(`${item.name} confirmed — Token ${token}`, 'success');
+    if (!bookingId || !isApiEnabled()) return;
+    api.patch(`/booking-requests/${bookingId}`, { status: 'confirmed' })
+      .then(() => { showToast(`${item.name} confirmed — check them in when they arrive`, 'success'); return refreshAppointments(); })
+      .catch(e => showToast(e instanceof Error ? e.message : 'Could not confirm', 'error'));
   }
 
   // Cancel a pending booking request
   function cancelBooking(item: OPDItem) {
     const bookingId = item.aptId?.replace('BR-', '');
-    if (!bookingId) return;
-    if (isApiEnabled()) {
-      api.patch(`/booking-requests/${bookingId}`, { status: 'cancelled' })
-        .then(() => refreshAppointments())
-        .catch(() => {});
-    } else {
-      refreshAppointments();
-    }
-    showToast('Booking cancelled', 'info');
+    if (!bookingId || !isApiEnabled()) return;
+    api.patch(`/booking-requests/${bookingId}`, { status: 'cancelled' })
+      .then(() => { showToast('Booking cancelled', 'info'); return refreshAppointments(); })
+      .catch(e => showToast(e instanceof Error ? e.message : 'Could not cancel', 'error'));
   }
 
-  // Start consult for a confirmed scheduled appointment (doctor-only)
-  // Adds to queue as in-progress, then opens consult
-  function startConsult(item: OPDItem) {
-    if (!item.queueId) {
-      if (atLimit) { showToast(`Queue full — max ${avail!.maxPatients} patients`, 'warning'); return; }
-      const token = queue.length + 1;
-      setQueue([...queue, {
-        id: `Q${Date.now()}`,
-        patientId: item.patientId,
-        patientName: item.name,
-        reason: item.reason,
-        token,
-        status: 'in-progress',
-        waitMins: 0,
-        registeredAt: new Date().toISOString(),
-        assignedDoctor: item.assignedDoctor ?? user?.name,
-      } as QueueEntry]);
-      if (item.aptId) updateAppointment(item.aptId, { status: 'checked-in' as AppointmentStatus });
-      showToast(`${item.name} — Token ${token}`, 'success');
-    }
-    goConsult(item);
-  }
+  // One list, in the order patients will be seen: waiting (by token), then booked (by time).
+  const isReception = user?.role === 'receptionist';
+  const next = [...waiting, ...scheduled];
+  const [showDone, setShowDone] = useState(false);
 
   return (
-    <div className="p-4 md:p-6 space-y-5">
+    <div className="p-4 md:p-6 space-y-4 max-w-3xl">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Today's OPD</h1>
           <p className="text-sm text-slate-500">
-            {scheduled.length} scheduled · {waiting.length} waiting · {inProgress.length} in consult · {done.length} done
+            {inProgress.length ? `${inProgress.length} with you · ` : ''}{next.length} to see · {done.length} done
+            {refreshing && <RefreshCw className="inline w-3 h-3 ml-2 animate-spin text-slate-400" />}
           </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {isReception && (
+            <button onClick={openQuickRegister} className="btn-secondary btn-sm"><UserPlus className="w-4 h-4" /> Register</button>
+          )}
+          <button
+            onClick={() => { if (atLimit) { showToast(`Queue full — max ${avail!.maxPatients} patients`, 'warning'); return; } setShowAddWalkin(true); }}
+            className="btn-primary btn-sm"><Plus className="w-4 h-4" /> Walk-in</button>
+        </div>
+      </div>
+
+      {(clinicNames.length > 1 || (isDoctor && otherDoctors)) && (
+        <div className="flex flex-wrap gap-2">
           {clinicNames.length > 1 && (
-            <div className="mt-2 mr-2 inline-flex flex-wrap gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Clinic">
+            <div className="inline-flex flex-wrap gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Clinic">
               {['', ...clinicNames].map(n => (
                 <button key={n || 'all'} type="button" aria-pressed={clinicFilter === n} onClick={() => setClinicFilter(n)}
                   className={`px-3 py-1 rounded-lg text-xs font-semibold ${clinicFilter === n ? 'bg-white shadow-sm text-teal-700' : 'text-slate-500'}`}>
@@ -394,393 +308,162 @@ export default function OPDQueuePage() {
             </div>
           )}
           {isDoctor && otherDoctors && (
-            <div className="mt-2 inline-flex gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Whose patients">
-              {(['mine', 'all'] as const).map(s => (
-                <button key={s} type="button" aria-pressed={scope === s} onClick={() => setScope(s)}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold ${scope === s ? 'bg-white shadow-sm text-teal-700' : 'text-slate-500'}`}>
-                  {s === 'mine' ? 'My patients' : 'All doctors'}
+            <div className="inline-flex gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Whose patients">
+              {(['mine', 'all'] as const).map(sc => (
+                <button key={sc} type="button" aria-pressed={scope === sc} onClick={() => setScope(sc)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold ${scope === sc ? 'bg-white shadow-sm text-teal-700' : 'text-slate-500'}`}>
+                  {sc === 'mine' ? 'My patients' : 'All doctors'}
                 </button>
               ))}
             </div>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => doRefresh(false)}
-            disabled={refreshing}
-            className="btn-secondary btn-sm"
-            title="Refresh"
-          >
-            <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
-          </button>
-          <button onClick={openQuickRegister} className="btn-secondary btn-sm flex items-center gap-2">
-            <UserPlus className="w-4 h-4" /> Register Patient
-          </button>
-          <button
-            onClick={() => {
-              if (atLimit) { showToast(`Queue full — max ${avail!.maxPatients} patients`, 'warning'); return; }
-              setShowAddWalkin(true);
-            }}
-            className={cn('btn-sm flex items-center gap-2', atLimit ? 'btn-secondary text-amber-600 border-amber-300' : 'btn-primary')}
-          >
-            {atLimit ? <AlertTriangle className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            {atLimit ? 'Queue Full' : 'Add Walk-in'}
-          </button>
-        </div>
-      </div>
+      )}
 
-      {/* Debug panel — visible only when ?debug=1 in URL */}
+      {atLimit && (
+        <div className="rounded-xl px-4 py-2.5 border border-red-200 bg-red-50 text-sm text-red-700 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4" /> Today's limit of {avail!.maxPatients} patients is reached.
+        </div>
+      )}
+
       {typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1' && (
         <DebugPanel todayApts={todayApts} queue={queue} items={items} todayDateStr={todayDateStr} />
       )}
 
-      {/* Availability banner */}
-      {avail ? (
-        <div className="rounded-2xl p-4 flex items-center gap-4 flex-wrap"
-          style={{ background: 'linear-gradient(135deg, #0d948815, #0d948805)', border: '1.5px solid #0d948830' }}>
-          <div className="w-10 h-10 rounded-xl bg-teal-500 flex items-center justify-center flex-shrink-0">
-            <Building2 className="w-5 h-5 text-white" />
-          </div>
+      {/* With the doctor now */}
+      {inProgress.map(item => (
+        <div key={item.key} className="rounded-2xl border-2 border-teal-500 bg-teal-50/60 p-4 flex items-center gap-3">
+          <span className="relative flex h-3 w-3 flex-none"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75" /><span className="relative inline-flex rounded-full h-3 w-3 bg-teal-500" /></span>
           <div className="flex-1 min-w-0">
-            <div className="font-bold text-teal-800 text-sm">{avail.clinicName}</div>
-            <div className="text-xs text-teal-600">{avail.startTime} – {avail.endTime}</div>
+            <div className="text-[11px] font-bold uppercase tracking-wide text-teal-700">With {isReception ? 'the doctor' : 'you'} now{item.token ? ` · Token ${item.token}` : ''}</div>
+            <PatientLine item={item} />
           </div>
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <div className="text-2xl font-black text-slate-900 leading-none">
-                {totalActive}<span className="text-sm font-normal text-slate-400">/{avail.maxPatients}</span>
-              </div>
-              <div className="text-[10px] text-slate-500 uppercase tracking-wider">active</div>
-            </div>
-            <div className="w-16 h-2 rounded-full bg-slate-200 overflow-hidden">
-              <div className={cn('h-full rounded-full transition-all',
-                atLimit ? 'bg-red-500' : totalActive / avail.maxPatients > 0.75 ? 'bg-amber-400' : 'bg-teal-500')}
-                style={{ width: `${Math.min((totalActive / avail.maxPatients) * 100, 100)}%` }} />
-            </div>
-          </div>
-          {atLimit && (
-            <div className="flex items-center gap-1.5 bg-red-50 text-red-700 text-xs font-semibold px-3 py-1.5 rounded-xl border border-red-200">
-              <AlertTriangle className="w-3.5 h-3.5" /> Queue full
+          {!isReception && (
+            <div className="flex gap-2 flex-none">
+              <button onClick={() => markDone(item)} className="btn-secondary btn-sm" title="Finished without a prescription">Done</button>
+              <button onClick={() => goConsult(item)} className="btn-primary btn-sm"><Stethoscope className="w-4 h-4" /> Continue</button>
             </div>
           )}
         </div>
-      ) : (
-        (user?.role === 'receptionist' || user?.role === 'clinic_admin') && (
-          <div className="rounded-2xl p-4 border-2 border-dashed border-amber-200 bg-amber-50 flex items-center gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-500 flex-shrink-0" />
-            <div className="text-sm text-amber-700">
-              <span className="font-semibold">Doctor hasn't set today's clinic yet.</span>
-              {user?.role === 'clinic_admin' && <span> Go to Dashboard → Set Today's Clinic.</span>}
-            </div>
-          </div>
-        )
-      )}
+      ))}
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { label: 'Scheduled', value: scheduled.length,  icon: CalendarCheck, color: 'text-blue-600 bg-blue-50' },
-          { label: 'Waiting',   value: waiting.length,    icon: Clock,         color: 'text-amber-600 bg-amber-50' },
-          { label: 'In Consult',value: inProgress.length, icon: Stethoscope,   color: 'text-teal-600 bg-teal-50' },
-          { label: 'Done',      value: done.length,       icon: UserCheck,     color: 'text-emerald-600 bg-emerald-50' },
-        ].map(s => (
-          <div key={s.label} className="card p-4 flex items-center gap-3">
-            <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0', s.color)}>
-              <s.icon className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-xl font-bold text-slate-900">{s.value}</div>
-              <div className="text-xs text-slate-500">{s.label}</div>
-            </div>
+      {/* Next — waiting first (by token), then booked (by time) */}
+      <div className="card divide-y divide-slate-100">
+        {next.length === 0 ? (
+          <div className="p-8 text-center">
+            <CalendarCheck className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm text-slate-500">No one waiting.</p>
+            <p className="text-xs text-slate-400 mt-1">Patients who book or are registered for today appear here.</p>
           </div>
+        ) : next.map(item => (
+          <OPDRow key={item.key} item={item} now={now} nurses={nurses} isReception={isReception} showClinic={clinicNames.length > 1}
+            onStart={() => (isReception ? checkIn(item) : startConsult(item))}
+            onArrived={() => checkIn(item)} onNoShow={() => markNoShow(item)}
+            onConfirm={() => confirmBooking(item)} onDecline={() => cancelBooking(item)}
+            onAssignNurse={(id, name) => handleAssignNurse(item.patientId, id, name)} />
         ))}
       </div>
 
-      {/* ── Scheduled (not yet checked in) ─────────────────────────────────── */}
-      <Section
-        title={`Scheduled Today (${scheduled.length})`}
-        icon={<CalendarCheck className="w-4 h-4 text-blue-500" />}
-        empty={scheduled.length === 0}
-        emptyText="No pending scheduled appointments"
-      >
-        {scheduled.map((item, i) => (
-          <ScheduledRow
-            key={item.key}
-            item={item}
-            index={i + 1}
-            patient={patients.find(p => p.id === item.patientId)}
-            isReceptionist={user?.role === 'receptionist'}
-            onCheckIn={() => user?.role === 'receptionist' ? checkIn(item) : startConsult(item)}
-            onConfirmBooking={() => confirmBooking(item)}
-            onCancelBooking={() => cancelBooking(item)}
-            onNoShow={() => markNoShow(item)}
-          />
-        ))}
-      </Section>
-
-      {/* ── In Consultation ─────────────────────────────────────────────────── */}
-      {inProgress.length > 0 && (
-        <Section
-          title={`In Consultation (${inProgress.length})`}
-          icon={<span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse" />}
-          titleClass="text-teal-700"
-        >
-          {inProgress.map(item => (
-            <QueueCard
-              key={item.key}
-              item={item}
-              nurses={nurses}
-              isReceptionist={user?.role === 'receptionist'}
-              onConsult={() => goConsult(item)}
-              onAssignNurse={handleAssignNurse}
-              onNoShow={() => markNoShow(item)}
-              onDone={() => markDone(item)}
-            />
-          ))}
-        </Section>
-      )}
-
-      {/* ── Waiting ─────────────────────────────────────────────────────────── */}
-      <Section
-        title={`Waiting (${waiting.length})`}
-        icon={<Clock className="w-4 h-4 text-amber-500" />}
-        empty={waiting.length === 0}
-        emptyText="No patients waiting"
-      >
-        {waiting.map(item => (
-          <QueueCard
-            key={item.key}
-            item={item}
-            nurses={nurses}
-            isReceptionist={user?.role === 'receptionist'}
-            onConsult={() => goConsult(item)}
-            onAssignNurse={handleAssignNurse}
-            onNoShow={() => markNoShow(item)}
-            onDone={() => markDone(item)}
-          />
-        ))}
-      </Section>
-
-      {/* ── Done ────────────────────────────────────────────────────────────── */}
+      {/* Done today — out of the way */}
       {done.length > 0 && (
-        <Section
-          title={`Completed Today (${done.length})`}
-          icon={<CheckCircle2 className="w-4 h-4 text-emerald-500" />}
-          titleClass="text-slate-500"
-        >
-          {done.map(item => (
-            <QueueCard
-              key={item.key}
-              item={item}
-              nurses={nurses}
-              isReceptionist={user?.role === 'receptionist'}
-              onConsult={() => goConsult(item)}
-              onAssignNurse={handleAssignNurse}
-              onNoShow={() => {}}
-              onDone={() => {}}
-            />
-          ))}
-        </Section>
+        <div>
+          <button type="button" onClick={() => setShowDone(v => !v)} className="text-sm font-semibold text-slate-500 flex items-center gap-1">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Done today ({done.length})
+            <ChevronRight className={cn('w-4 h-4 transition-transform', showDone && 'rotate-90')} />
+          </button>
+          {showDone && (
+            <div className="card divide-y divide-slate-100 mt-2">
+              {done.map(item => (
+                <div key={item.key} className="flex items-center gap-3 px-4 py-2.5">
+                  <div className="flex-1 min-w-0"><PatientLine item={item} compact /></div>
+                  <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', item.status === 'no-show' ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700')}>
+                    {item.status === 'no-show' ? 'No-show' : 'Done'}
+                  </span>
+                  <button onClick={() => undo(item)} className="text-xs text-slate-400 hover:text-slate-700" title="Put back in the queue">Undo</button>
+                  <Link to={`/app/patients/${item.patientId}`} className="text-xs font-semibold text-teal-700">View</Link>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
-      {/* Walk-in modal */}
       {showAddWalkin && <WalkinModal onClose={() => setShowAddWalkin(false)} onAdd={addWalkin} />}
     </div>
   );
 }
 
-// ─── Section wrapper ──────────────────────────────────────────────────────────
+// ─── One patient, one line: name, MRN, age/sex, reason ──────────────────────
 
-function Section({ title, icon, children, empty, emptyText, titleClass }: {
-  title: string; icon?: React.ReactNode; children?: React.ReactNode;
-  empty?: boolean; emptyText?: string; titleClass?: string;
-}) {
+function PatientLine({ item, compact }: { item: OPDItem; compact?: boolean }) {
+  const meta = [item.age ? `${item.age}y` : '', item.gender, item.mrn && !item.mrn.startsWith('TMP-') ? item.mrn : ''].filter(Boolean).join(' · ');
   return (
-    <div>
-      <div className="flex items-center gap-2 mb-3">
-        {icon}
-        <span className={cn('text-sm font-bold text-slate-700', titleClass)}>{title}</span>
+    <div className="min-w-0">
+      <div className="flex items-baseline gap-2 min-w-0">
+        <span className={cn('font-semibold text-slate-900 truncate', compact ? 'text-sm' : '')}>{item.name}</span>
+        {meta && <span className="text-xs text-slate-500 flex-none">{meta}</span>}
       </div>
-      {empty ? (
-        <div className="card p-6 text-center text-slate-400 text-sm">{emptyText}</div>
-      ) : (
-        <div className="space-y-2">{children}</div>
-      )}
+      {!compact && item.reason && <div className="text-xs text-slate-500 truncate">{item.reason}</div>}
     </div>
   );
 }
 
-// ─── Scheduled row (not yet checked in) ──────────────────────────────────────
+// ─── A row in "Next": token or time, patient, one main action ───────────────
 
-function ScheduledRow({ item, index, patient, isReceptionist, onCheckIn, onNoShow, onConfirmBooking, onCancelBooking }: {
-  item: OPDItem; index: number; patient?: any;
-  isReceptionist?: boolean;
-  onCheckIn: () => void; onNoShow: () => void;
-  onConfirmBooking?: () => void; onCancelBooking?: () => void;
+function OPDRow({ item, now, nurses, isReception, showClinic, onStart, onArrived, onNoShow, onConfirm, onDecline, onAssignNurse }: {
+  item: OPDItem; now: string; nurses: { id: number; name: string }[]; isReception: boolean; showClinic: boolean;
+  onStart: () => void; onArrived: () => void; onNoShow: () => void; onConfirm: () => void; onDecline: () => void;
+  onAssignNurse: (id: number, name: string) => void;
 }) {
-  const isIPD = patient?.status === 'IPD' || patient?.status === 'Critical';
-  const isBR = item.aptId?.startsWith('BR-') ?? false;
+  const [menu, setMenu] = useState(false);
+  const isRequest = item.source === 'request';
+  const waiting = item.status === 'waiting';
+  const waitMins = waiting && item.checkedInAt ? Math.max(0, Math.round((new Date(now).getTime() - new Date(item.checkedInAt).getTime()) / 60000)) : null;
 
   return (
-    <div className={cn(
-      'flex items-center gap-3 p-3 rounded-xl transition-colors',
-      isBR
-        ? 'bg-amber-50 border border-amber-200 hover:shadow-sm'
-        : isIPD ? 'bg-blue-50 border border-blue-200' : 'bg-slate-50 hover:bg-white border border-transparent hover:border-slate-200 hover:shadow-sm'
-    )}>
-      <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-xs font-bold',
-        isBR ? 'bg-amber-100 text-amber-700' : isIPD ? 'bg-blue-100 text-blue-700' : 'bg-teal-100 text-teal-700')}>
-        {item.time ?? index}
+    <div className="flex items-center gap-3 px-4 py-3">
+      <div className={cn('w-12 flex-none text-center rounded-lg py-1.5',
+        waiting ? 'bg-amber-50 text-amber-800' : isRequest ? 'bg-amber-50 text-amber-700' : 'bg-slate-50 text-slate-600')}>
+        {waiting
+          ? <><div className="text-[9px] font-bold uppercase">Token</div><div className="text-base font-black leading-none">{item.token ?? '…'}</div></>
+          : <div className="text-xs font-bold">{item.time ?? '—'}</div>}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-semibold text-slate-800 text-sm">{item.name}</span>
-          {isBR && <span className="text-[10px] font-semibold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">Online Booking</span>}
-          {isIPD && <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-600 text-white">IPD · {patient?.ward}</span>}
-          {item.clinicName && <span className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{item.clinicName}</span>}
-        </div>
-        <div className="text-xs text-slate-500 mt-0.5">
-          {item.reason}{item.time ? ` · ${item.time}` : ''}
-          {isBR && item.phone && <span className="ml-2 text-slate-400">· {item.phone}</span>}
+        <PatientLine item={item} />
+        <div className="text-[11px] mt-0.5 flex flex-wrap gap-x-2">
+          {waitMins != null && <span className={cn('font-semibold', waitMins >= 30 ? 'text-red-600' : 'text-amber-700')}>Waiting {waitMins} min</span>}
+          {!waiting && !isRequest && <span className="text-slate-400">Booked · not arrived</span>}
+          {isRequest && <span className="text-amber-700 font-semibold">Booking request — confirm?</span>}
+          {item.assignedNurse && <span className="text-blue-600">Nurse: {item.assignedNurse}</span>}
+          {showClinic && item.clinicName && <span className="text-slate-400">{item.clinicName}</span>}
         </div>
       </div>
-
-      {/* Pending booking: Confirm + Cancel for everyone */}
-      {isBR ? (
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            onClick={onCancelBooking}
-            className="btn-sm text-xs btn-secondary text-red-500 border-red-200 hover:bg-red-50 flex items-center gap-1"
-          >
-            <XCircle className="w-3.5 h-3.5" /> Cancel
-          </button>
-          <button
-            onClick={onConfirmBooking}
-            className="btn-sm text-xs btn-primary flex items-center gap-1"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" /> Confirm
-          </button>
+      {isRequest ? (
+        <div className="flex gap-1.5 flex-none">
+          <button onClick={onDecline} className="btn-ghost btn-sm text-red-500" title="Decline"><XCircle className="w-4 h-4" /></button>
+          <button onClick={onConfirm} className="btn-primary btn-sm">Confirm</button>
         </div>
       ) : (
-        /* Confirmed appointment: Start (doctor) or Check In (receptionist) */
-        !isReceptionist ? (
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <button onClick={onNoShow} className="btn-sm text-xs text-red-500 border-red-200 hover:bg-red-50 btn-secondary px-2.5 py-1.5" title="No Show">
-              <XCircle className="w-3.5 h-3.5" />
-            </button>
-            <button onClick={onCheckIn}
-              className={cn('btn-sm text-xs flex items-center gap-1.5', isIPD ? 'btn-secondary border-blue-300 text-blue-700' : 'btn-primary')}>
-              {isIPD ? <CheckCircle2 className="w-3.5 h-3.5" /> : <PlayCircle className="w-3.5 h-3.5" />}
-              {isIPD ? 'Round' : 'Start'}
-            </button>
-          </div>
-        ) : (
-          <button onClick={onCheckIn} className="btn-sm text-xs btn-primary flex items-center gap-1.5 flex-shrink-0">
-            <CheckCircle2 className="w-3.5 h-3.5" /> Check In
-          </button>
-        )
-      )}
-    </div>
-  );
-}
-
-// ─── Queue card (waiting / in-progress / done) ────────────────────────────────
-
-interface QueueCardProps {
-  item: OPDItem;
-  nurses: { id: number; name: string }[];
-  isReceptionist?: boolean;
-  onConsult: () => void;
-  onAssignNurse: (patientId: string, nurseId: number, nurseName: string) => void;
-  onNoShow: () => void;
-  onDone: () => void;
-}
-
-function QueueCard({ item, nurses, isReceptionist, onConsult, onAssignNurse, onNoShow, onDone }: QueueCardProps) {
-  const cfg = STATUS_CONFIG[item.status];
-  const [nurseOpen, setNurseOpen] = useState(false);
-  const isDone = item.status === 'completed' || item.status === 'no-show';
-
-  return (
-    <div className="card p-4 flex items-start gap-3 hover:shadow-md transition-shadow">
-      {/* Token */}
-      <div className={cn('w-10 h-10 rounded-full flex items-center justify-center text-sm font-black flex-shrink-0',
-        item.status === 'in-progress' ? 'bg-teal-500 text-white' :
-        item.status === 'waiting' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500')}>
-        {item.token ?? '—'}
-      </div>
-
-      {/* Info */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-bold text-slate-900">{item.name}</span>
-          <span className={cn('text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1', cfg.color)}>
-            <span className={cn('w-1.5 h-1.5 rounded-full', cfg.dot)} />
-            {cfg.label}
-          </span>
-        </div>
-        {item.reason && <div className="text-sm text-slate-500 mt-0.5 truncate">{item.reason}</div>}
-        <div className="flex items-center gap-2 mt-1 flex-wrap">
-          {item.assignedDoctor && <span className="text-xs text-slate-400">{item.assignedDoctor}</span>}
-          {item.time && <span className="text-xs text-slate-400">· {item.time}</span>}
-          {item.assignedNurse ? (
-            <span className="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full flex items-center gap-1">
-              <User2 className="w-3 h-3" /> {item.assignedNurse}
-            </span>
-          ) : nurses.length > 0 && !isDone && !isReceptionist && (
-            <button onClick={() => setNurseOpen(v => !v)}
-              className="text-xs text-slate-400 hover:text-blue-600 flex items-center gap-1 transition-colors">
-              <User2 className="w-3 h-3" /> Assign nurse
-            </button>
+        <div className="flex items-center gap-1 flex-none relative">
+          {isReception && waiting
+            ? <span className="text-xs font-semibold text-amber-800 px-2">{item.token ? `Token ${item.token}` : 'Issuing…'}</span>
+            : <button onClick={onStart} className="btn-primary btn-sm">{isReception ? 'Check in' : <><PlayCircle className="w-4 h-4" /> Start</>}</button>}
+          <button onClick={() => setMenu(m => !m)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400" aria-label="More">⋯</button>
+          {menu && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
+              <div className="absolute right-0 top-full mt-1 z-20 w-48 bg-white border border-slate-200 rounded-xl shadow-xl py-1 text-sm">
+                {!waiting && !isReception && <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { setMenu(false); onArrived(); }}>Arrived — give token</button>}
+                <button className="w-full text-left px-3 py-2 hover:bg-slate-50 text-red-600" onClick={() => { setMenu(false); onNoShow(); }}>Didn't come (no-show)</button>
+                {nurses.map(n => (
+                  <button key={n.id} className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { setMenu(false); onAssignNurse(n.id, n.name); }}>Assign nurse: {n.name}</button>
+                ))}
+                <Link to={`/app/patients/${item.patientId}`} className="block px-3 py-2 hover:bg-slate-50" onClick={() => setMenu(false)}>Open record</Link>
+              </div>
+            </>
           )}
         </div>
-        {nurseOpen && !isDone && (
-          <div className="mt-2 flex gap-1.5 flex-wrap">
-            {nurses.map(n => (
-              <button key={n.id} onClick={() => {
-                onAssignNurse(item.patientId, n.id, n.name);
-                setNurseOpen(false);
-              }} className="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg hover:bg-blue-100 transition-colors">
-                {n.name}
-              </button>
-            ))}
-            <button onClick={() => setNurseOpen(false)} className="text-xs text-slate-400 px-2 py-1">Cancel</button>
-          </div>
-        )}
-      </div>
-
-      {/* Actions */}
-      <div className="flex items-center gap-1.5 flex-shrink-0 mt-0.5">
-        {isDone ? (
-          <Link to={`/app/patients/${item.patientId}`} className="btn-secondary btn-sm text-xs">
-            View Record
-          </Link>
-        ) : isReceptionist ? (
-          <span className={cn('text-xs font-medium px-3 py-1.5 rounded-full', cfg.color)}>
-            Token {item.token}
-          </span>
-        ) : (
-          <>
-            {item.status === 'waiting' && (
-              <button onClick={onDone} title="Mark Done"
-                className="btn-secondary btn-sm text-emerald-600 border-emerald-200 hover:bg-emerald-50 px-2">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-            {(item.status === 'waiting' || item.status === 'in-progress') && (
-              <button onClick={onNoShow} title="No Show"
-                className="btn-secondary btn-sm text-red-500 border-red-200 hover:bg-red-50 px-2">
-                <XCircle className="w-3.5 h-3.5" />
-              </button>
-            )}
-            <button onClick={onConsult} className="btn-primary btn-sm">
-              <Stethoscope className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Consult</span>
-              <ChevronRight className="w-3 h-3" />
-            </button>
-          </>
-        )}
-      </div>
+      )}
     </div>
   );
 }
