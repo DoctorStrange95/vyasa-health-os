@@ -9,6 +9,7 @@ import { api, isApiEnabled } from '@/lib/api';
 import { cn, localDate, localDateOffset } from '@/lib/utils';
 import type { AppointmentEntry, AppointmentStatus } from '@/types';
 import { tempMrn } from '@/lib/mrn';
+import { JitsiHostHint } from '@/components/JitsiHostHint';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -419,6 +420,7 @@ export default function OPDQueuePage() {
                   <div className="flex-1 min-w-[14rem] space-y-1.5">
                     <PatientLine item={item} big />
                     <ContextChips c={c} />
+                    {item.consult === 'video' && !isReception && <JitsiHostHint link={item.meetLink} />}
                   </div>
                   {!isReception && (
                     <div className="flex gap-2">

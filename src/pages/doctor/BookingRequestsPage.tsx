@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video } from 'lucide-react';
 import SchedulerPage from './SchedulerPage';
 import { NearbyRequests } from '@/components/doctor/NearbyRequests';
+import { JitsiHostHint } from '@/components/JitsiHostHint';
 
 interface BookingRequest {
   id: number;
@@ -20,7 +21,9 @@ interface BookingRequest {
   notes: string;
   created_at: string;
   confirmed_at: string | null;
-  consultation_type?: 'offline' | 'video';
+  consultation_type?: 'offline' | 'video' | 'phone';
+  /** The video room for this booking (doctor's own Meet link, or a Jitsi room made for it). */
+  meeting_link?: string | null;
   /** Booked from the patient's own Vyasa account. */
   account_id?: number | null;
   profile_allergies?: string[] | null;
@@ -273,6 +276,11 @@ export default function BookingRequestsPage() {
                             <Video className="w-3 h-3" /> Video
                           </span>
                         )}
+                        {req.consultation_type === 'phone' && (
+                          <span className="ml-1 inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 bg-sky-100 border border-sky-200 rounded-full px-2 py-0.5">
+                            <Phone className="w-3 h-3" /> Phone call
+                          </span>
+                        )}
                       </div>
                     )}
                     <div className="flex items-center gap-1.5">
@@ -323,14 +331,17 @@ export default function BookingRequestsPage() {
                     )}
                     {req.status === 'confirmed' && (
                       <>
-                        {req.consultation_type === 'video' && myMeetLink && (
-                          <a href={myMeetLink} target="_blank" rel="noopener noreferrer"
+                        {/* The booking's own room first (a Jitsi room is made when no Meet link is set) */}
+                        {req.consultation_type === 'video' && (req.meeting_link || myMeetLink) && !outcome?.final && (
+                          <a href={req.meeting_link || myMeetLink} target="_blank" rel="noopener noreferrer"
+                            title={(req.meeting_link || '').includes('meet.jit.si') ? "Join first and tap 'Log-in' once — Jitsi starts the call when the host arrives; the patient waits until then" : undefined}
                             className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg no-underline"
-                            style={{ background: '#eef2ff', color: '#4338ca' }}>
-                            <Video className="w-3.5 h-3.5" /> Join Meet
+                            style={{ background: '#4338ca', color: '#fff' }}>
+                            <Video className="w-3.5 h-3.5" /> Join video call
                           </a>
                         )}
-                        {req.consultation_type === 'video' && !myMeetLink && (
+                        {req.consultation_type === 'video' && !outcome?.final && <JitsiHostHint link={req.meeting_link} className="w-full order-last" />}
+                        {req.consultation_type === 'video' && !req.meeting_link && !myMeetLink && (
                           <a href="/app/profile" className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg no-underline"
                             style={{ background: '#fef9c3', color: '#854d0e' }}>
                             <Video className="w-3.5 h-3.5" /> Add Meet Link

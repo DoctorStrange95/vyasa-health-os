@@ -285,7 +285,7 @@ export function MyCareRequests() {
             {r.mode === 'phone' && <div className="text-xs text-slate-600">On your registered mobile number — keep your phone with you.</div>}
             <div className="flex flex-wrap gap-3 mt-1">
               {r.mode === 'video' && r.meetingLink && (
-                <a href={r.meetingLink} target="_blank" rel="noreferrer" className="btn-primary btn-sm"><Video className="w-3.5 h-3.5" /> Join video call</a>
+                <a href={r.meetingLink} target="_blank" rel="noreferrer" className="btn-primary btn-sm" title="If it says the meeting hasn't started, keep the page open — it starts when the doctor joins"><Video className="w-3.5 h-3.5" /> Join video call</a>
               )}
               {r.accepted.clinicPhone && <a href={`tel:${r.accepted.clinicPhone}`} className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"><Phone className="w-3 h-3" />Call clinic</a>}
               {(r.mode ?? 'clinic') === 'clinic' && (r.accepted.lat != null || r.accepted.clinicAddress) && (

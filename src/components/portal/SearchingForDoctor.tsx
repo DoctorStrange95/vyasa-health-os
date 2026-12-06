@@ -99,7 +99,10 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
           </div>
           <div className="grid grid-cols-2 gap-2">
             {req.mode === 'video' ? (
-              <a href={req.meetingLink || '#'} target="_blank" rel="noreferrer" className="btn-primary justify-center col-span-2"><Video className="w-4 h-4" /> Join video call</a>
+              <>
+                <a href={req.meetingLink || '#'} target="_blank" rel="noreferrer" className="btn-primary justify-center col-span-2"><Video className="w-4 h-4" /> Join video call</a>
+                <p className="col-span-2 text-[11px] text-slate-500 text-center">If it says the meeting hasn't started, keep that page open — it starts as soon as the doctor joins.</p>
+              </>
             ) : req.mode === 'phone' ? (
               a.clinicPhone ? <a href={`tel:${a.clinicPhone}`} className="btn-secondary justify-center col-span-2"><Phone className="w-4 h-4" /> Call the clinic if you miss the call</a> : null
             ) : <>

@@ -4,6 +4,7 @@ import { CheckCircle2, Clock, Loader2, MapPin, Phone, Stethoscope, Video, X } fr
 import { api } from '@/lib/api';
 import { time12 } from '@/lib/portal';
 import { onRealtime } from '@/lib/socket';
+import { JitsiHostHint } from '@/components/JitsiHostHint';
 import { cn } from '@/lib/utils';
 
 interface NearbyRequest {
@@ -114,6 +115,7 @@ export function IncomingCareRequest() {
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               {result.data.mode === 'video' && result.data.meetingLink && <a href={result.data.meetingLink} target="_blank" rel="noreferrer" className="btn-primary inline-flex"><Video className="w-4 h-4" /> Join video call</a>}
+              <JitsiHostHint link={result.data.meetingLink} className="w-full" />
               {result.data.patientPhone && <a href={`tel:${result.data.patientPhone}`} className={result.data.mode === 'phone' ? 'btn-primary inline-flex' : 'btn-secondary inline-flex'}><Phone className="w-4 h-4" /> {result.data.mode === 'phone' ? 'Call patient' : result.data.patientPhone}</a>}
             </div>
           </> : <>
