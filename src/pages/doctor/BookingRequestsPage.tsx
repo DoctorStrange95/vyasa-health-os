@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { api } from '@/lib/api';
 import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video } from 'lucide-react';
 import SchedulerPage from './SchedulerPage';
+import { NearbyRequests } from '@/components/doctor/NearbyRequests';
 
 interface BookingRequest {
   id: number;
@@ -156,6 +157,9 @@ export default function BookingRequestsPage() {
           <RefreshCw className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Patients nearby asking for a doctor — first to accept gets the visit */}
+      <NearbyRequests onAccepted={() => load()} />
 
       {/* Tabs */}
       <div className="flex gap-1 bg-slate-100 rounded-xl p-1 mb-6">

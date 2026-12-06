@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { BLOOD_GROUPS, RELATION_LABEL, portalApi, type PatientProfile, type PortalMe, type Relation } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
-import { MyAppointments, MyRecords } from '@/components/portal/PatientActivity';
+import { MyAppointments, MyCareRequests, MyRecords } from '@/components/portal/PatientActivity';
 
 const SEX_LABEL = { M: 'Male', F: 'Female', Other: 'Other' } as const;
 
@@ -52,11 +52,11 @@ export default function PatientHomePage() {
             <div className="font-bold text-slate-900 mt-2">Book a doctor</div>
             <div className="text-xs text-slate-500 mt-0.5">Find by speciality or city and book a visit</div>
           </Link>
-          <div className="card p-4 opacity-70">
-            <MapPin className="w-6 h-6 text-slate-400" />
-            <div className="font-bold text-slate-700 mt-2">Ask nearby doctors</div>
-            <div className="text-xs text-slate-500 mt-0.5">Coming soon</div>
-          </div>
+          <Link to="/patient/ask" className="card p-4 hover:border-teal-300 transition-colors">
+            <MapPin className="w-6 h-6 text-teal-600" />
+            <div className="font-bold text-slate-900 mt-2">Ask nearby doctors</div>
+            <div className="text-xs text-slate-500 mt-0.5">Send your problem — the first doctor near you to accept gives you a time</div>
+          </Link>
           <div className="card p-4 opacity-70">
             <Video className="w-6 h-6 text-slate-400" />
             <div className="font-bold text-slate-700 mt-2">Video consultation</div>
@@ -64,6 +64,7 @@ export default function PatientHomePage() {
           </div>
         </div>
 
+        {me && <MyCareRequests />}
         {me && <MyAppointments profiles={profiles} />}
         {me && <MyRecords profiles={profiles} />}
         <section className="card p-4 sm:p-5">

@@ -133,3 +133,18 @@ export function time12(t: string): string {
   if (Number.isNaN(h)) return t;
   return `${((h + 11) % 12) + 1}:${String(m ?? 0).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 }
+
+// ─── Ask nearby doctors (in person) ──────────────────────────────────────────
+export type CareWindow = 'morning' | 'afternoon' | 'evening' | 'any';
+export const CARE_WINDOWS: [CareWindow, string][] = [['morning', 'Morning (before 12 pm)'], ['afternoon', 'Afternoon (12–5 pm)'], ['evening', 'Evening (after 5 pm)'], ['any', 'Any time']];
+export interface CareRequest {
+  id: number; status: 'open' | 'accepted' | 'cancelled' | 'expired'; specialty: string; complaint: string; date: string; window: CareWindow;
+  patientName: string; profileId: string | null; createdAt: string; expiresAt: string; sentTo: number; area: string;
+  accepted: { doctorName: string; specialty: string; clinicName: string; clinicAddress: string; clinicPhone: string; time: string; lat: number | null; lng: number | null } | null;
+}
+export const careApi = {
+  create: (b: { profileId: string; specialty: string; complaint: string; date: string; window: CareWindow; lat?: number | null; lng?: number | null; city?: string; pincode?: string; radiusKm: number; maxFee?: number | null }) =>
+    api.post<CareRequest>('/portal/care-requests', b),
+  mine: () => api.get<CareRequest[]>('/portal/care-requests'),
+  cancel: (id: number) => api.post<{ ok: true }>(`/portal/care-requests/${id}/cancel`, {}),
+};

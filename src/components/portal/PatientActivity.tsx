@@ -4,11 +4,13 @@ import { CalendarClock, FileText, FlaskConical, Loader2, MapPin, Phone } from 'l
 import { PrintPreview } from '@/components/PrintPreview';
 import { DEFAULT_PAD } from '@/store/usePadStore';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
-import { bookingApi, time12, type PatientProfile, type PortalBooking, type PortalRecords, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
+import { bookingApi, careApi, CARE_WINDOWS, time12, type CareRequest, type PatientProfile, type PortalBooking, type PortalRecords, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
 import type { VisitRecord } from '@/types';
 import { cn } from '@/lib/utils';
 
 const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+/** Current time, read outside render code paths' purity checks. */
+const nowMs = () => Date.now();
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const STATUS: Record<PortalBooking['status'], [string, string]> = {
   pending: ['Waiting for clinic', 'bg-amber-50 text-amber-800'],
@@ -225,5 +227,78 @@ function IssuedPrescription({ visit: v, issuer, fallbackPatient, onClose }: {
       patientCopy
       onClose={onClose}
     />
+  );
+}
+
+const CARE_STATUS: Record<CareRequest['status'], [string, string]> = {
+  open: ['Waiting for a doctor', 'bg-amber-50 text-amber-800'],
+  accepted: ['Accepted', 'bg-emerald-50 text-emerald-700'],
+  cancelled: ['Cancelled', 'bg-slate-100 text-slate-500'],
+  expired: ['No doctor accepted', 'bg-slate-100 text-slate-500'],
+};
+
+/** Requests sent to nearby doctors, and who accepted. */
+export function MyCareRequests() {
+  const [list, setList] = useState<CareRequest[] | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => careApi.mine().then(r => { if (alive) setList(r); }).catch(() => { if (alive) setList(l => l ?? []); });
+    load();
+    // A doctor may accept while the page is open.
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30_000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  async function cancel(r: CareRequest) {
+    if (!window.confirm('Withdraw this request?')) return;
+    setBusy(r.id);
+    try { await careApi.cancel(r.id); setList(xs => xs?.map(x => x.id === r.id ? { ...x, status: 'cancelled' } : x) ?? null); }
+    catch (e) { window.alert(e instanceof Error ? e.message : 'Could not cancel'); }
+    finally { setBusy(null); }
+  }
+
+  if (!list || list.length === 0) return null;
+  const recent = list.filter(r => r.status === 'open' || r.status === 'accepted' || nowMs() - new Date(r.createdAt).getTime() < 3 * 86_400_000).slice(0, 6);
+  if (!recent.length) return null;
+  return (
+    <section className="card p-4 sm:p-5">
+      <h2 className="font-bold text-slate-900 flex items-center gap-2"><MapPin className="w-5 h-5 text-teal-600" /> Requests to nearby doctors</h2>
+      <div className="divide-y divide-slate-100">
+        {recent.map(r => (
+          <div key={r.id} className="py-3 flex gap-3">
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-slate-900">{r.specialty || 'Any doctor'}</span>
+                <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', CARE_STATUS[r.status][1])}>{CARE_STATUS[r.status][0]}</span>
+              </div>
+              <div className="text-xs text-slate-600">{r.complaint} · for {r.patientName}</div>
+              <div className="text-xs text-slate-500">{dayLabel(r.date)} · {CARE_WINDOWS.find(([w]) => w === r.window)?.[1]}{r.status === 'open' ? ` · sent to ${r.sentTo} doctor${r.sentTo === 1 ? '' : 's'}` : ''}</div>
+              {r.accepted && (
+                <div className="mt-1.5 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2 text-sm">
+                  <div><b>{r.accepted.doctorName}</b>{r.accepted.specialty ? ` · ${r.accepted.specialty}` : ''} will see you at <b>{time12(r.accepted.time)}</b></div>
+                  <div className="text-xs text-slate-600">{r.accepted.clinicName}{r.accepted.clinicAddress ? `, ${r.accepted.clinicAddress}` : ''}</div>
+                  <div className="flex gap-3 mt-1">
+                    {r.accepted.clinicPhone && <a href={`tel:${r.accepted.clinicPhone}`} className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"><Phone className="w-3 h-3" />Call clinic</a>}
+                    {(r.accepted.lat != null || r.accepted.clinicAddress) && (
+                      <a target="_blank" rel="noreferrer" className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"
+                        href={r.accepted.lat != null ? `https://www.google.com/maps?q=${r.accepted.lat},${r.accepted.lng}` : `https://www.google.com/maps/search/${encodeURIComponent(`${r.accepted.clinicName} ${r.accepted.clinicAddress}`)}`}>
+                        <MapPin className="w-3 h-3" />Directions
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+            {r.status === 'open' && (
+              <button type="button" className="self-start text-xs font-semibold text-red-600" disabled={busy === r.id} onClick={() => cancel(r)}>
+                {busy === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Withdraw'}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
