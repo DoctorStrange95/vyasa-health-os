@@ -1,12 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  Stethoscope, Plus, AlertTriangle, UserPlus, CalendarCheck, RefreshCw, CheckCircle2, XCircle, ChevronRight, Phone, PlayCircle,
+  Stethoscope, Plus, UserPlus, CalendarCheck, RefreshCw, CheckCircle2, XCircle, Phone, PlayCircle,
 } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { api, isApiEnabled } from '@/lib/api';
-import { cn, localDate } from '@/lib/utils';
+import { cn, localDate, localDateOffset } from '@/lib/utils';
 import type { AppointmentEntry, AppointmentStatus } from '@/types';
 import { tempMrn } from '@/lib/mrn';
 
@@ -51,7 +51,7 @@ function sourceOf(id: string): OPDItem['source'] {
 
 export default function OPDQueuePage() {
   const {
-    queue, patients, appointments, todayAvailability,
+    queue, patients, appointments, todayAvailability, visits, vitals,
     staff, assignNurse, showToast, upsertPatient,
     openQuickRegister, refreshAppointments, addAppointment, updateAppointment,
   } = useAppStore();
@@ -269,28 +269,80 @@ export default function OPDQueuePage() {
       .catch(e => showToast(e instanceof Error ? e.message : 'Could not cancel', 'error'));
   }
 
-  // One list, in the order patients will be seen: waiting (by token), then booked (by time).
+  // ── What the doctor needs at a glance ─────────────────────────────────────
   const isReception = user?.role === 'receptionist';
-  const next = [...waiting, ...scheduled];
-  const [showDone, setShowDone] = useState(false);
+  const requests = scheduled.filter(i => i.source === 'request');
+  const booked = scheduled.filter(i => i.source !== 'request');
+  const noShows = done.filter(i => i.status === 'no-show');
+  const finished = done.filter(i => i.status === 'completed');
+  const [filter, setFilter] = useState<'all' | 'waiting' | 'booked' | 'done'>('all');
+
+  const todaysApts = useMemo(() => todayApts.filter(a => a.status !== 'cancelled'), [todayApts]);
+  const stats = useMemo(() => {
+    const mins = (a?: string | null, b?: string | null) => (a && b ? (new Date(b).getTime() - new Date(a).getTime()) / 60000 : null);
+    const waits = todaysApts.map(a => mins(a.checkedInAt, a.startedAt)).filter((x): x is number => x != null && x >= 0);
+    const consults = todaysApts.map(a => mins(a.startedAt, a.completedAt)).filter((x): x is number => x != null && x >= 0);
+    const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
+    return {
+      avgWait: avg(waits), avgConsult: avg(consults),
+      collected: todaysApts.reduce((s, a) => s + (Number(a.amountPaid) || 0), 0),
+      feesDue: todaysApts.reduce((s, a) => s + Math.max(0, (Number(a.consultationFee) || 0) - (Number(a.amountPaid) || 0)), 0),
+    };
+  }, [todaysApts]);
+  const tomorrow = localDateOffset(1);
+  const tomorrowCount = appointments.filter(a => a.date === tomorrow && a.status !== 'cancelled').length;
+  const total = items.filter(i => i.source !== 'request').length;
+  const progress = total ? Math.round((done.length / total) * 100) : 0;
+
+  // Clinical context for a patient: allergies, new or returning, last visit, today's vitals.
+  const contextFor = (item: OPDItem) => {
+    const p = patients.find(x => x.id === item.patientId);
+    const past = (visits[item.patientId] ?? []).filter(v => (v.date ?? '').slice(0, 10) !== todayDateStr)
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+    const v = (vitals[item.patientId] ?? []).find(x => (x.time ?? '').slice(0, 10) === todayDateStr);
+    return {
+      allergies: (p?.allergies ?? []).filter(Boolean) as string[],
+      returning: past.length > 0,
+      lastVisit: past[0] ? { date: past[0].date, dx: past[0].diagnosis } : null,
+      vitals: v ? [v.bp && `BP ${v.bp}`, v.pulse && `P ${v.pulse}`, v.temp && `T ${v.temp}°`, v.spo2 && `SpO₂ ${v.spo2}%`, v.weight && `${v.weight} kg`].filter(Boolean).join(' · ') : '',
+      feeDue: (() => { const a = todaysApts.find(x => x.id === item.aptId); return a ? Math.max(0, (Number(a.consultationFee) || 0) - (Number(a.amountPaid) || 0)) : 0; })(),
+    };
+  };
+
+  const upNext = waiting[0] ?? null;
+  const showWaiting = filter === 'all' || filter === 'waiting';
+  const showBooked = filter === 'all' || filter === 'booked';
+  const showDoneMain = filter === 'done';
+  const nothingToday = items.length === 0;
+
+  const row = (item: OPDItem, highlight = false) => (
+    <OPDRow key={item.key} item={item} now={now} nurses={nurses} isReception={isReception} showClinic={clinicNames.length > 1}
+      ctx={contextFor(item)} highlight={highlight}
+      onStart={() => (isReception ? checkIn(item) : startConsult(item))}
+      onArrived={() => checkIn(item)} onNoShow={() => markNoShow(item)}
+      onConfirm={() => confirmBooking(item)} onDecline={() => cancelBooking(item)}
+      onAssignNurse={(id, name) => handleAssignNurse(item.patientId, id, name)} />
+  );
 
   return (
-    <div className="p-4 md:p-6 space-y-4 max-w-3xl">
+    <div className="p-4 md:p-6 space-y-4">
       {/* Header */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Today's OPD</h1>
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            Today's OPD
+            {refreshing && <RefreshCw className="w-4 h-4 animate-spin text-slate-300" />}
+          </h1>
           <p className="text-sm text-slate-500">
-            {inProgress.length ? `${inProgress.length} with you · ` : ''}{next.length} to see · {done.length} done
-            {refreshing && <RefreshCw className="inline w-3 h-3 ml-2 animate-spin text-slate-400" />}
+            {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
+            {avail ? <> · <span className="font-semibold text-teal-700">{avail.clinicName}</span> {avail.startTime}–{avail.endTime}</> : null}
+            {!avail && isDoctor && <> · <Link to="/app/dashboard" className="text-teal-700 font-semibold">Set today's clinic</Link></>}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {isReception && (
-            <button onClick={openQuickRegister} className="btn-secondary btn-sm"><UserPlus className="w-4 h-4" /> Register</button>
-          )}
-          <button
-            onClick={() => { if (atLimit) { showToast(`Queue full — max ${avail!.maxPatients} patients`, 'warning'); return; } setShowAddWalkin(true); }}
+          <button onClick={() => doRefresh(false)} disabled={refreshing} className="btn-secondary btn-sm" title="Refresh now"><RefreshCw className={cn('w-4 h-4', refreshing && 'animate-spin')} /></button>
+          <button onClick={openQuickRegister} className="btn-secondary btn-sm"><UserPlus className="w-4 h-4" /> Register</button>
+          <button onClick={() => { if (atLimit) { showToast(`Queue full — max ${avail!.maxPatients} patients`, 'warning'); return; } setShowAddWalkin(true); }}
             className="btn-primary btn-sm"><Plus className="w-4 h-4" /> Walk-in</button>
         </div>
       </div>
@@ -301,9 +353,7 @@ export default function OPDQueuePage() {
             <div className="inline-flex flex-wrap gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Clinic">
               {['', ...clinicNames].map(n => (
                 <button key={n || 'all'} type="button" aria-pressed={clinicFilter === n} onClick={() => setClinicFilter(n)}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold ${clinicFilter === n ? 'bg-white shadow-sm text-teal-700' : 'text-slate-500'}`}>
-                  {n || 'All clinics'}
-                </button>
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold ${clinicFilter === n ? 'bg-white shadow-sm text-teal-700' : 'text-slate-500'}`}>{n || 'All clinics'}</button>
               ))}
             </div>
           )}
@@ -311,107 +361,198 @@ export default function OPDQueuePage() {
             <div className="inline-flex gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Whose patients">
               {(['mine', 'all'] as const).map(sc => (
                 <button key={sc} type="button" aria-pressed={scope === sc} onClick={() => setScope(sc)}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold ${scope === sc ? 'bg-white shadow-sm text-teal-700' : 'text-slate-500'}`}>
-                  {sc === 'mine' ? 'My patients' : 'All doctors'}
-                </button>
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold ${scope === sc ? 'bg-white shadow-sm text-teal-700' : 'text-slate-500'}`}>{sc === 'mine' ? 'My patients' : 'All doctors'}</button>
               ))}
             </div>
           )}
         </div>
       )}
 
-      {atLimit && (
-        <div className="rounded-xl px-4 py-2.5 border border-red-200 bg-red-50 text-sm text-red-700 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4" /> Today's limit of {avail!.maxPatients} patients is reached.
+      {/* Day at a glance — tap to filter */}
+      <div className="card p-3 sm:p-4 space-y-3">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {([
+            ['all', 'Today', total, 'text-slate-900', ''],
+            ['waiting', 'Waiting', waiting.length, 'text-amber-700', waiting.length && stats.avgWait != null ? `avg ${stats.avgWait} min` : ''],
+            ['booked', 'Booked', booked.length, 'text-blue-700', requests.length ? `+${requests.length} request${requests.length > 1 ? 's' : ''}` : ''],
+            ['done', 'Done', finished.length, 'text-emerald-700', stats.avgConsult != null ? `avg ${stats.avgConsult} min each` : ''],
+            ['done', 'No-show', noShows.length, 'text-red-600', ''],
+          ] as const).map(([key, label, value, tone, hint], i) => (
+            <button key={i} type="button" onClick={() => setFilter(f => (f === key && key !== 'all' ? 'all' : key))}
+              className={cn('rounded-xl px-3 py-2 text-left border transition-colors',
+                filter === key && key !== 'all' ? 'border-teal-500 bg-teal-50' : 'border-slate-100 bg-slate-50 hover:border-slate-200')}>
+              <div className="text-[11px] font-semibold text-slate-500">{label}</div>
+              <div className={cn('text-2xl font-black leading-tight tabular-nums', tone)}>{value}</div>
+              {hint && <div className="text-[10px] text-slate-500">{hint}</div>}
+            </button>
+          ))}
         </div>
-      )}
+        <div className="flex items-center gap-3 text-xs text-slate-500">
+          <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div className="h-full bg-teal-500 rounded-full transition-all" style={{ width: `${progress}%` }} /></div>
+          <span className="tabular-nums">{done.length}/{total} seen</span>
+          {stats.collected > 0 && <span className="text-emerald-700 font-semibold">₹{stats.collected.toLocaleString('en-IN')} collected</span>}
+          {stats.feesDue > 0 && <span className="text-amber-700">₹{stats.feesDue.toLocaleString('en-IN')} due</span>}
+          {avail && <span className={atLimit ? 'text-red-600 font-semibold' : ''}>{waiting.length + inProgress.length}/{avail.maxPatients} limit</span>}
+        </div>
+      </div>
 
       {typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1' && (
         <DebugPanel todayApts={todayApts} queue={queue} items={items} todayDateStr={todayDateStr} />
       )}
 
-      {/* With the doctor now */}
-      {inProgress.map(item => (
-        <div key={item.key} className="rounded-2xl border-2 border-teal-500 bg-teal-50/60 p-4 flex items-center gap-3">
-          <span className="relative flex h-3 w-3 flex-none"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75" /><span className="relative inline-flex rounded-full h-3 w-3 bg-teal-500" /></span>
-          <div className="flex-1 min-w-0">
-            <div className="text-[11px] font-bold uppercase tracking-wide text-teal-700">With {isReception ? 'the doctor' : 'you'} now{item.token ? ` · Token ${item.token}` : ''}</div>
-            <PatientLine item={item} />
-          </div>
-          {!isReception && (
-            <div className="flex gap-2 flex-none">
-              <button onClick={() => markDone(item)} className="btn-secondary btn-sm" title="Finished without a prescription">Done</button>
-              <button onClick={() => goConsult(item)} className="btn-primary btn-sm"><Stethoscope className="w-4 h-4" /> Continue</button>
-            </div>
-          )}
-        </div>
-      ))}
-
-      {/* Next — waiting first (by token), then booked (by time) */}
-      <div className="card divide-y divide-slate-100">
-        {next.length === 0 ? (
-          <div className="p-8 text-center">
-            <CalendarCheck className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm text-slate-500">No one waiting.</p>
-            <p className="text-xs text-slate-400 mt-1">Patients who book or are registered for today appear here.</p>
-          </div>
-        ) : next.map(item => (
-          <OPDRow key={item.key} item={item} now={now} nurses={nurses} isReception={isReception} showClinic={clinicNames.length > 1}
-            onStart={() => (isReception ? checkIn(item) : startConsult(item))}
-            onArrived={() => checkIn(item)} onNoShow={() => markNoShow(item)}
-            onConfirm={() => confirmBooking(item)} onDecline={() => cancelBooking(item)}
-            onAssignNurse={(id, name) => handleAssignNurse(item.patientId, id, name)} />
-        ))}
-      </div>
-
-      {/* Done today — out of the way */}
-      {done.length > 0 && (
-        <div>
-          <button type="button" onClick={() => setShowDone(v => !v)} className="text-sm font-semibold text-slate-500 flex items-center gap-1">
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Done today ({done.length})
-            <ChevronRight className={cn('w-4 h-4 transition-transform', showDone && 'rotate-90')} />
-          </button>
-          {showDone && (
-            <div className="card divide-y divide-slate-100 mt-2">
-              {done.map(item => (
-                <div key={item.key} className="flex items-center gap-3 px-4 py-2.5">
-                  <div className="flex-1 min-w-0"><PatientLine item={item} compact /></div>
-                  <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', item.status === 'no-show' ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700')}>
-                    {item.status === 'no-show' ? 'No-show' : 'Done'}
-                  </span>
-                  <button onClick={() => undo(item)} className="text-xs text-slate-400 hover:text-slate-700" title="Put back in the queue">Undo</button>
-                  <Link to={`/app/patients/${item.patientId}`} className="text-xs font-semibold text-teal-700">View</Link>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
+        <div className="space-y-4 min-w-0">
+          {/* With the doctor now */}
+          {inProgress.map(item => {
+            const c = contextFor(item);
+            return (
+              <div key={item.key} className="rounded-2xl border-2 border-teal-500 bg-white shadow-sm overflow-hidden">
+                <div className="bg-teal-600 text-white px-4 py-2 text-xs font-bold uppercase tracking-wide flex items-center gap-2">
+                  <span className="relative flex h-2.5 w-2.5"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" /><span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-white" /></span>
+                  With {isReception ? 'the doctor' : 'you'} now{item.token ? ` · Token ${item.token}` : ''}
                 </div>
-              ))}
+                <div className="p-4 flex flex-wrap items-center gap-4">
+                  <div className="flex-1 min-w-[14rem] space-y-1.5">
+                    <PatientLine item={item} big />
+                    <ContextChips c={c} />
+                  </div>
+                  {!isReception && (
+                    <div className="flex gap-2">
+                      <button onClick={() => markDone(item)} className="btn-secondary btn-sm" title="Finish without writing a prescription">Done</button>
+                      <button onClick={() => goConsult(item)} className="btn-primary"><Stethoscope className="w-4 h-4" /> Continue consult</button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {nothingToday && (
+            <div className="card p-8 text-center space-y-4">
+              <CalendarCheck className="w-10 h-10 text-slate-300 mx-auto" />
+              <div>
+                <p className="font-semibold text-slate-700">No patients for today yet</p>
+                <p className="text-sm text-slate-500">Bookings from your public page and the Vyasa app, registrations and walk-ins appear here as they come in.</p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button onClick={() => setShowAddWalkin(true)} className="btn-primary btn-sm"><Plus className="w-4 h-4" /> Add a walk-in</button>
+                <button onClick={openQuickRegister} className="btn-secondary btn-sm"><UserPlus className="w-4 h-4" /> Register a patient</button>
+                <Link to="/app/bookings" className="btn-secondary btn-sm">Booking requests</Link>
+              </div>
             </div>
           )}
+
+          {/* Waiting — next patient first */}
+          {showWaiting && waiting.length > 0 && (
+            <section>
+              <h2 className="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-amber-400" /> Waiting ({waiting.length})</h2>
+              <div className="card divide-y divide-slate-100 overflow-hidden">
+                {waiting.map(item => row(item, item === upNext && inProgress.length === 0))}
+              </div>
+            </section>
+          )}
+
+          {/* Booked — not here yet */}
+          {showBooked && (booked.length > 0 || requests.length > 0) && (
+            <section>
+              <h2 className="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-blue-400" /> Booked — not arrived yet ({booked.length})</h2>
+              <div className="card divide-y divide-slate-100 overflow-hidden">
+                {booked.map(item => row(item))}
+                {requests.map(item => row(item))}
+              </div>
+            </section>
+          )}
+
+          {!nothingToday && showWaiting && showBooked && waiting.length === 0 && booked.length === 0 && requests.length === 0 && inProgress.length === 0 && (
+            <div className="card p-6 text-center text-sm text-slate-500">Everyone for today has been seen. 🎉</div>
+          )}
+
+          {showDoneMain && (
+            <section>
+              <h2 className="text-sm font-bold text-slate-700 mb-2">Done & no-show today ({done.length})</h2>
+              <div className="card divide-y divide-slate-100 overflow-hidden">
+                {done.length === 0 && <div className="p-6 text-center text-sm text-slate-500">No one finished yet.</div>}
+                {done.map(item => <DoneRow key={item.key} item={item} onUndo={() => undo(item)} />)}
+              </div>
+            </section>
+          )}
         </div>
-      )}
+
+        {/* Side panel */}
+        <aside className="space-y-4">
+          <div className="card p-4 space-y-2 text-sm">
+            <div className="font-bold text-slate-800">Coming up</div>
+            <Link to="/app/bookings" className="flex justify-between rounded-lg px-2 py-1.5 hover:bg-slate-50">
+              <span className="text-slate-600">Booking requests today</span><b className={requests.length ? 'text-amber-700' : 'text-slate-400'}>{requests.length}</b>
+            </Link>
+            <Link to="/app/bookings" className="flex justify-between rounded-lg px-2 py-1.5 hover:bg-slate-50">
+              <span className="text-slate-600">Booked for tomorrow</span><b className="text-slate-800">{tomorrowCount}</b>
+            </Link>
+          </div>
+          <div className="card p-4">
+            <div className="flex items-center justify-between mb-1">
+              <span className="font-bold text-slate-800 text-sm flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Done today</span>
+              <span className="text-xs text-slate-400">{finished.length}{noShows.length ? ` · ${noShows.length} no-show` : ''}</span>
+            </div>
+            {done.length === 0
+              ? <p className="text-xs text-slate-400 py-2">Patients you finish appear here.</p>
+              : <div className="divide-y divide-slate-100 -mx-2">{done.slice(0, 12).map(item => <DoneRow key={item.key} item={item} compact onUndo={() => undo(item)} />)}</div>}
+          </div>
+        </aside>
+      </div>
 
       {showAddWalkin && <WalkinModal onClose={() => setShowAddWalkin(false)} onAdd={addWalkin} />}
     </div>
   );
 }
 
-// ─── One patient, one line: name, MRN, age/sex, reason ──────────────────────
+// ─── Pieces ──────────────────────────────────────────────────────────────────
 
-function PatientLine({ item, compact }: { item: OPDItem; compact?: boolean }) {
+interface PatientContext { allergies: string[]; returning: boolean; lastVisit: { date: string; dx: string } | null; vitals: string; feeDue: number }
+
+function PatientLine({ item, big }: { item: OPDItem; big?: boolean }) {
   const meta = [item.age ? `${item.age}y` : '', item.gender, item.mrn && !item.mrn.startsWith('TMP-') ? item.mrn : ''].filter(Boolean).join(' · ');
   return (
     <div className="min-w-0">
-      <div className="flex items-baseline gap-2 min-w-0">
-        <span className={cn('font-semibold text-slate-900 truncate', compact ? 'text-sm' : '')}>{item.name}</span>
-        {meta && <span className="text-xs text-slate-500 flex-none">{meta}</span>}
+      <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
+        <span className={cn('font-bold text-slate-900 truncate', big ? 'text-lg' : '')}>{item.name}</span>
+        {meta && <span className="text-xs text-slate-500">{meta}</span>}
       </div>
-      {!compact && item.reason && <div className="text-xs text-slate-500 truncate">{item.reason}</div>}
+      {item.reason && <div className={cn('text-slate-600 truncate', big ? 'text-sm' : 'text-xs')}>{item.reason}</div>}
     </div>
   );
 }
 
-// ─── A row in "Next": token or time, patient, one main action ───────────────
+function ContextChips({ c }: { c: PatientContext }) {
+  return (
+    <div className="flex flex-wrap gap-1.5 text-[11px]">
+      {c.allergies.length > 0 && <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 font-semibold">⚠ Allergy: {c.allergies.join(', ')}</span>}
+      <span className={cn('px-2 py-0.5 rounded-full font-semibold', c.returning ? 'bg-slate-100 text-slate-600' : 'bg-violet-50 text-violet-700')}>{c.returning ? 'Returning' : 'New patient'}</span>
+      {c.lastVisit && <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Last: {new Date(c.lastVisit.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{c.lastVisit.dx ? ` — ${c.lastVisit.dx}` : ''}</span>}
+      {c.vitals && <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700">Vitals: {c.vitals}</span>}
+      {c.feeDue > 0 && <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">Fee due ₹{c.feeDue}</span>}
+    </div>
+  );
+}
 
-function OPDRow({ item, now, nurses, isReception, showClinic, onStart, onArrived, onNoShow, onConfirm, onDecline, onAssignNurse }: {
-  item: OPDItem; now: string; nurses: { id: number; name: string }[]; isReception: boolean; showClinic: boolean;
+function DoneRow({ item, compact, onUndo }: { item: OPDItem; compact?: boolean; onUndo: () => void }) {
+  return (
+    <div className={cn('flex items-center gap-2', compact ? 'px-2 py-1.5' : 'px-4 py-2.5')}>
+      <div className="flex-1 min-w-0">
+        <div className={cn('font-semibold text-slate-800 truncate', compact ? 'text-xs' : 'text-sm')}>{item.name}</div>
+        {!compact && <div className="text-xs text-slate-500 truncate">{item.reason}</div>}
+      </div>
+      <span className={cn('text-[10px] font-semibold px-1.5 py-0.5 rounded-full', item.status === 'no-show' ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700')}>
+        {item.status === 'no-show' ? 'No-show' : 'Done'}
+      </span>
+      <button onClick={onUndo} className="text-[11px] text-slate-400 hover:text-slate-700" title="Put back in the queue">Undo</button>
+      <Link to={`/app/patients/${item.patientId}`} className="text-[11px] font-semibold text-teal-700">View</Link>
+    </div>
+  );
+}
+
+function OPDRow({ item, now, nurses, isReception, showClinic, ctx, highlight, onStart, onArrived, onNoShow, onConfirm, onDecline, onAssignNurse }: {
+  item: OPDItem; now: string; nurses: { id: number; name: string }[]; isReception: boolean; showClinic: boolean; ctx: PatientContext; highlight?: boolean;
   onStart: () => void; onArrived: () => void; onNoShow: () => void; onConfirm: () => void; onDecline: () => void;
   onAssignNurse: (id: number, name: string) => void;
 }) {
@@ -421,21 +562,24 @@ function OPDRow({ item, now, nurses, isReception, showClinic, onStart, onArrived
   const waitMins = waiting && item.checkedInAt ? Math.max(0, Math.round((new Date(now).getTime() - new Date(item.checkedInAt).getTime()) / 60000)) : null;
 
   return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      <div className={cn('w-12 flex-none text-center rounded-lg py-1.5',
-        waiting ? 'bg-amber-50 text-amber-800' : isRequest ? 'bg-amber-50 text-amber-700' : 'bg-slate-50 text-slate-600')}>
+    <div className={cn('flex items-center gap-3 px-4 py-3', highlight && 'bg-amber-50/60')}>
+      <div className={cn('w-14 flex-none text-center rounded-xl py-1.5',
+        waiting ? 'bg-amber-100 text-amber-900' : isRequest ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-800')}>
         {waiting
-          ? <><div className="text-[9px] font-bold uppercase">Token</div><div className="text-base font-black leading-none">{item.token ?? '…'}</div></>
-          : <div className="text-xs font-bold">{item.time ?? '—'}</div>}
+          ? <><div className="text-[9px] font-bold uppercase">Token</div><div className="text-lg font-black leading-none">{item.token ?? '…'}</div></>
+          : <><div className="text-[9px] font-bold uppercase">{isRequest ? 'Request' : 'Booked'}</div><div className="text-sm font-bold">{item.time ?? '—'}</div></>}
       </div>
-      <div className="flex-1 min-w-0">
-        <PatientLine item={item} />
-        <div className="text-[11px] mt-0.5 flex flex-wrap gap-x-2">
-          {waitMins != null && <span className={cn('font-semibold', waitMins >= 30 ? 'text-red-600' : 'text-amber-700')}>Waiting {waitMins} min</span>}
-          {!waiting && !isRequest && <span className="text-slate-400">Booked · not arrived</span>}
-          {isRequest && <span className="text-amber-700 font-semibold">Booking request — confirm?</span>}
+      <div className="flex-1 min-w-0 space-y-1">
+        <div className="flex items-center gap-2 flex-wrap">
+          {highlight && <span className="text-[10px] font-bold uppercase tracking-wide text-amber-800 bg-amber-200 px-1.5 py-0.5 rounded">Next</span>}
+          <PatientLine item={item} />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+          {waitMins != null && <span className={cn('font-semibold', waitMins >= 30 ? 'text-red-600' : 'text-amber-700')}>⏱ Waiting {waitMins} min</span>}
+          {isRequest && <span className="text-amber-700 font-semibold">Asked to book — confirm?</span>}
           {item.assignedNurse && <span className="text-blue-600">Nurse: {item.assignedNurse}</span>}
           {showClinic && item.clinicName && <span className="text-slate-400">{item.clinicName}</span>}
+          {!isRequest && <ContextChips c={ctx} />}
         </div>
       </div>
       {isRequest ? (
@@ -445,15 +589,18 @@ function OPDRow({ item, now, nurses, isReception, showClinic, onStart, onArrived
         </div>
       ) : (
         <div className="flex items-center gap-1 flex-none relative">
+          {!waiting && (
+            <button onClick={onArrived} className="btn-secondary btn-sm hidden sm:inline-flex" title="Patient has arrived — give a token">Arrived</button>
+          )}
           {isReception && waiting
             ? <span className="text-xs font-semibold text-amber-800 px-2">{item.token ? `Token ${item.token}` : 'Issuing…'}</span>
-            : <button onClick={onStart} className="btn-primary btn-sm">{isReception ? 'Check in' : <><PlayCircle className="w-4 h-4" /> Start</>}</button>}
+            : !isReception && <button onClick={onStart} className="btn-primary btn-sm"><PlayCircle className="w-4 h-4" /> Start</button>}
           <button onClick={() => setMenu(m => !m)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400" aria-label="More">⋯</button>
           {menu && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
-              <div className="absolute right-0 top-full mt-1 z-20 w-48 bg-white border border-slate-200 rounded-xl shadow-xl py-1 text-sm">
-                {!waiting && !isReception && <button className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { setMenu(false); onArrived(); }}>Arrived — give token</button>}
+              <div className="absolute right-0 top-full mt-1 z-20 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-1 text-sm">
+                {!waiting && <button className="w-full text-left px-3 py-2 hover:bg-slate-50 sm:hidden" onClick={() => { setMenu(false); onArrived(); }}>Arrived — give token</button>}
                 <button className="w-full text-left px-3 py-2 hover:bg-slate-50 text-red-600" onClick={() => { setMenu(false); onNoShow(); }}>Didn't come (no-show)</button>
                 {nurses.map(n => (
                   <button key={n.id} className="w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { setMenu(false); onAssignNurse(n.id, n.name); }}>Assign nurse: {n.name}</button>
