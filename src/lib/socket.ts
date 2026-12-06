@@ -98,3 +98,11 @@ export function emitChatMessage(patientId: string, message: string) {
   });
   try { connectSocket(); } catch { /* socket is best-effort, never blocks send */ }
 }
+
+/** Listen for a live event on the user's connection; returns the unsubscribe. */
+export function onRealtime<T>(event: string, fn: (data: T) => void): () => void {
+  const s = connectSocket();
+  if (!s) return () => {};
+  s.on(event, fn as (...args: unknown[]) => void);
+  return () => { s.off(event, fn as (...args: unknown[]) => void); };
+}

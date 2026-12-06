@@ -140,7 +140,7 @@ export const CARE_WINDOWS: [CareWindow, string][] = [['morning', 'Morning (befor
 export interface CareRequest {
   id: number; status: 'open' | 'accepted' | 'cancelled' | 'expired'; specialty: string; complaint: string; date: string; window: CareWindow;
   patientName: string; profileId: string | null; createdAt: string; expiresAt: string; sentTo: number; area: string;
-  accepted: { doctorName: string; specialty: string; clinicName: string; clinicAddress: string; clinicPhone: string; time: string; lat: number | null; lng: number | null } | null;
+  accepted: { doctorName: string; specialty: string; degrees?: string; photoUrl?: string; clinicName: string; clinicAddress: string; clinicPhone: string; time: string; lat: number | null; lng: number | null } | null;
 }
 export const careApi = {
   create: (b: { profileId: string; specialty: string; complaint: string; date: string; window: CareWindow; lat?: number | null; lng?: number | null; city?: string; pincode?: string; radiusKm: number; maxFee?: number | null }) =>

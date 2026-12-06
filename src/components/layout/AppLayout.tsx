@@ -13,6 +13,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
+import { IncomingCareRequest } from '@/components/doctor/IncomingCareRequest';
 import { cn } from '@/lib/utils';
 
 export function AppLayout() {
@@ -66,6 +67,8 @@ export function AppLayout() {
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
       <ConsentModal />
+      {/* A patient nearby asking for a doctor pops up wherever the doctor is */}
+      {!isDemo && (user?.role === 'doctor' || user?.role === 'clinic_admin') && <IncomingCareRequest />}
       {/* Mobile sidebar backdrop */}
       {mobileSidebarOpen && (
         <div

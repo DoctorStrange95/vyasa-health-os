@@ -292,6 +292,9 @@ export function MyCareRequests() {
               )}
             </div>
             {r.status === 'open' && (
+              <Link to={`/patient/ask?watch=${r.id}`} className="self-start text-xs font-semibold text-teal-700 whitespace-nowrap">Live status</Link>
+            )}
+            {r.status === 'open' && (
               <button type="button" className="self-start text-xs font-semibold text-red-600" disabled={busy === r.id} onClick={() => cancel(r)}>
                 {busy === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Withdraw'}
               </button>

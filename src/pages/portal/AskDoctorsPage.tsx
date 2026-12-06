@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Crosshair, Loader2, Send } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Crosshair, Loader2, Send } from 'lucide-react';
 import {
   bookingApi, careApi, portalApi, CARE_WINDOWS, RELATION_LABEL,
   type CareRequest, type CareWindow, type PatientProfile,
 } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
+import { SearchingForDoctor } from '@/components/portal/SearchingForDoctor';
 
 const istDay = (offset: number) => new Date(Date.now() + 5.5 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** Patient asks doctors of a speciality nearby to see them in person; the first to accept gets the visit. */
 export default function AskDoctorsPage() {
-  const navigate = useNavigate();
   const [profiles, setProfiles] = useState<PatientProfile[]>([]);
   const [specialties, setSpecialties] = useState<string[]>([]);
   const [f, setF] = useState({ profileId: '', specialty: '', complaint: '', date: istDay(0), window: 'any' as CareWindow, city: '', pincode: '', radiusKm: 10, maxFee: '' });
@@ -23,6 +23,15 @@ export default function AskDoctorsPage() {
   const [error, setError] = useState('');
   const [sent, setSent] = useState<CareRequest | null>(null);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }));
+
+  const [params] = useSearchParams();
+  const watch = Number(params.get('watch')) || 0;
+  useEffect(() => {
+    if (!watch) return;
+    let alive = true;
+    careApi.mine().then(list => { const r = list.find(x => x.id === watch); if (alive && r) setSent(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [watch]);
 
   useEffect(() => {
     let alive = true;
@@ -65,18 +74,7 @@ export default function AskDoctorsPage() {
     return (
       <div className="min-h-screen bg-slate-50">
         <PortalHeader subtitle="Patient account" />
-        <main className="max-w-xl mx-auto px-4 py-8">
-          <div className="card p-6 text-center space-y-3">
-            <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
-            <h1 className="text-xl font-extrabold text-slate-900">Sent to {sent.sentTo} doctor{sent.sentTo === 1 ? '' : 's'} near you</h1>
-            <p className="text-sm text-slate-600">
-              The first doctor to accept gives you a time at their clinic. You'll get an email, and it shows on your home page under
-              <b> Requests to nearby doctors</b> and <b>My appointments</b>. If no one accepts by the end of {dayLabel(sent.date)}
-              {sent.window !== 'any' ? ` ${sent.window}` : ''}, the request closes by itself.
-            </p>
-            <button type="button" className="btn-primary" onClick={() => navigate('/patient')}>Go to home</button>
-          </div>
-        </main>
+        <main className="max-w-md mx-auto px-4 py-6"><SearchingForDoctor initial={sent} /></main>
       </div>
     );
   }

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, MapPin, Phone, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { time12 } from '@/lib/portal';
+import { onRealtime } from '@/lib/socket';
 import { Modal } from '@/components/ui/Modal';
 
 interface NearbyRequest {
@@ -38,7 +40,9 @@ export function NearbyRequests({ onAccepted }: { onAccepted?: () => void }) {
 
   useEffect(() => {
     const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30_000);
-    return () => clearInterval(t);
+    const offNew = onRealtime('care_request', load);
+    const offClosed = onRealtime('care_request_closed', load);
+    return () => { clearInterval(t); offNew(); offClosed(); };
   }, [load]);
 
   async function decline(r: NearbyRequest) {
@@ -58,7 +62,7 @@ export function NearbyRequests({ onAccepted }: { onAccepted?: () => void }) {
         <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm flex gap-2">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-none" />
           <div className="flex-1">
-            <b>{done.patientName}</b> is booked with you on {dayLabel(done.date)} at {done.time}. It is in Booking Requests (Confirmed) and Today's OPD on that day.
+            <b>{done.patientName}</b> is booked with you on {dayLabel(done.date)} at {time12(done.time)}. It is in Booking Requests (Confirmed) and Today's OPD on that day.
             {done.patientPhone && <a href={`tel:${done.patientPhone}`} className="ml-2 text-teal-700 font-semibold inline-flex items-center gap-1"><Phone className="w-3 h-3" />{done.patientPhone}</a>}
           </div>
           <button type="button" aria-label="Dismiss" onClick={() => setDone(null)}><X className="w-4 h-4 text-slate-400" /></button>
