@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video } from 'lucide-react';
 import SchedulerPage from './SchedulerPage';
@@ -61,7 +62,10 @@ function ViewToggle({ view, setView, pendingCount }: { view: PageView; setView: 
 }
 
 export default function BookingRequestsPage() {
-  const [view, setView] = useState<PageView>('requests');
+  // ?view=schedule opens My Schedule (Dashboard 'Upcoming', 'Schedule Appointment', /app/schedule)
+  const [params, setParams] = useSearchParams();
+  const view: PageView = params.get('view') === 'schedule' ? 'schedule' : 'requests';
+  const setView = (v: PageView) => { const n = new URLSearchParams(params); if (v === 'schedule') n.set('view', 'schedule'); else n.delete('view'); setParams(n, { replace: true }); };
   const [tab, setTab] = useState<FilterTab>('pending');
   const [requests, setRequests] = useState<BookingRequest[]>([]);
   const [loading, setLoading] = useState(true);

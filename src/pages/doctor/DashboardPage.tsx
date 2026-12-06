@@ -168,7 +168,7 @@ function TodayClinicWidget() {
 
 export default function DashboardPage() {
   const { user } = useAuthStore();
-  const { patients, alerts, queue, setQueue, visits, appointments, openQuickRxModal, updateAppointment, showToast, refreshAppointments, upsertPatient } = useAppStore();
+  const { patients, alerts, queue, setQueue, visits, appointments, openQuickRxModal, openQuickRegister, updateAppointment, showToast, refreshAppointments, upsertPatient } = useAppStore();
   const navigate = useNavigate();
 
   // One-click: confirm (if pending booking) + check in + open consult
@@ -352,7 +352,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
         {[
           { icon: <UserPlus size={18} className="text-teal-600" />, bg: 'bg-teal-50', label: 'Register Patient', action: () => navigate('/app/register') },
-          { icon: <CalendarDays size={18} className="text-violet-600" />, bg: 'bg-violet-50', label: 'New Appointment', action: () => navigate('/app/schedule') },
+          { icon: <CalendarDays size={18} className="text-violet-600" />, bg: 'bg-violet-50', label: 'New Appointment', action: () => openQuickRegister() },
           { icon: <Pencil size={18} className="text-blue-600" />, bg: 'bg-blue-50', label: 'Write Rx', action: openQuickRxModal },
           { icon: <Activity size={18} className="text-amber-600" />, bg: 'bg-amber-50', label: 'Lab Orders', action: () => navigate('/app/labs') },
           { icon: <BarChart3 size={18} className="text-indigo-600" />, bg: 'bg-indigo-50', label: 'Analytics', action: () => navigate('/app/analytics') },

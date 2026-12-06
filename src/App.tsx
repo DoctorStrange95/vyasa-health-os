@@ -265,7 +265,7 @@ export default function App() {
             <Route path="round/:id" element={<Suspense fallback={<Spinner />}><DoctorOnly><RoundPage /></DoctorOnly></Suspense>} />
             <Route path="pad-settings" element={<Suspense fallback={<Spinner />}><PadSettingsPage /></Suspense>} />
             <Route path="settings" element={<Suspense fallback={<Spinner />}><SettingsPage /></Suspense>} />
-            <Route path="schedule" element={<Navigate to="/app/bookings" replace />} />
+            <Route path="schedule" element={<Navigate to="/app/bookings?view=schedule" replace />} />
             <Route path="bookings" element={<Suspense fallback={<Spinner />}><BookingRequestsPage /></Suspense>} />
             <Route path="admin" element={<Suspense fallback={<Spinner />}><SuperAdminOnly><SuperAdminPage /></SuperAdminOnly></Suspense>} />
 
