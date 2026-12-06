@@ -2,9 +2,10 @@ import { useState, useMemo, useEffect } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, UserPlus, Stethoscope, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppStore } from '@/store/useAppStore';
-import { usePadStore } from '@/store/usePadStore';
 import { cn, localDate } from '@/lib/utils';
-import type { AppointmentStatus } from '@/types';
+import type { AppointmentEntry, AppointmentStatus } from '@/types';
+import { api } from '@/lib/api';
+import { useClinicLocations } from '@/lib/useClinicLocations';
 
 function todayStr() { return localDate(); }
 
@@ -36,37 +37,46 @@ const STATUS_STYLES: Record<AppointmentStatus, { label: string; chip: string; do
 
 export default function SchedulerPage() {
   const { appointments, updateAppointment, openQuickRegister, showToast, patients, refreshAppointments } = useAppStore();
-  const { clinics } = usePadStore();
+  const clinics = useClinicLocations();
   const [selectedClinicId, setSelectedClinicId] = useState<string>('all');
   const [weekOffset, setWeekOffset] = useState(0);
 
   // Pull fresh appointments from backend every time this page is opened
   useEffect(() => { refreshAppointments(); }, []);
 
-  // Start of current displayed week (Monday-aligned)
+  // Seven days starting today (not the calendar week — on a Sunday that was
+  // six days already over). The arrows move 7 days at a time.
   const weekStart = useMemo(() => {
     const base = new Date();
     base.setDate(base.getDate() + weekOffset * 7);
-    // align to Monday
-    const dow = base.getDay();
-    const diff = dow === 0 ? -6 : 1 - dow;
-    base.setDate(base.getDate() + diff);
     base.setHours(0, 0, 0, 0);
     return base;
   }, [weekOffset]);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
 
+  // The store holds today onwards; earlier weeks are fetched when you go back.
+  const [past, setPast] = useState<{ key: string; list: AppointmentEntry[] }>({ key: '', list: [] });
+  const rangeKey = `${dateStr(days[0])}_${dateStr(days[6])}`;
+  useEffect(() => {
+    if (weekOffset >= 0) return;
+    let alive = true;
+    api.get<AppointmentEntry[]>(`/appointments?from=${dateStr(days[0])}&to=${dateStr(days[6])}`)
+      .then(list => { if (alive) setPast({ key: rangeKey, list }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [weekOffset, rangeKey, days]);
+  const source = useMemo(() => (weekOffset < 0 ? (past.key === rangeKey ? past.list : []) : appointments), [weekOffset, past, rangeKey, appointments]);
+
   // Filter appointments for this week + clinic
   const weekAppointments = useMemo(() => {
     const from = dateStr(days[0]);
     const to = dateStr(days[6]);
-    return appointments.filter(a => {
+    return source.filter(a => {
       if (a.date < from || a.date > to) return false;
       if (selectedClinicId !== 'all' && a.clinicId !== selectedClinicId) return false;
       return true;
     });
-  }, [appointments, days, selectedClinicId]);
+  }, [source, days, selectedClinicId]);
 
   // Group by date
   const byDay = useMemo(() => {
@@ -81,7 +91,7 @@ export default function SchedulerPage() {
   }, [weekAppointments, days]);
 
   const todayDate = todayStr();
-  const weekLabel = `${fmtDate(days[0])} — ${fmtDate(days[6])}`;
+  const weekLabel = weekOffset === 0 ? `Next 7 days · ${fmtDate(days[0])} — ${fmtDate(days[6])}` : `${fmtDate(days[0])} — ${fmtDate(days[6])}`;
 
   const totalThisWeek = weekAppointments.filter(a => a.status !== 'cancelled').length;
   const todayCount = (byDay[todayDate] ?? []).filter(a => a.status !== 'cancelled').length;
@@ -96,7 +106,7 @@ export default function SchedulerPage() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900">Scheduler</h1>
-            <p className="text-sm text-slate-500">{todayCount} today · {totalThisWeek} this week</p>
+            <p className="text-sm text-slate-500">{todayCount} today · {totalThisWeek} in these 7 days</p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -167,15 +177,11 @@ export default function SchedulerPage() {
 
               {/* Appointments */}
               {active.length === 0 ? (
-                <div className="px-4 py-5 text-center">
-                  <p className="text-sm text-slate-400">No appointments scheduled</p>
-                  <button
-                    onClick={openQuickRegister}
-                    className="mt-2 text-xs text-teal-600 hover:text-teal-700 font-medium"
-                  >
-                    + Add appointment
-                  </button>
-                </div>
+                !isPast && (
+                  <div className="px-4 py-2 flex justify-end">
+                    <button onClick={openQuickRegister} className="text-xs text-teal-600 hover:text-teal-700 font-medium">+ Add appointment</button>
+                  </div>
+                )
               ) : (
                 <div className="divide-y divide-slate-100">
                   {dayAppts.map(apt => {
