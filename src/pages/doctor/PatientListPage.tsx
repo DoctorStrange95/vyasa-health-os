@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, UserPlus, FileSpreadsheet, CheckCircle2 } from 'lucide-react';
+import { Search, UserPlus, FileSpreadsheet, CheckCircle2, Phone, MessageCircle } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
@@ -247,6 +247,7 @@ export default function PatientListPage() {
                 </div>
               </div>
               <div className="flex gap-2 mt-3">
+                <ContactButtons phone={p.phone} name={p.name} from={user?.name} />
                 <Link to={`/app/patients/${p.id}`} className="btn-secondary btn-sm flex-1 justify-center">View</Link>
                 {!isReceptionist && (p.status === 'IPD' || p.status === 'Critical') && (
                   <Link to={`/app/consult/${p.id}`} className="btn-primary btn-sm flex-1 justify-center">Take Round</Link>
@@ -274,11 +275,12 @@ export default function PatientListPage() {
       <div className="hidden md:block table-wrapper">
         <table className="data-table w-full table-fixed">
           <colgroup>
-            <col className="w-[30%]" />
-            <col className="w-[15%]" />
-            <col className="w-[20%] hidden lg:table-column" />
-            <col className="w-[25%]" />
-            <col className="w-[22%] lg:w-[10%]" />
+            <col className="w-[26%]" />
+            <col className="w-[12%]" />
+            <col className="w-[14%] hidden lg:table-column" />
+            <col />
+            {/* Call · WhatsApp · View · Consult */}
+            <col className="w-[240px]" />
           </colgroup>
           <thead>
             <tr>
@@ -335,9 +337,9 @@ export default function PatientListPage() {
                     ) : <span className="text-slate-400 text-xs">No visits</span>}
                   </td>
 
-                  {/* Complaint / Dx */}
+                  {/* Complaint / Dx — takes the space left; long text is cut with … (full text on hover) */}
                   <td>
-                    <div className="text-sm text-slate-700 truncate">
+                    <div className="text-sm text-slate-700 truncate" title={lastVisit?.diagnosis || lastVisit?.chiefComplaint || p.diagnosis || ''}>
                       {lastVisit?.diagnosis || lastVisit?.chiefComplaint || p.diagnosis || '—'}
                     </div>
                     {p.priority === 'Critical' && (
@@ -348,6 +350,7 @@ export default function PatientListPage() {
                   {/* Actions */}
                   <td>
                     <div className="flex items-center gap-1.5 justify-end pr-1">
+                      <ContactButtons phone={p.phone} name={p.name} from={user?.name} />
                       <Link to={`/app/patients/${p.id}`} className="btn-secondary btn-sm">View</Link>
                       {!isReceptionist && (p.status === 'IPD' || p.status === 'Critical') && (
                         <Link to={`/app/consult/${p.id}`} className="btn-primary btn-sm whitespace-nowrap">Take Round</Link>
@@ -376,5 +379,31 @@ export default function PatientListPage() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Call or WhatsApp the patient straight from the list. */
+function ContactButtons({ phone, name, from }: { phone?: string; name: string; from?: string }) {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  const ok = digits.length >= 10;
+  // WhatsApp needs the country code; Indian numbers are usually saved as 10 digits.
+  const wa = digits.length === 10 ? `91${digits}` : digits;
+  const hello = `Namaste ${name.split(' ')[0]}, this is ${from ? `${from}'s clinic` : 'your clinic'}.`;
+  const cls = 'inline-flex items-center justify-center w-8 h-8 rounded-lg border transition-colors';
+  if (!ok) {
+    return (
+      <span className="inline-flex gap-1.5" title="No phone number saved for this patient">
+        <span className={`${cls} border-slate-200 text-slate-300`}><Phone className="w-3.5 h-3.5" /></span>
+        <span className={`${cls} border-slate-200 text-slate-300`}><MessageCircle className="w-3.5 h-3.5" /></span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex gap-1.5">
+      <a href={`tel:${digits.length === 10 ? `+91${digits}` : `+${digits}`}`} title={`Call ${phone}`} aria-label={`Call ${name}`}
+        className={`${cls} border-slate-200 text-slate-600 hover:bg-slate-50`}><Phone className="w-3.5 h-3.5" /></a>
+      <a href={`https://wa.me/${wa}?text=${encodeURIComponent(hello)}`} target="_blank" rel="noopener noreferrer" title={`WhatsApp ${phone}`} aria-label={`WhatsApp ${name}`}
+        className={`${cls} border-emerald-200 text-emerald-600 bg-emerald-50 hover:bg-emerald-100`}><MessageCircle className="w-3.5 h-3.5" /></a>
+    </span>
   );
 }
