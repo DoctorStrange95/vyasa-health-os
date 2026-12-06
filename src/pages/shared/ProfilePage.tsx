@@ -62,6 +62,7 @@ export default function ProfilePage() {
     state?: string; city?: string;
     advance_payment?: boolean; advance_amount?: number | null; payment_qr_url?: string;
     show_reg_number?: boolean;
+    upi_id?: string; tele_fee?: number | null;
   } | null>(null);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [pubLoading, setPubLoading] = useState(false);
@@ -173,6 +174,8 @@ export default function ProfilePage() {
         video_meet_link: (pubProfile as any).video_meet_link ?? '',
         remote_phone: (pubProfile as unknown as RemoteFlags).remote_phone ?? true,
         remote_video: (pubProfile as unknown as RemoteFlags).remote_video ?? true,
+        upi_id: pubProfile.upi_id ?? '',
+        tele_fee: pubProfile.tele_fee ?? '',
       });
       setPubProfile(updated);
       setPubSaved(true);
@@ -1075,6 +1078,24 @@ export default function ProfilePage() {
                           onChange={e => setPubProfile(p => ({ ...p, [k]: e.target.checked } as typeof p))} />
                       </label>
                     ))}
+                    <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                      <div>
+                        <label className="label">Phone / video consult fee (₹)</label>
+                        <input type="number" min={0} className="input" placeholder={pubProfile?.consultation_fee ? `Same as clinic fee (₹${pubProfile.consultation_fee})` : 'e.g. 300'}
+                          value={pubProfile?.tele_fee ?? ''}
+                          onChange={e => setPubProfile(p => ({ ...p, tele_fee: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) }))} />
+                      </div>
+                      <div>
+                        <label className="label">Your UPI ID</label>
+                        <input className="input" placeholder="e.g. drname@okhdfcbank" autoComplete="off"
+                          value={pubProfile?.upi_id ?? ''}
+                          onChange={e => setPubProfile(p => ({ ...p, upi_id: e.target.value.replace(/\s/g, '') }))} />
+                        {!!pubProfile?.upi_id && !/^[\w.-]{2,}@[a-zA-Z][\w.]{1,}$/.test(pubProfile.upi_id) && (
+                          <p className="text-xs text-red-600 mt-1">That doesn't look like a UPI ID (name@bank).</p>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-500">When you save a phone or video consult, the patient gets a payment request for this fee with a "Pay by UPI" button. Their prescription reaches them once you tap <b>Received</b>.</p>
                   </div>
 
                   {!isApiEnabled() && (

@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { BLOOD_GROUPS, RELATION_LABEL, portalApi, type PatientProfile, type PortalMe, type Relation } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
-import { MyAppointments, MyCareRequests, MyRecords } from '@/components/portal/PatientActivity';
+import { MyAppointments, MyCareRequests, MyRecords, PaymentsDue } from '@/components/portal/PatientActivity';
 
 const SEX_LABEL = { M: 'Male', F: 'Female', Other: 'Other' } as const;
 
@@ -64,6 +64,7 @@ export default function PatientHomePage() {
           </Link>
         </div>
 
+        {me && <PaymentsDue />}
         {me && <MyCareRequests />}
         {me && <MyAppointments profiles={profiles} />}
         {me && <MyRecords profiles={profiles} />}

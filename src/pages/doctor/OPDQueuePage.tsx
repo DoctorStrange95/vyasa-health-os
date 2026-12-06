@@ -10,6 +10,7 @@ import { cn, localDate, localDateOffset } from '@/lib/utils';
 import type { AppointmentEntry, AppointmentStatus } from '@/types';
 import { tempMrn } from '@/lib/mrn';
 import { JitsiHostHint } from '@/components/JitsiHostHint';
+import { ConsultPayment } from '@/components/ConsultPayment';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -36,6 +37,8 @@ interface OPDItem {
   source: 'walk-in' | 'online' | 'app' | 'registered' | 'request';
   consult?: 'offline' | 'phone' | 'video';
   meetLink?: string;
+  /** Phone/video consult awaiting or settled payment. */
+  pay?: AppointmentEntry;
 }
 
 // The server's appointment status is the queue — the same on every device.
@@ -127,6 +130,7 @@ export default function OPDQueuePage() {
       source: sourceOf(a.id),
       consult: (a.consultationType as OPDItem['consult']) ?? 'offline',
       meetLink: a.googleMeetLink || '',
+      pay: a.paymentStatus ? a : undefined,
     };
   }), [todayApts, patients]);
 
@@ -549,6 +553,7 @@ function DoneRow({ item, compact, onUndo }: { item: OPDItem; compact?: boolean; 
       <div className="flex-1 min-w-0">
         <div className={cn('font-semibold text-slate-800 truncate', compact ? 'text-xs' : 'text-sm')}>{item.name}</div>
         {!compact && <div className="text-xs text-slate-500 truncate">{item.reason}</div>}
+        {item.pay && <div className="mt-0.5"><ConsultPayment apt={item.pay} compact={compact} /></div>}
       </div>
       <span className={cn('text-[10px] font-semibold px-1.5 py-0.5 rounded-full', item.status === 'no-show' ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700')}>
         {item.status === 'no-show' ? 'No-show' : 'Done'}

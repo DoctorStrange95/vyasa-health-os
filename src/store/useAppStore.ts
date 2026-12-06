@@ -77,6 +77,8 @@ interface AppState {
   addVisitAddendum: (visitId: string, patientId: string, text: string, by: string) => void;
   addAppointment: (a: AppointmentEntry) => void;
   updateAppointment: (id: string, patch: Partial<AppointmentEntry>) => void;
+  /** Doctor confirms a phone/video consult was paid (or waives it): releases the prescription to the patient. */
+  settleConsultPayment: (id: string, action: 'received' | 'waive') => Promise<void>;
   setTodayAvailability: (a: DoctorAvailability | null) => void;
   assignNurse: (patientId: string, nurseId: number, nurseName: string) => void;
   addNursingPhoto: (photo: NursingPhoto) => void;
@@ -266,7 +268,7 @@ function persistWrite(get: StoreGet, op: Omit<OutboxOp, 'failedAt'>, onSaved?: (
 /** Fields of an appointment the server decides (token, queue times, MRN …). */
 function pickServer(a: Partial<AppointmentEntry>): Partial<AppointmentEntry> {
   const out: Partial<AppointmentEntry> = {};
-  for (const k of ['status', 'token', 'checkedInAt', 'startedAt', 'completedAt', 'mrn', 'clinicId', 'clinicName', 'doctorId'] as const) {
+  for (const k of ['status', 'token', 'checkedInAt', 'startedAt', 'completedAt', 'mrn', 'clinicId', 'clinicName', 'doctorId', 'paymentStatus', 'paymentRef', 'amountPaid', 'patientPhone'] as const) {
     if (a[k] !== undefined && a[k] !== null) (out as Record<string, unknown>)[k] = a[k];
   }
   return out;
@@ -474,6 +476,11 @@ export const useAppStore = create<AppState>()(
       );
     });
   },
+  settleConsultPayment: async (id, action) => {
+    const { api } = await import('@/lib/api');
+    const saved = await api.post<Partial<AppointmentEntry>>(`/appointments/${encodeURIComponent(id)}/payment`, { action });
+    set(s => ({ appointments: s.appointments.map(a => a.id === id ? { ...a, ...pickServer(saved) } : a) }));
+  },
   refreshAppointments: async () => {
     const { isApiEnabled, api } = await import('@/lib/api');
     if (!isApiEnabled()) return;
@@ -534,7 +541,15 @@ export const useAppStore = create<AppState>()(
     // them if their own upload never arrived — no consultation without a patient.
     const body = { ...v, patient: patientSnapshot(get, v.patientId) };
     persistWrite(get, { key: `visit:${v.id}`, method: 'post', path: '/visits', body, label: 'Consultation' },
-      saved => { if ((saved as VisitRecord)?.id) get().mergeVisitMeta(saved as VisitRecord); });
+      saved => {
+        if ((saved as VisitRecord)?.id) get().mergeVisitMeta(saved as VisitRecord);
+        // Phone / video consult with a fee: the patient was asked to pay; the prescription reaches them once paid.
+        const pay = (saved as { paymentRequested?: { amount: number } | null })?.paymentRequested;
+        if (pay) {
+          get().showToast(`Payment request of ₹${pay.amount} sent to the patient — the prescription reaches them once you confirm payment`, 'info');
+          void get().refreshAppointments();
+        }
+      });
   },
   updateVisit: (id, patch) => {
     let merged: VisitRecord | undefined;

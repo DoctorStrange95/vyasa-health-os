@@ -4,7 +4,7 @@ import { CalendarClock, FileText, FlaskConical, Loader2, MapPin, Phone, Stethosc
 import { PrintPreview } from '@/components/PrintPreview';
 import { DEFAULT_PAD } from '@/store/usePadStore';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
-import { bookingApi, careApi, CARE_WINDOWS, time12, type CareRequest, type PatientProfile, type PortalBooking, type PortalRecords, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
+import { bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, upiLink, type CareRequest, type PatientProfile, type PaymentDue, type PortalBooking, type PortalRecords, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
 import type { VisitRecord } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -321,6 +321,71 @@ export function MyCareRequests() {
           <div className="divide-y divide-slate-100">{earlier.map(r => row(r, true))}</div>
         </details>
       )}
+    </section>
+  );
+}
+
+/** After a phone / video consult: pay the doctor, then the prescription arrives. */
+export function PaymentsDue() {
+  const [list, setList] = useState<PaymentDue[] | null>(null);
+  const [refs, setRefs] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => paymentsApi.due().then(r => { if (alive) setList(r); }).catch(() => {});
+    load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30_000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  async function paid(p: PaymentDue) {
+    setBusy(p.appointmentId);
+    try {
+      await paymentsApi.reportPaid(p.appointmentId, refs[p.appointmentId] ?? '');
+      setList(xs => xs?.map(x => x.appointmentId === p.appointmentId ? { ...x, status: 'reported', ref: refs[p.appointmentId] ?? '' } : x) ?? null);
+    } catch (e) { window.alert(e instanceof Error ? e.message : 'Could not send'); }
+    finally { setBusy(null); }
+  }
+
+  if (!list || list.length === 0) return null;
+  return (
+    <section className="card p-4 sm:p-5 border-2 border-amber-300 bg-amber-50/40 space-y-3">
+      <h2 className="font-bold text-slate-900">💳 Payment due — your prescription is ready</h2>
+      {list.map(p => (
+        <div key={p.appointmentId} className="rounded-xl bg-white border border-amber-200 p-3 space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <div className="font-semibold text-slate-900">{p.doctorName} · {p.mode === 'phone' ? 'Phone' : 'Video'} consultation</div>
+              <div className="text-xs text-slate-500">{dayLabel(p.date)} · for {p.patientName}</div>
+            </div>
+            <div className="text-xl font-black text-slate-900">₹{p.amount}</div>
+          </div>
+          {p.status === 'reported' ? (
+            <p className="text-sm text-emerald-800 bg-emerald-50 rounded-lg px-3 py-2">
+              ✓ You told the doctor you've paid{p.ref ? ` (ref ${p.ref})` : ''}. The prescription appears in My records as soon as they confirm.
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                {p.upiId && (
+                  <a href={upiLink(p)} className="btn-primary">Pay ₹{p.amount} by UPI</a>
+                )}
+                {p.qrUrl && <img src={p.qrUrl} alt="Doctor's UPI QR code" className="w-28 h-28 rounded-lg border border-slate-200 object-contain bg-white" />}
+                {p.upiId && <span className="text-xs text-slate-500">UPI ID: <b className="font-mono">{p.upiId}</b></span>}
+                {!p.upiId && !p.qrUrl && <span className="text-sm text-slate-600">Pay the doctor as they told you on the call, then tap below.</span>}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input className="input !w-56 !py-1.5 text-sm" placeholder="UPI reference / UTR (optional)" value={refs[p.appointmentId] ?? ''}
+                  onChange={e => setRefs(r => ({ ...r, [p.appointmentId]: e.target.value }))} aria-label="Payment reference" />
+                <button type="button" className="btn-secondary btn-sm" disabled={busy === p.appointmentId} onClick={() => paid(p)}>
+                  {busy === p.appointmentId ? <Loader2 className="w-4 h-4 animate-spin" /> : "I've paid"}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      ))}
     </section>
   );
 }

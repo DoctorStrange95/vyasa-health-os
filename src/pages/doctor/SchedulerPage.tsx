@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, UserPlus, Stethoscope, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppStore } from '@/store/useAppStore';
+import { ConsultPayment } from '@/components/ConsultPayment';
 import { cn, localDate } from '@/lib/utils';
 import type { AppointmentEntry, AppointmentStatus } from '@/types';
 import { api } from '@/lib/api';
@@ -225,7 +226,9 @@ export default function SchedulerPage() {
                           </div>
                           <div className="text-xs text-slate-500 mt-0.5 truncate">{apt.reason}</div>
                           {/* Payment summary */}
-                          {apt.consultationFee !== undefined && (
+                          {apt.paymentStatus ? (
+                            <div className="mt-1"><ConsultPayment apt={apt} /></div>
+                          ) : apt.consultationFee !== undefined && (
                             <div className="flex items-center gap-2 mt-1">
                               <span className="text-[10px] text-slate-400">
                                 ₹{apt.amountPaid ?? 0} paid

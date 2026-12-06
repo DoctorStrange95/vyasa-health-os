@@ -374,6 +374,9 @@ export interface AppointmentEntry {
   durationMins?: number;
   // OPD queue — set by the server, the same on every device
   mrn?: string;
+  /** Phone / video consult fee: requested → reported (patient says paid) → received / waived */
+  paymentStatus?: 'requested' | 'reported' | 'received' | 'waived' | null;
+  paymentRef?: string;
   checkedInAt?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;

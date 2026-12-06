@@ -14,6 +14,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
 import { IncomingCareRequest } from '@/components/doctor/IncomingCareRequest';
+import { PaymentAlerts } from '@/components/doctor/PaymentAlerts';
 import { cn } from '@/lib/utils';
 
 export function AppLayout() {
@@ -69,6 +70,7 @@ export function AppLayout() {
       <ConsentModal />
       {/* A patient nearby asking for a doctor pops up wherever the doctor is */}
       {!isDemo && (user?.role === 'doctor' || user?.role === 'clinic_admin') && <IncomingCareRequest />}
+      {!isDemo && (user?.role === 'doctor' || user?.role === 'clinic_admin') && <PaymentAlerts />}
       {/* Mobile sidebar backdrop */}
       {mobileSidebarOpen && (
         <div
