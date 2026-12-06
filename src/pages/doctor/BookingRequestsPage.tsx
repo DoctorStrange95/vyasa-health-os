@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { localDate } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video } from 'lucide-react';
 import SchedulerPage from './SchedulerPage';
@@ -24,6 +25,21 @@ interface BookingRequest {
   account_id?: number | null;
   profile_allergies?: string[] | null;
   profile_blood_group?: string | null;
+  /** What happened at the visit (from the OPD): scheduled, checked-in, in-consult, completed, no-show */
+  visit_status?: string | null;
+  visit_patient_id?: string | null;
+}
+
+// A confirmed booking's real state: whether the patient was actually seen.
+function visitOutcome(req: BookingRequest, today: string): { label: string; bg: string; text: string; dot: string; final: boolean } | null {
+  if (req.status !== 'confirmed') return null;
+  const v = req.visit_status;
+  if (v === 'completed') return { label: 'Consulted', bg: '#ECFDF5', text: '#047857', dot: '#10B981', final: true };
+  if (v === 'in-consult') return { label: 'With the doctor', bg: '#F0FDFA', text: '#0F766E', dot: '#14B8A6', final: true };
+  if (v === 'checked-in') return { label: 'Arrived · waiting', bg: '#FFFBEB', text: '#B45309', dot: '#F59E0B', final: false };
+  if (v === 'no-show') return { label: "Didn't come", bg: '#FEF2F2', text: '#B91C1C', dot: '#EF4444', final: true };
+  if ((req.preferred_date ?? '') < today) return { label: 'Visit date passed', bg: '#F1F5F9', text: '#475569', dot: '#94A3B8', final: true };
+  return null;
 }
 
 type FilterTab = 'pending' | 'confirmed' | 'cancelled' | 'all';
@@ -82,6 +98,7 @@ export default function BookingRequestsPage() {
   }, []);
 
   const [loadError, setLoadError] = useState('');
+  const today = localDate();
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     try {
@@ -198,7 +215,8 @@ export default function BookingRequestsPage() {
       ) : (
         <div className="space-y-3">
           {requests.map(req => {
-            const colors = STATUS_COLORS[req.status] ?? STATUS_COLORS.pending;
+            const outcome = visitOutcome(req, today);
+            const colors = outcome ?? STATUS_COLORS[req.status] ?? STATUS_COLORS.pending;
             const isUpdating = updating === req.id;
             return (
               <div key={req.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
@@ -231,7 +249,7 @@ export default function BookingRequestsPage() {
                     <span style={{ background: colors.bg, color: colors.text }}
                       className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full flex-shrink-0">
                       <span style={{ width: 7, height: 7, borderRadius: '50%', background: colors.dot, display: 'inline-block', flexShrink: 0 }} />
-                      {req.status.charAt(0).toUpperCase() + req.status.slice(1)}
+                      {outcome ? outcome.label : req.status.charAt(0).toUpperCase() + req.status.slice(1)}
                     </span>
                   </div>
 
@@ -318,11 +336,21 @@ export default function BookingRequestsPage() {
                             <Video className="w-3.5 h-3.5" /> Add Meet Link
                           </a>
                         )}
-                        <button disabled={isUpdating} onClick={() => updateStatus(req.id, 'cancelled')}
-                          className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg ml-auto"
-                          style={{ background: '#FEE2E2', color: '#991B1B' }}>
-                          <XCircle className="w-3.5 h-3.5" /> Cancel
-                        </button>
+                        {/* Cancel only an upcoming visit that hasn't happened */}
+                        {!outcome?.final && (
+                          <button disabled={isUpdating} onClick={() => updateStatus(req.id, 'cancelled')}
+                            className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg ml-auto"
+                            style={{ background: '#FEE2E2', color: '#991B1B' }}>
+                            <XCircle className="w-3.5 h-3.5" /> Cancel
+                          </button>
+                        )}
+                        {req.visit_status === 'completed' && req.visit_patient_id && (
+                          <Link to={`/app/patients/${req.visit_patient_id}`}
+                            className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg ml-auto no-underline"
+                            style={{ background: '#F0FDFA', color: '#0F766E' }}>
+                            Open record
+                          </Link>
+                        )}
                       </>
                     )}
                     {req.status === 'cancelled' && (
