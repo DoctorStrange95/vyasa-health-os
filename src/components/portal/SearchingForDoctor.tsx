@@ -1,41 +1,69 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Loader2, MapPin, Navigation, Phone, Stethoscope, XCircle } from 'lucide-react';
 import { careApi, time12, type CareRequest } from '@/lib/portal';
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-const HINTS = [
-  'Your request has reached doctors near you',
-  'Most doctors reply within a few minutes',
-  'You will get an email as soon as a doctor accepts',
-  'Keep this screen open, or come back to it from your home page',
-];
 
 /**
  * After a patient asks nearby doctors: a live "searching" screen (like waiting
  * for a ride) until a doctor accepts, then that doctor's card with the clinic,
  * time, call and directions.
  */
+const WIDEN_EVERY = 120_000;
+
 export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
   const [req, setReq] = useState(initial);
   const [secs, setSecs] = useState(0);
+  const [nextIn, setNextIn] = useState(WIDEN_EVERY / 1000);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [widening, setWidening] = useState(false);
+  const [maxed, setMaxed] = useState(false);
+  const [widenNote, setWidenNote] = useState('');
   const open = req.status === 'open';
+  // Latest values for the timers below.
+  const live = useRef({ req: initial, next: 0, maxed: false, busy: false, declineWidenAt: -1 });
+  useEffect(() => { live.current.req = req; }, [req]);
 
-  // Check every 4 s while searching.
+  const refresh = useCallback(() => {
+    careApi.mine().then(list => { const r = list.find(x => x.id === initial.id); if (r) setReq(r); }).catch(() => {});
+  }, [initial.id]);
+
+  const widen = useCallback(async () => {
+    const st = live.current;
+    if (st.busy || st.maxed) return;
+    st.busy = true; setWidening(true);
+    try {
+      const w = await careApi.widen(initial.id);
+      st.maxed = w.maxed; setMaxed(w.maxed);
+      setWidenNote(w.added > 0
+        ? `Searched wider${live.current.req.byDistance ? ` (up to ${w.radiusKm} km)` : ''} — sent to ${w.added} more doctor${w.added === 1 ? '' : 's'}`
+        : `No more doctors found${live.current.req.byDistance ? ` within ${w.radiusKm} km` : ' in your area yet'}`);
+      refresh();
+    } catch { /* try again next round */ }
+    finally { st.busy = false; st.next = Date.now() + WIDEN_EVERY; setWidening(false); }
+  }, [initial.id, refresh]);
+
+  // Every second: the clock, and widening when it's time (or when every doctor said "not now").
+  // Every 4 s: the latest replies.
   useEffect(() => {
     if (!open) return;
-    let alive = true;
     const started = new Date(initial.createdAt).getTime();
+    live.current.next = Math.max(Date.now(), started) + WIDEN_EVERY;
     const t = setInterval(() => {
+      const st = live.current, r = st.req;
       setSecs(Math.max(0, Math.floor((Date.now() - started) / 1000)));
+      setNextIn(Math.max(0, Math.round((st.next - Date.now()) / 1000)));
+      const allSaidNo = r.sentTo > 0 && (r.declinedBy ?? 0) >= r.sentTo && st.declineWidenAt !== r.sentTo;
+      if (!st.maxed && !st.busy && (Date.now() >= st.next || allSaidNo)) {
+        if (allSaidNo) st.declineWidenAt = r.sentTo;
+        void widen();
+      }
     }, 1000);
-    const p = setInterval(() => {
-      careApi.mine().then(list => { const r = list.find(x => x.id === initial.id); if (alive && r) setReq(r); }).catch(() => {});
-    }, 4000);
-    return () => { alive = false; clearInterval(t); clearInterval(p); };
-  }, [open, initial.id, initial.createdAt]);
+    const p = setInterval(refresh, 4000);
+    return () => { clearInterval(t); clearInterval(p); };
+  }, [open, initial.createdAt, refresh, widen]);
 
   async function cancel() {
     if (!window.confirm('Stop searching and withdraw this request?')) return;
@@ -93,6 +121,8 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
   }
 
   const mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
+  const seen = req.seenBy ?? 0, declined = req.declinedBy ?? 0;
+  const reach = req.byDistance && req.radiusKm ? `within ${req.radiusKm} km` : req.area ? `in ${req.area}` : 'near you';
   return (
     <div className="card p-6 text-center space-y-5">
       <div className="relative mx-auto h-44 w-44 flex items-center justify-center" aria-hidden="true">
@@ -103,19 +133,29 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
       </div>
       <div>
         <h1 className="text-xl font-extrabold text-slate-900">Finding a doctor near you…</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Sent to <b>{req.sentTo}</b> {req.specialty || ''} doctor{req.sentTo === 1 ? '' : 's'} · {dayLabel(req.date)}
-        </p>
-        <p className="text-xs text-slate-400 mt-1 tabular-nums">Searching for {mm}:{ss}</p>
+        <p className="text-xs text-slate-400 mt-1 tabular-nums">Searching for {mm}:{ss} · for {dayLabel(req.date)}</p>
       </div>
-      <p className="text-sm text-teal-800 bg-teal-50 rounded-xl px-3 py-2 min-h-[2.5rem]">{HINTS[Math.floor(secs / 6) % HINTS.length]}</p>
+      <ul className="text-left text-sm space-y-1.5 rounded-xl bg-slate-50 p-3">
+        <li className="flex gap-2"><span className="text-teal-600">●</span><span>Sent to <b>{req.sentTo}</b> {req.specialty || ''} doctor{req.sentTo === 1 ? '' : 's'} {reach}</span></li>
+        <li className="flex gap-2"><span className={seen ? 'text-teal-600' : 'text-slate-300'}>●</span><span>{seen ? <><b>{seen}</b> {seen === 1 ? 'has' : 'have'} seen your request</> : 'Not seen yet — doctors get a pop-up and an email'}</span></li>
+        {declined > 0 && <li className="flex gap-2"><span className="text-amber-500">●</span><span>{declined} said not now</span></li>}
+        {widenNote && <li className="flex gap-2"><span className="text-teal-600">●</span><span>{widenNote}</span></li>}
+        <li className="flex gap-2 text-slate-500"><span className="text-slate-300">●</span>
+          <span>{widening ? 'Searching wider…' : maxed ? 'Searched as far as we can — waiting for replies' : `Searching wider in ${Math.floor(nextIn / 60)}:${String(nextIn % 60).padStart(2, '0')}`}</span></li>
+      </ul>
       <div className="text-left rounded-xl border border-slate-200 p-3 text-sm">
         <div className="text-xs text-slate-500">Your request</div>
         <div className="font-semibold text-slate-900">{req.complaint}</div>
         <div className="text-xs text-slate-500">for {req.patientName}</div>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <button type="button" className="btn-secondary w-full justify-center text-red-600" disabled={busy} onClick={cancel}>
+      {!maxed && (
+        <button type="button" className="btn-secondary w-full justify-center" disabled={widening} onClick={() => { void widen(); }}>
+          {widening && <Loader2 className="w-4 h-4 animate-spin" />} Search wider now
+        </button>
+      )}
+      {maxed && <Link to="/patient/book" className="btn-secondary w-full justify-center">Choose a doctor yourself</Link>}
+      <button type="button" className="btn-ghost w-full justify-center text-red-600" disabled={busy} onClick={cancel}>
         {busy && <Loader2 className="w-4 h-4 animate-spin" />} Cancel request
       </button>
     </div>
