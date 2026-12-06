@@ -54,14 +54,14 @@ export default function PatientHomePage() {
           </Link>
           <Link to="/patient/ask" className="card p-4 hover:border-teal-300 transition-colors">
             <MapPin className="w-6 h-6 text-teal-600" />
-            <div className="font-bold text-slate-900 mt-2">Ask nearby doctors</div>
-            <div className="text-xs text-slate-500 mt-0.5">Send your problem — the first doctor near you to accept gives you a time</div>
+            <div className="font-bold text-slate-900 mt-2">Consult a doctor</div>
+            <div className="text-xs text-slate-500 mt-0.5">At the clinic, by phone or by video — the first doctor to accept gives you a time</div>
           </Link>
-          <div className="card p-4 opacity-70">
-            <Video className="w-6 h-6 text-slate-400" />
-            <div className="font-bold text-slate-700 mt-2">Video consultation</div>
-            <div className="text-xs text-slate-500 mt-0.5">Coming soon</div>
-          </div>
+          <Link to="/patient/ask?mode=video" className="card p-4 hover:border-teal-300 transition-colors">
+            <Video className="w-6 h-6 text-teal-600" />
+            <div className="font-bold text-slate-900 mt-2">Video consultation</div>
+            <div className="text-xs text-slate-500 mt-0.5">See a doctor on video, often within 30 minutes</div>
+          </Link>
         </div>
 
         {me && <MyCareRequests />}

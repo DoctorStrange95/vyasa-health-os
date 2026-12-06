@@ -6,14 +6,22 @@ import { onRealtime } from '@/lib/socket';
 import { Modal } from '@/components/ui/Modal';
 
 interface NearbyRequest {
-  id: number; age: number | null; sex: string; specialty: string; complaint: string; date: string; window: string; windowLabel: string;
+  id: number; mode?: 'clinic' | 'phone' | 'video'; age: number | null; sex: string; specialty: string; complaint: string; date: string; window: string; windowLabel: string;
   distanceKm: number | null; area: string; clinicId: string | null; clinicName: string; expiresAt: string; createdAt: string;
 }
-interface Accepted { patientName: string; patientPhone: string; date: string; time: string }
+interface Accepted { patientName: string; patientPhone: string; date: string; time: string; mode?: 'clinic' | 'phone' | 'video'; meetingLink?: string | null }
 
 const SEX = (s: string) => (s === 'F' ? 'Female' : s === 'M' ? 'Male' : s ? 'Other' : '');
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 const DEFAULT_TIME: Record<string, string> = { morning: '10:00', afternoon: '14:00', evening: '18:00', any: '18:00' };
+/** About ten minutes from now, India time, rounded to 5 minutes. */
+function nowPlus10(): string {
+  const t = new Date(Date.now() + 5.5 * 3_600_000 + 10 * 60_000);
+  const m = Math.ceil(t.getUTCMinutes() / 5) * 5;
+  const h = t.getUTCHours() + Math.floor(m / 60);
+  if (h >= 24 || t.getUTCDate() !== new Date(Date.now() + 5.5 * 3_600_000).getUTCDate()) return '23:55'; // stay on today
+  return `${String(h).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
 
 /**
  * Patients near the doctor's clinics asking for a doctor of their speciality.
@@ -62,8 +70,9 @@ export function NearbyRequests({ onAccepted }: { onAccepted?: () => void }) {
         <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm flex gap-2">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-none" />
           <div className="flex-1">
-            <b>{done.patientName}</b> is booked with you on {dayLabel(done.date)} at {time12(done.time)}. It is in Booking Requests (Confirmed) and Today's OPD on that day.
-            {done.patientPhone && <a href={`tel:${done.patientPhone}`} className="ml-2 text-teal-700 font-semibold inline-flex items-center gap-1"><Phone className="w-3 h-3" />{done.patientPhone}</a>}
+            <b>{done.patientName}</b> is booked with you{done.mode === 'phone' ? ' for a phone call' : done.mode === 'video' ? ' for a video call' : ''} on {dayLabel(done.date)} at {time12(done.time)}. It is in Today's OPD on that day.
+            {done.mode === 'video' && done.meetingLink && <a href={done.meetingLink} target="_blank" rel="noreferrer" className="ml-2 text-violet-700 font-semibold">Join video</a>}
+            {done.patientPhone && <a href={`tel:${done.patientPhone}`} className="ml-2 text-teal-700 font-semibold inline-flex items-center gap-1"><Phone className="w-3 h-3" />{done.mode === 'phone' ? 'Call patient' : done.patientPhone}</a>}
           </div>
           <button type="button" aria-label="Dismiss" onClick={() => setDone(null)}><X className="w-4 h-4 text-slate-400" /></button>
         </div>
@@ -71,11 +80,15 @@ export function NearbyRequests({ onAccepted }: { onAccepted?: () => void }) {
       {list.map(r => (
         <div key={r.id} className="rounded-xl bg-white border border-slate-200 p-3 flex flex-wrap gap-3 items-start">
           <div className="flex-1 min-w-[14rem]">
-            <div className="font-semibold text-slate-900">{r.complaint}</div>
+            <div className="font-semibold text-slate-900">
+              {r.mode === 'phone' && <span className="mr-1.5 text-[10px] font-bold uppercase bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded">Phone</span>}
+              {r.mode === 'video' && <span className="mr-1.5 text-[10px] font-bold uppercase bg-violet-100 text-violet-800 px-1.5 py-0.5 rounded">Video</span>}
+              {r.complaint}
+            </div>
             <div className="text-xs text-slate-600">{[r.age != null ? `${r.age} yrs` : '', SEX(r.sex), r.specialty].filter(Boolean).join(' · ')}</div>
             <div className="text-xs text-slate-500 mt-0.5">
-              Wants: <b>{dayLabel(r.date)}</b>, {r.windowLabel.toLowerCase()} ·{' '}
-              {r.distanceKm != null ? `about ${r.distanceKm < 1 ? '<1' : Math.round(r.distanceKm)} km from ${r.clinicName}` : `in ${r.area || 'your area'}`}
+              Wants: <b>{r.window === 'now' ? 'Now' : dayLabel(r.date)}</b>{r.window === 'now' ? ' (within 30 min)' : `, ${r.windowLabel.toLowerCase()}`}
+              {(r.mode ?? 'clinic') === 'clinic' && <> · {r.distanceKm != null ? `about ${r.distanceKm < 1 ? '<1' : Math.round(r.distanceKm)} km from ${r.clinicName}` : `in ${r.area || 'your area'}`}</>}
             </div>
           </div>
           <div className="flex gap-2">
@@ -97,7 +110,8 @@ function AcceptModal({ request: r, clinics, onClose, onDone, onTaken }: {
   request: NearbyRequest; clinics: { id: string; name: string }[]; onClose: () => void; onDone: (a: Accepted) => void; onTaken: (msg: string) => void;
 }) {
   const [clinicId, setClinicId] = useState(r.clinicId && clinics.some(c => c.id === r.clinicId) ? r.clinicId : clinics[0]?.id ?? '');
-  const [time, setTime] = useState(DEFAULT_TIME[r.window] ?? '18:00');
+  const [time, setTime] = useState(() => (r.window === 'now' ? nowPlus10() : DEFAULT_TIME[r.window] ?? '18:00'));
+  const remote = r.mode === 'phone' || r.mode === 'video';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -118,7 +132,7 @@ function AcceptModal({ request: r, clinics, onClose, onDone, onTaken }: {
         <button onClick={accept} disabled={busy} className="btn-primary">{busy && <Loader2 className="w-4 h-4 animate-spin" />} Accept & book</button></>}>
       <div className="space-y-3 text-sm">
         <p className="text-slate-700"><b>{r.complaint}</b> · {[r.age != null ? `${r.age} yrs` : '', SEX(r.sex)].filter(Boolean).join(', ')} · {dayLabel(r.date)}, {r.windowLabel.toLowerCase()}</p>
-        <div>
+        <div className={remote ? 'hidden' : ''}>
           <label className="label">Clinic</label>
           <select className="input" value={clinicId} onChange={e => setClinicId(e.target.value)}>
             {clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}

@@ -7,6 +7,9 @@ import { cn, initials } from '@/lib/utils';
 import { PWAInstallGuide } from '@/components/PWAInstallGuide';
 import { MyClinicCard } from '@/components/org/MyClinicCard';
 
+/** Whether the doctor takes phone / video consult requests (default yes). */
+type RemoteFlags = { remote_phone?: boolean; remote_video?: boolean };
+
 type Tab = 'profile' | 'security' | 'notifications' | 'app';
 
 const INDIAN_STATES = [
@@ -168,6 +171,8 @@ export default function ProfilePage() {
         payment_qr_url: pubProfile.payment_qr_url ?? '',
         show_reg_number: pubProfile.show_reg_number ?? true,
         video_meet_link: (pubProfile as any).video_meet_link ?? '',
+        remote_phone: (pubProfile as unknown as RemoteFlags).remote_phone ?? true,
+        remote_video: (pubProfile as unknown as RemoteFlags).remote_video ?? true,
       });
       setPubProfile(updated);
       setPubSaved(true);
@@ -1035,7 +1040,7 @@ export default function ProfilePage() {
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
                       <div>
                         <div className="text-sm font-bold text-slate-800">Video Consultation Link</div>
-                        <div className="text-xs text-slate-500">Your Google Meet room — patients join here for video consultations</div>
+                        <div className="text-xs text-slate-500">Your Google Meet room — patients join here for video consultations. Leave empty and Vyasa creates a free Jitsi link for each video consult.</div>
                       </div>
                     </div>
                     <input type="url" className="input"
@@ -1056,6 +1061,20 @@ export default function ProfilePage() {
                         </a>
                       )}
                     </div>
+                  </div>
+
+                  {/* ── Phone / video consult requests ───────────────────────── */}
+                  <div className="rounded-xl border border-slate-200 p-4 space-y-2">
+                    <div className="text-sm font-bold text-slate-800">Phone & video consult requests</div>
+                    <p className="text-xs text-slate-500">Patients who choose "Phone call" or "Video call" under Consult a doctor are sent to doctors who take them. The first doctor to accept gets the consult.</p>
+                    {([['remote_phone', 'Take phone consult requests'], ['remote_video', 'Take video consult requests']] as const).map(([k, label]) => (
+                      <label key={k} className="flex items-center justify-between gap-3 text-sm text-slate-700">
+                        {label}
+                        <input type="checkbox" className="w-4 h-4"
+                          checked={((pubProfile as unknown as RemoteFlags | null)?.[k] ?? true) !== false}
+                          onChange={e => setPubProfile(p => ({ ...p, [k]: e.target.checked } as typeof p))} />
+                      </label>
+                    ))}
                   </div>
 
                   {!isApiEnabled() && (

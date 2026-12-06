@@ -33,6 +33,8 @@ interface OPDItem {
   gender?: string;
   checkedInAt?: string | null;
   source: 'walk-in' | 'online' | 'app' | 'registered' | 'request';
+  consult?: 'offline' | 'phone' | 'video';
+  meetLink?: string;
 }
 
 // The server's appointment status is the queue — the same on every device.
@@ -116,12 +118,14 @@ export default function OPDQueuePage() {
       status: FROM_SERVER[a.status] ?? 'scheduled',
       assignedDoctor: a.doctorName ?? null,
       assignedNurse: p?.assignedNurseName ?? null,
-      phone: a.patientPhone,
+      phone: a.patientPhone || p?.phone,
       mrn: a.mrn || p?.mrn,
       age: a.patientAge ?? p?.age ?? null,
       gender: a.patientGender ?? p?.gender,
       checkedInAt: a.checkedInAt ?? null,
       source: sourceOf(a.id),
+      consult: (a.consultationType as OPDItem['consult']) ?? 'offline',
+      meetLink: a.googleMeetLink || '',
     };
   }), [todayApts, patients]);
 
@@ -418,6 +422,8 @@ export default function OPDQueuePage() {
                   </div>
                   {!isReception && (
                     <div className="flex gap-2">
+                      {item.consult === 'video' && item.meetLink && <a href={item.meetLink} target="_blank" rel="noreferrer" className="btn-secondary btn-sm text-violet-700 border-violet-200">🎥 Join video</a>}
+                      {item.consult === 'phone' && item.phone && <a href={`tel:${item.phone}`} className="btn-secondary btn-sm text-sky-700 border-sky-200">📞 Call patient</a>}
                       <button onClick={() => markDone(item)} className="btn-secondary btn-sm" title="Finish without writing a prescription">Done</button>
                       <button onClick={() => goConsult(item)} className="btn-primary"><Stethoscope className="w-4 h-4" /> Continue consult</button>
                     </div>
@@ -575,6 +581,8 @@ function OPDRow({ item, now, nurses, isReception, showClinic, ctx, highlight, on
           <PatientLine item={item} />
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+          {item.consult === 'phone' && <span className="font-bold text-sky-800 bg-sky-100 px-1.5 rounded">📞 Phone consult</span>}
+          {item.consult === 'video' && <span className="font-bold text-violet-800 bg-violet-100 px-1.5 rounded">🎥 Video consult</span>}
           {waitMins != null && <span className={cn('font-semibold', waitMins >= 30 ? 'text-red-600' : 'text-amber-700')}>⏱ Waiting {waitMins} min</span>}
           {isRequest && <span className="text-amber-700 font-semibold">Asked to book — confirm?</span>}
           {item.assignedNurse && <span className="text-blue-600">Nurse: {item.assignedNurse}</span>}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Loader2, MapPin, Navigation, Phone, Stethoscope, XCircle } from 'lucide-react';
+import { CheckCircle2, Loader2, MapPin, Navigation, Phone, Stethoscope, Video, XCircle } from 'lucide-react';
 import { careApi, time12, type CareRequest } from '@/lib/portal';
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -38,8 +38,8 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
       const w = await careApi.widen(initial.id);
       st.maxed = w.maxed; setMaxed(w.maxed);
       setWidenNote(w.added > 0
-        ? `Searched wider${live.current.req.byDistance ? ` (up to ${w.radiusKm} km)` : ''} — sent to ${w.added} more doctor${w.added === 1 ? '' : 's'}`
-        : `No more doctors found${live.current.req.byDistance ? ` within ${w.radiusKm} km` : ' in your area yet'}`);
+        ? `Searched wider${w.wide ? ' (all of India)' : live.current.req.byDistance ? ` (up to ${w.radiusKm} km)` : ''} — sent to ${w.added} more doctor${w.added === 1 ? '' : 's'}`
+        : `No more doctors found${w.wide ? ' yet' : live.current.req.byDistance ? ` within ${w.radiusKm} km` : ' in your area yet'}`);
       refresh();
     } catch { /* try again next round */ }
     finally { st.busy = false; st.next = Date.now() + WIDEN_EVERY; setWidening(false); }
@@ -92,12 +92,20 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
             </div>
           </div>
           <div className="rounded-xl bg-slate-50 p-3 text-sm space-y-1">
-            <div><b>{dayLabel(req.date)}</b> at <b>{time12(a.time)}</b> · for {req.patientName}</div>
-            <div className="text-slate-600 flex items-start gap-1"><MapPin className="w-4 h-4 flex-none mt-0.5" />{a.clinicName}{a.clinicAddress ? `, ${a.clinicAddress}` : ''}</div>
+            <div><b>{req.window === 'now' ? 'Today' : dayLabel(req.date)}</b> at <b>{time12(a.time)}</b> · for {req.patientName}</div>
+            {req.mode === 'phone' && <div className="text-slate-700 flex items-start gap-1"><Phone className="w-4 h-4 flex-none mt-0.5" />The doctor will call you on your registered mobile number. Keep your phone with you.</div>}
+            {req.mode === 'video' && <div className="text-slate-700 flex items-start gap-1"><Video className="w-4 h-4 flex-none mt-0.5" />Video call — open the link at the time above. No app needed.</div>}
+            {(req.mode ?? 'clinic') === 'clinic' && <div className="text-slate-600 flex items-start gap-1"><MapPin className="w-4 h-4 flex-none mt-0.5" />{a.clinicName}{a.clinicAddress ? `, ${a.clinicAddress}` : ''}</div>}
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {a.clinicPhone ? <a href={`tel:${a.clinicPhone}`} className="btn-secondary justify-center"><Phone className="w-4 h-4" /> Call clinic</a> : <span />}
-            <a href={maps} target="_blank" rel="noreferrer" className="btn-primary justify-center"><Navigation className="w-4 h-4" /> Directions</a>
+            {req.mode === 'video' ? (
+              <a href={req.meetingLink || '#'} target="_blank" rel="noreferrer" className="btn-primary justify-center col-span-2"><Video className="w-4 h-4" /> Join video call</a>
+            ) : req.mode === 'phone' ? (
+              a.clinicPhone ? <a href={`tel:${a.clinicPhone}`} className="btn-secondary justify-center col-span-2"><Phone className="w-4 h-4" /> Call the clinic if you miss the call</a> : null
+            ) : <>
+              {a.clinicPhone ? <a href={`tel:${a.clinicPhone}`} className="btn-secondary justify-center"><Phone className="w-4 h-4" /> Call clinic</a> : <span />}
+              <a href={maps} target="_blank" rel="noreferrer" className="btn-primary justify-center"><Navigation className="w-4 h-4" /> Directions</a>
+            </>}
           </div>
           <p className="text-xs text-slate-500 text-center">It's in My appointments too. The prescription will appear in My records after the visit.</p>
           <Link to="/patient" className="btn-secondary w-full justify-center">Done</Link>
@@ -122,7 +130,8 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
 
   const mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
   const seen = req.seenBy ?? 0, declined = req.declinedBy ?? 0;
-  const reach = req.byDistance && req.radiusKm ? `within ${req.radiusKm} km` : req.area ? `in ${req.area}` : 'near you';
+  const remote = req.mode === 'phone' || req.mode === 'video';
+  const reach = remote ? `who take ${req.mode === 'phone' ? 'phone' : 'video'} consults` : req.byDistance && req.radiusKm ? `within ${req.radiusKm} km` : req.area ? `in ${req.area}` : 'near you';
   return (
     <div className="card p-6 text-center space-y-5">
       <div className="relative mx-auto h-44 w-44 flex items-center justify-center" aria-hidden="true">
@@ -132,7 +141,7 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
         <span className="relative h-20 w-20 rounded-full bg-teal-600 text-white flex items-center justify-center shadow-lg"><Stethoscope className="w-9 h-9" /></span>
       </div>
       <div>
-        <h1 className="text-xl font-extrabold text-slate-900">Finding a doctor near you…</h1>
+        <h1 className="text-xl font-extrabold text-slate-900">{remote ? `Finding a doctor for a ${req.mode === 'phone' ? 'phone' : 'video'} call…` : 'Finding a doctor near you…'}</h1>
         <p className="text-xs text-slate-400 mt-1 tabular-nums">Searching for {mm}:{ss} · for {dayLabel(req.date)}</p>
       </div>
       <ul className="text-left text-sm space-y-1.5 rounded-xl bg-slate-50 p-3">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, FileText, FlaskConical, Loader2, MapPin, Phone } from 'lucide-react';
+import { CalendarClock, FileText, FlaskConical, Loader2, MapPin, Phone, Stethoscope, Video } from 'lucide-react';
 import { PrintPreview } from '@/components/PrintPreview';
 import { DEFAULT_PAD } from '@/store/usePadStore';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
@@ -9,8 +9,6 @@ import type { VisitRecord } from '@/types';
 import { cn } from '@/lib/utils';
 
 const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-/** Current time, read outside render code paths' purity checks. */
-const nowMs = () => Date.now();
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const STATUS: Record<PortalBooking['status'], [string, string]> = {
   pending: ['Waiting for clinic', 'bg-amber-50 text-amber-800'],
@@ -60,6 +58,10 @@ export function MyAppointments({ profiles }: { profiles: PatientProfile[] }) {
         <div className="text-xs text-slate-600">{b.specialty ? `${b.specialty} · ` : ''}for {who(b)}</div>
         {b.clinicName && <div className="text-xs text-slate-500 flex items-start gap-1 mt-0.5"><MapPin className="w-3 h-3 mt-0.5 flex-none" />{b.clinicName}{b.clinicAddress ? `, ${b.clinicAddress}` : ''}</div>}
         {b.status === 'confirmed' && b.clinicPhone && <a href={`tel:${b.clinicPhone}`} className="text-xs text-teal-700 font-semibold inline-flex items-center gap-1 mt-0.5"><Phone className="w-3 h-3" />{b.clinicPhone}</a>}
+        {b.status === 'confirmed' && b.consultationType === 'video' && b.meetingLink && (
+          <a href={b.meetingLink} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-1 w-fit"><Video className="w-3.5 h-3.5" /> Join video call</a>
+        )}
+        {b.status === 'confirmed' && b.consultationType === 'phone' && <div className="text-xs text-slate-600 mt-0.5">📞 The doctor will call you on your registered number.</div>}
         {b.notes && <div className="text-xs text-slate-600 mt-1 bg-slate-50 rounded-lg px-2 py-1">Clinic: {b.notes}</div>}
       </div>
       {canCancel && (
@@ -260,48 +262,65 @@ export function MyCareRequests() {
   }
 
   if (!list || list.length === 0) return null;
-  const recent = list.filter(r => r.status === 'open' || r.status === 'accepted' || nowMs() - new Date(r.createdAt).getTime() < 3 * 86_400_000).slice(0, 6);
-  if (!recent.length) return null;
-  return (
-    <section className="card p-4 sm:p-5">
-      <h2 className="font-bold text-slate-900 flex items-center gap-2"><MapPin className="w-5 h-5 text-teal-600" /> Requests to nearby doctors</h2>
-      <div className="divide-y divide-slate-100">
-        {recent.map(r => (
-          <div key={r.id} className="py-3 flex gap-3">
-            <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-900">{r.specialty || 'Any doctor'}</span>
-                <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', CARE_STATUS[r.status][1])}>{CARE_STATUS[r.status][0]}</span>
-              </div>
-              <div className="text-xs text-slate-600">{r.complaint} · for {r.patientName}</div>
-              <div className="text-xs text-slate-500">{dayLabel(r.date)} · {CARE_WINDOWS.find(([w]) => w === r.window)?.[1]}{r.status === 'open' ? ` · sent to ${r.sentTo} doctor${r.sentTo === 1 ? '' : 's'}` : ''}</div>
-              {r.accepted && (
-                <div className="mt-1.5 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2 text-sm">
-                  <div><b>{r.accepted.doctorName}</b>{r.accepted.specialty ? ` · ${r.accepted.specialty}` : ''} will see you at <b>{time12(r.accepted.time)}</b></div>
-                  <div className="text-xs text-slate-600">{r.accepted.clinicName}{r.accepted.clinicAddress ? `, ${r.accepted.clinicAddress}` : ''}</div>
-                  <div className="flex gap-3 mt-1">
-                    {r.accepted.clinicPhone && <a href={`tel:${r.accepted.clinicPhone}`} className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"><Phone className="w-3 h-3" />Call clinic</a>}
-                    {(r.accepted.lat != null || r.accepted.clinicAddress) && (
-                      <a target="_blank" rel="noreferrer" className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"
-                        href={r.accepted.lat != null ? `https://www.google.com/maps?q=${r.accepted.lat},${r.accepted.lng}` : `https://www.google.com/maps/search/${encodeURIComponent(`${r.accepted.clinicName} ${r.accepted.clinicAddress}`)}`}>
-                        <MapPin className="w-3 h-3" />Directions
-                      </a>
-                    )}
-                  </div>
-                </div>
+  // Active (waiting / accepted) first; the rest — cancelled, expired, old — folded under "Earlier".
+  const active = list.filter(r => r.status === 'open' || (r.status === 'accepted' && r.date >= today()));
+  const earlier = list.filter(r => !active.includes(r)).slice(0, 15);
+  const modeLabel = (r: CareRequest) => (r.mode === 'phone' ? 'Phone call' : r.mode === 'video' ? 'Video call' : 'At the clinic');
+  const ModeIcon = ({ r }: { r: CareRequest }) => (r.mode === 'phone' ? <Phone className="w-3.5 h-3.5" /> : r.mode === 'video' ? <Video className="w-3.5 h-3.5" /> : <MapPin className="w-3.5 h-3.5" />);
+
+  const row = (r: CareRequest, compact = false) => (
+    <div key={r.id} className={cn('flex gap-3', compact ? 'py-2' : 'py-3')}>
+      <div className="flex-1 min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600"><ModeIcon r={r} /> {modeLabel(r)}</span>
+          <span className="font-semibold text-slate-900">{r.specialty || 'Any doctor'}</span>
+          <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', CARE_STATUS[r.status][1])}>{CARE_STATUS[r.status][0]}</span>
+        </div>
+        <div className="text-xs text-slate-600">{r.complaint} · for {r.patientName}</div>
+        {!compact && <div className="text-xs text-slate-500">{dayLabel(r.date)} · {CARE_WINDOWS.find(([w]) => w === r.window)?.[1]}{r.status === 'open' ? ` · sent to ${r.sentTo} doctor${r.sentTo === 1 ? '' : 's'}` : ''}</div>}
+        {r.accepted && !compact && (
+          <div className="mt-1.5 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2 text-sm">
+            <div><b>{r.accepted.doctorName}</b>{r.accepted.specialty ? ` · ${r.accepted.specialty}` : ''} {r.mode === 'phone' ? 'will call you' : r.mode === 'video' ? 'will see you on video' : 'will see you'} at <b>{time12(r.accepted.time)}</b></div>
+            {(r.mode ?? 'clinic') === 'clinic' && <div className="text-xs text-slate-600">{r.accepted.clinicName}{r.accepted.clinicAddress ? `, ${r.accepted.clinicAddress}` : ''}</div>}
+            {r.mode === 'phone' && <div className="text-xs text-slate-600">On your registered mobile number — keep your phone with you.</div>}
+            <div className="flex flex-wrap gap-3 mt-1">
+              {r.mode === 'video' && r.meetingLink && (
+                <a href={r.meetingLink} target="_blank" rel="noreferrer" className="btn-primary btn-sm"><Video className="w-3.5 h-3.5" /> Join video call</a>
+              )}
+              {r.accepted.clinicPhone && <a href={`tel:${r.accepted.clinicPhone}`} className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"><Phone className="w-3 h-3" />Call clinic</a>}
+              {(r.mode ?? 'clinic') === 'clinic' && (r.accepted.lat != null || r.accepted.clinicAddress) && (
+                <a target="_blank" rel="noreferrer" className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"
+                  href={r.accepted.lat != null ? `https://www.google.com/maps?q=${r.accepted.lat},${r.accepted.lng}` : `https://www.google.com/maps/search/${encodeURIComponent(`${r.accepted.clinicName} ${r.accepted.clinicAddress}`)}`}>
+                  <MapPin className="w-3 h-3" />Directions
+                </a>
               )}
             </div>
-            {r.status === 'open' && (
-              <Link to={`/patient/ask?watch=${r.id}`} className="self-start text-xs font-semibold text-teal-700 whitespace-nowrap">Live status</Link>
-            )}
-            {r.status === 'open' && (
-              <button type="button" className="self-start text-xs font-semibold text-red-600" disabled={busy === r.id} onClick={() => cancel(r)}>
-                {busy === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Withdraw'}
-              </button>
-            )}
           </div>
-        ))}
+        )}
       </div>
+      {r.status === 'open' && (
+        <Link to={`/patient/ask?watch=${r.id}`} className="self-start text-xs font-semibold text-teal-700 whitespace-nowrap">Live status</Link>
+      )}
+      {r.status === 'open' && (
+        <button type="button" className="self-start text-xs font-semibold text-red-600" disabled={busy === r.id} onClick={() => cancel(r)}>
+          {busy === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Withdraw'}
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <section className="card p-4 sm:p-5">
+      <h2 className="font-bold text-slate-900 flex items-center gap-2"><Stethoscope className="w-5 h-5 text-teal-600" /> Consult requests</h2>
+      {active.length > 0
+        ? <div className="divide-y divide-slate-100">{active.map(r => row(r))}</div>
+        : <p className="text-sm text-slate-500 mt-1">No requests waiting. <Link to="/patient/ask" className="text-teal-700 font-semibold">Consult a doctor</Link></p>}
+      {earlier.length > 0 && (
+        <details className="mt-2">
+          <summary className="text-xs font-semibold text-slate-500 cursor-pointer">Earlier ({earlier.length})</summary>
+          <div className="divide-y divide-slate-100">{earlier.map(r => row(r, true))}</div>
+        </details>
+      )}
     </section>
   );
 }

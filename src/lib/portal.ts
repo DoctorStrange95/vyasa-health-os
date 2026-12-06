@@ -74,6 +74,7 @@ export interface PortalBooking {
   id: number; status: 'pending' | 'confirmed' | 'cancelled'; date: string; time: string; reason: string; notes: string;
   patientName: string; profileId: string | null; createdAt: string; doctorName: string; specialty: string; doctorSlug: string;
   clinicName: string; clinicAddress: string; clinicPhone: string; fee: number | null;
+  consultationType?: 'offline' | 'phone' | 'video'; meetingLink?: string;
 }
 export interface RecordDrug { form?: string; drug: string; strength?: string; dose?: string; route?: string; frequency?: string; duration?: string; instructions?: string }
 export interface RecordVisit {
@@ -135,18 +136,25 @@ export function time12(t: string): string {
 }
 
 // ─── Ask nearby doctors (in person) ──────────────────────────────────────────
-export type CareWindow = 'morning' | 'afternoon' | 'evening' | 'any';
-export const CARE_WINDOWS: [CareWindow, string][] = [['morning', 'Morning (before 12 pm)'], ['afternoon', 'Afternoon (12–5 pm)'], ['evening', 'Evening (after 5 pm)'], ['any', 'Any time']];
+export type CareWindow = 'now' | 'morning' | 'afternoon' | 'evening' | 'any';
+export type CareMode = 'clinic' | 'phone' | 'video';
+export const CARE_MODES: [CareMode, string, string][] = [
+  ['clinic', 'At the clinic', 'Visit a doctor near you'],
+  ['phone', 'Phone call', 'The doctor calls you'],
+  ['video', 'Video call', 'Talk face to face online'],
+];
+export const CARE_WINDOWS: [CareWindow, string][] = [['now', 'Now (within 30 min)'], ['morning', 'Morning (before 12 pm)'], ['afternoon', 'Afternoon (12–5 pm)'], ['evening', 'Evening (after 5 pm)'], ['any', 'Any time']];
 export interface CareRequest {
   id: number; status: 'open' | 'accepted' | 'cancelled' | 'expired'; specialty: string; complaint: string; date: string; window: CareWindow;
   patientName: string; profileId: string | null; createdAt: string; expiresAt: string; sentTo: number; area: string;
   seenBy?: number; declinedBy?: number; radiusKm?: number | null; byDistance?: boolean;
+  mode?: CareMode; meetingLink?: string;
   accepted: { doctorName: string; specialty: string; degrees?: string; photoUrl?: string; clinicName: string; clinicAddress: string; clinicPhone: string; time: string; lat: number | null; lng: number | null } | null;
 }
 export const careApi = {
-  create: (b: { profileId: string; specialty: string; complaint: string; date: string; window: CareWindow; lat?: number | null; lng?: number | null; city?: string; pincode?: string; radiusKm: number; maxFee?: number | null }) =>
+  create: (b: { mode: CareMode; teleConsent?: boolean; state?: string; profileId: string; specialty: string; complaint: string; date: string; window: CareWindow; lat?: number | null; lng?: number | null; city?: string; pincode?: string; radiusKm: number; maxFee?: number | null }) =>
     api.post<CareRequest>('/portal/care-requests', b),
   mine: () => api.get<CareRequest[]>('/portal/care-requests'),
   cancel: (id: number) => api.post<{ ok: true }>(`/portal/care-requests/${id}/cancel`, {}),
-  widen: (id: number) => api.post<{ added: number; radiusKm: number; maxed: boolean }>(`/portal/care-requests/${id}/widen`, {}),
+  widen: (id: number) => api.post<{ added: number; radiusKm: number | null; maxed: boolean; wide?: boolean }>(`/portal/care-requests/${id}/widen`, {}),
 };

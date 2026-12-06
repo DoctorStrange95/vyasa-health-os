@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Crosshair, Loader2, Send } from 'lucide-react';
+import { ArrowLeft, Crosshair, Loader2, MapPin, Phone, Send, Video } from 'lucide-react';
 import {
-  bookingApi, careApi, portalApi, CARE_WINDOWS, RELATION_LABEL,
-  type CareRequest, type CareWindow, type PatientProfile,
+  bookingApi, careApi, portalApi, CARE_MODES, CARE_WINDOWS, RELATION_LABEL,
+  type CareMode, type CareRequest, type CareWindow, type PatientProfile,
 } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
@@ -24,6 +24,9 @@ export default function AskDoctorsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState<CareRequest | null>(null);
+  const [mode, setMode] = useState<CareMode>(() => (['phone', 'video'].includes(new URLSearchParams(location.search).get('mode') ?? '') ? new URLSearchParams(location.search).get('mode') as CareMode : 'clinic'));
+  const [consent, setConsent] = useState(false);
+  const remote = mode !== 'clinic';
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }));
 
   const [params] = useSearchParams();
@@ -82,11 +85,14 @@ export default function AskDoctorsPage() {
   async function send() {
     if (!f.profileId) { setError('Choose who needs to see the doctor'); return; }
     if (f.complaint.trim().length < 3) { setError('Write the problem in a few words'); return; }
-    if (!pin && !f.city.trim() && f.pincode.replace(/\D/g, '').length !== 6) { setError('Use your location, or enter your city or 6-digit pincode'); return; }
+    if (!remote && !pin && !f.city.trim() && f.pincode.replace(/\D/g, '').length !== 6) { setError('Use your location, or enter your city or 6-digit pincode'); return; }
+    if (remote && !consent) { setError('Please tick the consent for a phone / video consultation'); return; }
+    if (f.window === 'now' && f.date !== istDay(0)) { setError('"Now" is for today — choose Today, or another time'); return; }
     // Straight to the searching screen; back to the form only if it fails.
     setError(''); setBusy(true); window.scrollTo({ top: 0 });
     try {
       setSent(await careApi.create({
+        mode, teleConsent: remote ? consent : undefined,
         profileId: f.profileId, specialty: f.specialty, complaint: f.complaint.trim(), date: f.date, window: f.window,
         lat: pin?.lat ?? null, lng: pin?.lng ?? null, city: f.city.trim(), pincode: f.pincode.replace(/\D/g, ''),
         radiusKm: f.radiusKm, maxFee: f.maxFee === '' ? null : Number(f.maxFee),
@@ -122,8 +128,23 @@ export default function AskDoctorsPage() {
       <main className="max-w-2xl mx-auto px-4 py-5 space-y-4">
         <Link to="/patient" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600"><ArrowLeft className="w-4 h-4" /> Home</Link>
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Ask nearby doctors</h1>
-          <p className="text-sm text-slate-500">Your request goes to doctors near you. The first to accept gives you a time at their clinic. Doctors see the age, sex and problem — your name and phone only after one accepts.</p>
+          <h1 className="text-xl font-extrabold text-slate-900">Consult a doctor</h1>
+          <p className="text-sm text-slate-500">Your request goes to doctors who can help. The first to accept gives you a time. Doctors see the age, sex and problem — your name and phone only after one accepts.</p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="How do you want to consult?">
+          {CARE_MODES.map(([m, label, hint]) => {
+            const Icon = m === 'clinic' ? MapPin : m === 'phone' ? Phone : Video;
+            return (
+              <button key={m} type="button" role="radio" aria-checked={mode === m}
+                onClick={() => { setMode(m); if (m !== 'clinic' && f.window === 'any' && f.date === istDay(0)) set('window', 'now'); if (m === 'clinic' && f.window === 'now') set('window', 'any'); }}
+                className={cn('rounded-2xl border-2 p-3 text-left transition-colors', mode === m ? 'border-teal-600 bg-teal-50' : 'border-slate-200 bg-white hover:border-slate-300')}>
+                <Icon className={cn('w-5 h-5', mode === m ? 'text-teal-700' : 'text-slate-400')} />
+                <div className="font-bold text-slate-900 text-sm mt-1">{label}</div>
+                <div className="text-[11px] text-slate-500 leading-tight">{hint}</div>
+              </button>
+            );
+          })}
         </div>
 
         <section className="card p-4 space-y-3">
@@ -161,14 +182,29 @@ export default function AskDoctorsPage() {
             ))}
           </div>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Time of day">
-            {CARE_WINDOWS.map(([w, l]) => (
+            {CARE_WINDOWS.filter(([w]) => w !== 'now' || f.date === istDay(0)).map(([w, l]) => (
               <button key={w} type="button" role="radio" aria-checked={f.window === w} onClick={() => set('window', w)}
                 className={cn('rounded-lg border px-3 py-2 text-sm', f.window === w ? 'bg-teal-600 border-teal-600 text-white font-semibold' : 'border-slate-300 text-slate-700')}>{l}</button>
             ))}
           </div>
         </section>
 
-        <section className="card p-4 space-y-3">
+        {remote ? (
+          <section className="card p-4 space-y-3">
+            <h2 className="font-bold text-slate-900">{mode === 'phone' ? 'Phone consultation' : 'Video consultation'}</h2>
+            <p className="text-sm text-slate-600">
+              {mode === 'phone'
+                ? 'The doctor who accepts calls you on your registered mobile number.'
+                : 'The doctor who accepts sends a video link. It opens in your browser or phone — no app or account needed.'}
+              {' '}It goes to doctors in your state who take {mode === 'phone' ? 'phone' : 'video'} consults.
+            </p>
+            <label className="flex gap-2 items-start text-sm text-slate-700">
+              <input type="checkbox" className="mt-1" checked={consent} onChange={e => setConsent(e.target.checked)} />
+              <span>I agree to consult by {mode === 'phone' ? 'phone' : 'video'}. I understand the doctor may ask me to visit in person if needed, and some medicines can only be prescribed after an in-person visit.</span>
+            </label>
+          </section>
+        ) : (
+          <section className="card p-4 space-y-3">
           <h2 className="font-bold text-slate-900">Where</h2>
           <button type="button" className="btn-secondary w-full justify-center" onClick={shareLocation} disabled={finding}>
             {finding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crosshair className="w-4 h-4" />}
@@ -203,9 +239,11 @@ export default function AskDoctorsPage() {
           <p className="text-[11px] text-slate-500">Distance is used for clinics that have pinned their location; others are matched by city or pincode.</p>
         </section>
 
+        )}
+
         {error && <p id="ask-error" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
         <button type="button" className="btn-primary w-full justify-center" disabled={busy} onClick={send}>
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send to nearby doctors
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {remote ? `Find a doctor for a ${mode === 'phone' ? 'phone' : 'video'} call` : 'Send to nearby doctors'}
         </button>
       </main>
     </div>
