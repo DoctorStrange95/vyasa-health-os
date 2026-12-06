@@ -161,3 +161,20 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
     </div>
   );
 }
+
+/** Shown the moment the patient presses Send, while the request reaches the server. */
+export function SendingRequest() {
+  return (
+    <div className="card p-6 text-center space-y-5" role="status" aria-live="polite">
+      <div className="relative mx-auto h-44 w-44 flex items-center justify-center" aria-hidden="true">
+        <span className="absolute inset-0 rounded-full bg-teal-400/20 animate-ping" style={{ animationDuration: '2.4s' }} />
+        <span className="absolute inset-6 rounded-full bg-teal-400/25 animate-ping" style={{ animationDuration: '2.4s', animationDelay: '0.8s' }} />
+        <span className="relative h-20 w-20 rounded-full bg-teal-600 text-white flex items-center justify-center shadow-lg"><Stethoscope className="w-9 h-9" /></span>
+      </div>
+      <div>
+        <h1 className="text-xl font-extrabold text-slate-900">Finding doctors near you…</h1>
+        <p className="text-sm text-slate-500 mt-1 flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Sending your request</p>
+      </div>
+    </div>
+  );
+}

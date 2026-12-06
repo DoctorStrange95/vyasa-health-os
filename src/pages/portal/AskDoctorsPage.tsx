@@ -7,7 +7,7 @@ import {
 } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
-import { SearchingForDoctor } from '@/components/portal/SearchingForDoctor';
+import { SearchingForDoctor, SendingRequest } from '@/components/portal/SearchingForDoctor';
 
 const istDay = (offset: number) => new Date(Date.now() + 5.5 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -19,6 +19,8 @@ export default function AskDoctorsPage() {
   const [f, setF] = useState({ profileId: '', specialty: '', complaint: '', date: istDay(0), window: 'any' as CareWindow, city: '', pincode: '', radiusKm: 10, maxFee: '' });
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState('');
+  const [finding, setFinding] = useState(false);
+  const [place, setPlace] = useState<{ label: string; at: string; accuracy: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState<CareRequest | null>(null);
@@ -45,13 +47,35 @@ export default function AskDoctorsPage() {
     return () => { alive = false; };
   }, []);
 
+  // A fresh reading every time (no cached position), then the area, city and
+  // pincode it corresponds to, so it's clear what was shared.
   function shareLocation() {
     if (!navigator.geolocation) { setLocating('This device cannot share its location — enter your city or pincode'); return; }
-    setLocating('Finding your location…');
+    setLocating('Finding your location…'); setFinding(true);
     navigator.geolocation.getCurrentPosition(
-      p => { setPin({ lat: p.coords.latitude, lng: p.coords.longitude }); setLocating(''); },
-      () => setLocating('Location was not shared — enter your city or pincode instead'),
-      { timeout: 10000, maximumAge: 300000 },
+      async p => {
+        const lat = p.coords.latitude, lng = p.coords.longitude;
+        const at = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+        setPin({ lat, lng });
+        setPlace({ label: '', at, accuracy: Math.round(p.coords.accuracy) });
+        setLocating('');
+        try {
+          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1&zoom=16`, { headers: { 'Accept-Language': 'en' } });
+          const a = ((await r.json()) as { address?: Record<string, string> }).address ?? {};
+          const city = a.city ?? a.town ?? a.village ?? a.county ?? '';
+          const label = [a.road ?? a.neighbourhood ?? a.suburb, a.suburb && a.road ? a.suburb : '', city].filter(Boolean).join(', ');
+          setPlace({ label, at, accuracy: Math.round(p.coords.accuracy) });
+          setF(x => ({ ...x, city: city || x.city, pincode: (a.postcode ?? '').replace(/\D/g, '').slice(0, 6) || x.pincode }));
+        } catch { /* the pin itself is what matters */ }
+        finally { setFinding(false); }
+      },
+      err => {
+        setFinding(false);
+        setLocating(err.code === err.PERMISSION_DENIED
+          ? "Location is blocked for this site — allow it from the 📍 icon in the address bar, or type your city/pincode"
+          : "Couldn't get your location just now — try again, or type your city/pincode");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
   }
 
@@ -59,15 +83,27 @@ export default function AskDoctorsPage() {
     if (!f.profileId) { setError('Choose who needs to see the doctor'); return; }
     if (f.complaint.trim().length < 3) { setError('Write the problem in a few words'); return; }
     if (!pin && !f.city.trim() && f.pincode.replace(/\D/g, '').length !== 6) { setError('Use your location, or enter your city or 6-digit pincode'); return; }
-    setError(''); setBusy(true);
+    // Straight to the searching screen; back to the form only if it fails.
+    setError(''); setBusy(true); window.scrollTo({ top: 0 });
     try {
       setSent(await careApi.create({
         profileId: f.profileId, specialty: f.specialty, complaint: f.complaint.trim(), date: f.date, window: f.window,
         lat: pin?.lat ?? null, lng: pin?.lng ?? null, city: f.city.trim(), pincode: f.pincode.replace(/\D/g, ''),
         radiusKm: f.radiusKm, maxFee: f.maxFee === '' ? null : Number(f.maxFee),
       }));
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not send the request'); }
-    finally { setBusy(false); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not send the request');
+      setTimeout(() => document.getElementById('ask-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    } finally { setBusy(false); }
+  }
+
+  if (busy && !sent) {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <PortalHeader subtitle="Patient account" />
+        <main className="max-w-md mx-auto px-4 py-6"><SendingRequest /></main>
+      </div>
+    );
   }
 
   if (sent) {
@@ -134,10 +170,16 @@ export default function AskDoctorsPage() {
 
         <section className="card p-4 space-y-3">
           <h2 className="font-bold text-slate-900">Where</h2>
-          <button type="button" className="btn-secondary w-full justify-center" onClick={shareLocation}>
-            <Crosshair className="w-4 h-4" /> {pin ? 'Location shared ✓ — update' : 'Use my current location'}
+          <button type="button" className="btn-secondary w-full justify-center" onClick={shareLocation} disabled={finding}>
+            {finding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crosshair className="w-4 h-4" />}
+            {finding ? 'Getting your location…' : pin ? 'Update my location' : 'Use my current location'}
           </button>
-          {locating && <p className="text-xs text-slate-500">{locating}</p>}
+          {pin && place && !finding && (
+            <p className="text-xs text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2">
+              📍 {place.label || `${pin.lat.toFixed(4)}, ${pin.lng.toFixed(4)}`} · updated {place.at}{place.accuracy ? ` (±${place.accuracy} m)` : ''}
+            </p>
+          )}
+          {locating && <p className="text-xs text-amber-700">{locating}</p>}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label">City / town</label>
@@ -161,7 +203,7 @@ export default function AskDoctorsPage() {
           <p className="text-[11px] text-slate-500">Distance is used for clinics that have pinned their location; others are matched by city or pincode.</p>
         </section>
 
-        {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+        {error && <p id="ask-error" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
         <button type="button" className="btn-primary w-full justify-center" disabled={busy} onClick={send}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send to nearby doctors
         </button>
