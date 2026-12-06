@@ -55,7 +55,7 @@ interface ConsultDraft {
   socialHistory?: string;
   allergiesNote?: string;
   currentMeds?: string;
-  consultationType?: 'offline' | 'video';
+  consultationType?: 'offline' | 'video' | 'phone';
 }
 
 interface PrintPreviewProps {
@@ -256,7 +256,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     // prescription 'None' asserts the patient has no allergies.
     const allergies = esc(draft.allergiesNote || patient.allergies?.join(', ') || 'Not recorded');
     const currentMeds = esc(draft.currentMeds || 'Not recorded');
-    const consultTypeLabel = draft.consultationType === 'video' ? 'Video Consultation' : draft.consultationType === 'offline' ? 'In-Person Visit' : '';
+    const consultTypeLabel = draft.consultationType === 'video' ? 'Teleconsultation · Video' : draft.consultationType === 'phone' ? 'Teleconsultation · Phone' : draft.consultationType === 'offline' ? 'In-Person Visit' : '';
 
     const patientHtml = `
       <div style="padding:12px 20px 8px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
@@ -683,7 +683,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           </div>
           {draft.consultationType && (
             <div style={{ fontSize: 11, color: '#0d9488', marginTop: 3, fontWeight: 600 }}>
-              ◉ {draft.consultationType === 'video' ? 'Video Consultation' : 'In-Person Visit'}
+              ◉ {draft.consultationType === 'video' ? 'Teleconsultation · Video' : draft.consultationType === 'phone' ? 'Teleconsultation · Phone' : 'In-Person Visit'}
             </div>
           )}
           <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>

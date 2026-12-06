@@ -275,7 +275,7 @@ export interface VisitRecord {
   admitted?: boolean;
   privateNote?: string;
   specialtyExam?: Record<string, string>;
-  consultationType?: 'offline' | 'video';
+  consultationType?: 'offline' | 'video' | 'phone';
   doctorId?: number;
   /** Clinic of the organisation where the visit happened. */
   atClinicId?: string;
@@ -369,7 +369,7 @@ export interface AppointmentEntry {
   paymentMode?: PaymentMode;
   token?: number;
   // Video consultation
-  consultationType?: 'offline' | 'video';
+  consultationType?: 'offline' | 'video' | 'phone';
   googleMeetLink?: string;
   durationMins?: number;
   // OPD queue — set by the server, the same on every device

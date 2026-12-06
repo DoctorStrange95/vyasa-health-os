@@ -5,6 +5,8 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn, localDate } from '@/lib/utils';
 import type { AppointmentEntry, AppointmentStatus } from '@/types';
 import { api } from '@/lib/api';
+import { ContactButtons } from '@/components/ContactButtons';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useClinicLocations } from '@/lib/useClinicLocations';
 
 function todayStr() { return localDate(); }
@@ -38,6 +40,7 @@ const STATUS_STYLES: Record<AppointmentStatus, { label: string; chip: string; do
 export default function SchedulerPage() {
   const { appointments, updateAppointment, openQuickRegister, showToast, patients, refreshAppointments } = useAppStore();
   const clinics = useClinicLocations();
+  const user = useAuthStore(st => st.user);
   const [selectedClinicId, setSelectedClinicId] = useState<string>('all');
   const [weekOffset, setWeekOffset] = useState(0);
 
@@ -217,6 +220,8 @@ export default function SchedulerPage() {
                             {apt.clinicName && selectedClinicId === 'all' && (
                               <span className="text-[10px] text-slate-400">{apt.clinicName}</span>
                             )}
+                            {apt.consultationType === 'phone' && <span className="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded">📞 Phone consult</span>}
+                            {apt.consultationType === 'video' && <span className="text-[10px] font-bold text-violet-800 bg-violet-100 px-1.5 py-0.5 rounded">🎥 Video consult</span>}
                           </div>
                           <div className="text-xs text-slate-500 mt-0.5 truncate">{apt.reason}</div>
                           {/* Payment summary */}
@@ -240,6 +245,11 @@ export default function SchedulerPage() {
 
                         {/* Actions */}
                         <div className="flex items-center gap-1.5 flex-shrink-0">
+                          {apt.consultationType === 'video' && apt.googleMeetLink && apt.status !== 'cancelled' && apt.status !== 'completed' && (
+                            <a href={apt.googleMeetLink} target="_blank" rel="noopener noreferrer"
+                              className="btn-sm px-2.5 py-1.5 text-xs rounded-lg font-semibold bg-violet-100 text-violet-800 hover:bg-violet-200">🎥 Join</a>
+                          )}
+                          <ContactButtons phone={apt.patientPhone || pt?.phone} name={apt.patientName} from={user?.name} />
                           {(apt.status === 'scheduled' || apt.status === 'confirmed') && !isIPD && (
                             <Link
                               to={`/app/consult/${apt.patientId ?? `apt-${apt.id}`}`}

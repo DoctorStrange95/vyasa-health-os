@@ -65,7 +65,7 @@ interface ConsultDraft {
   vitals: { bp: string; hr: string; temp: string; spo2: string; weight: string; height: string; rr: string; };
   comorbidities: string[];
   specialtyExam: Record<string, string>;
-  consultationType?: 'offline' | 'video';
+  consultationType?: 'offline' | 'video' | 'phone';
 }
 
 const COMORBIDITY_OPTIONS = ['Diabetes (DM)', 'Hypertension (HTN)', 'Thyroid disorder', 'Asthma / COPD', 'Cardiac disease', 'CKD', 'Cancer', 'Epilepsy', 'Tuberculosis', 'Hepatitis B/C', 'HIV'];
