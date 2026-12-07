@@ -13,8 +13,12 @@ const GOOGLE_CLIENT_ID =
 
 // After a new deploy, an old cached page may try to lazy-load chunks that no
 // longer exist. Vite fires this event — show a brief update notice then reload.
+// The reload happens at most once per page load; once the app has run fine for
+// a while the guard is cleared, so the next deploy in the same tab can reload too.
+const CHUNK_RELOAD_KEY = 'vyasa-chunk-reload'
+setTimeout(() => sessionStorage.removeItem(CHUNK_RELOAD_KEY), 15_000)
 window.addEventListener('vite:preloadError', () => {
-  const key = 'vyasa-chunk-reload'
+  const key = CHUNK_RELOAD_KEY
   if (!sessionStorage.getItem(key)) {
     sessionStorage.setItem(key, '1')
     // Show a friendly overlay so doctors know what's happening (not a mystery crash)
