@@ -8,6 +8,21 @@ export const isPortalRole = (r?: string | null) => !!r && (PORTAL_ROLES as strin
 /** Home page for a portal account. */
 export const portalHome = (r?: string | null) => (r === 'patient' ? '/patient' : '/partner');
 
+/**
+ * Where to go after signing in or signing up, when the visitor was on their
+ * way somewhere (e.g. "Consult now" on the website). Only pages inside the
+ * account's own portal are allowed, so the link can't send anyone elsewhere.
+ */
+/** Some doctors typed "Dr." into their name; pages add it themselves. */
+export const bareDoctorName = (n: string | null | undefined) => String(n ?? '').replace(/^\s*(dr(\.\s*|\s+))+/i, '').trim();
+
+export function safeNext(next: string | null | undefined, role?: string | null): string | null {
+  if (!next) return null;
+  const home = portalHome(role);
+  if (next.startsWith('//') || next.includes('\\')) return null;
+  return next === home || next.startsWith(home + '/') || next.startsWith(home + '?') ? next : null;
+}
+
 export type Relation = 'self' | 'spouse' | 'child' | 'parent' | 'sibling' | 'other';
 export const RELATION_LABEL: Record<Relation, string> = {
   self: 'Me', spouse: 'Spouse', child: 'Child', parent: 'Parent', sibling: 'Brother / sister', other: 'Other',

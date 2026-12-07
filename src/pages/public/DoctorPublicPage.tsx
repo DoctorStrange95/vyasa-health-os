@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { bareDoctorName } from '@/lib/portal';
 import { Link, useParams } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
@@ -261,6 +262,7 @@ export default function DoctorPublicPage() {
     fetch(`${API_BASE}/public/doctor/${slug}`)
       .then(r => { if (!r.ok) throw new Error(); return r.json(); })
       .then((data: DoctorProfile) => {
+        data = { ...data, name: bareDoctorName(data.name) };
         setDoctor(data);
         document.title = `Dr. ${data.name} — Book Appointment | Vyasa Integrated Healthcare`;
         if (data.acceptingPatients) {

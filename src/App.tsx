@@ -171,9 +171,15 @@ function PortalOnly({ roles, children }: { roles: string[]; children: React.Reac
   const user = useAuthStore(s => s.user);
   const sessionExpired = useAuthStore(s => s.sessionExpired);
   const isDemo = useAuthStore(s => s.isDemo);
+  const here = useLocation();
   // Signed out on the server (password reset, blocked, 30 days unused): back to sign in.
   useEffect(() => { if (sessionExpired && !isDemo) useAuthStore.getState().logout(); }, [sessionExpired, isDemo]);
-  if (!user || (sessionExpired && !isDemo)) return <Navigate to={`/login?as=${roles[0]}`} replace />;
+  if (!user || (sessionExpired && !isDemo)) {
+    // Remember where they were going (e.g. "Consult now"), so sign-in brings them back there.
+    const next = here.pathname + here.search;
+    const back = next !== `/${roles[0] === 'patient' ? 'patient' : 'partner'}` ? `&next=${encodeURIComponent(next)}` : '';
+    return <Navigate to={`/login?as=${roles[0]}${back}`} replace />;
+  }
   if (!roles.includes(user.role)) return <Navigate to={isPortalRole(user.role) ? portalHome(user.role) : '/app'} replace />;
   return <>{children}</>;
 }

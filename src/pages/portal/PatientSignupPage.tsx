@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
-import { portalApi, STATES } from '@/lib/portal';
+import { portalApi, safeNext, STATES } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { AuthFrame, CodeStep, ConsentCheck, PasswordField } from './PortalParts';
 
 /** Patient sign-up: details → emailed code → signed in. */
 export default function PatientSignupPage() {
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const next = search.get('next');
   const portalSignIn = useAuthStore(s => s.portalSignIn);
   const [f, setF] = useState({ name: '', dob: '', age: '', useAge: false, sex: '', phone: '', city: '', state: '', email: '', password: '' });
   const [consent, setConsent] = useState(false);
@@ -50,7 +52,7 @@ export default function PatientSignupPage() {
         sex: f.sex, phone: f.phone, city: f.city.trim(), state: f.state,
       });
       portalSignIn(data);
-      navigate('/patient', { replace: true });
+      navigate(safeNext(next, 'patient') ?? '/patient', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the account');
     } finally { setBusy(false); }

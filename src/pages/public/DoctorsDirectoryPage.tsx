@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { bareDoctorName } from '@/lib/portal';
 import { Search, Loader2, MapPin, Clock, Building2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -131,7 +132,7 @@ export default function DoctorsDirectoryPage() {
 
       const data = await res.json();
       const doctorsList = data.doctors || data;
-      setDoctors(Array.isArray(doctorsList) ? doctorsList : []);
+      setDoctors(Array.isArray(doctorsList) ? doctorsList.map(d => ({ ...d, name: bareDoctorName(d.name) })) : []);
       setTotal(data.total || (Array.isArray(doctorsList) ? doctorsList.length : 0));
       setPage(pg);
 

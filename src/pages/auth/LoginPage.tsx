@@ -5,7 +5,7 @@ import {
   Building2, WifiOff, FileText, Users, BarChart2, Shield,
   Stethoscope, UserCircle, Rocket, CheckCircle2, Pill, ClipboardList, HeartPulse, FlaskConical,
 } from 'lucide-react';
-import { isPortalRole, portalHome } from '@/lib/portal';
+import { isPortalRole, portalHome, safeNext } from '@/lib/portal';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
@@ -245,7 +245,7 @@ export default function LoginPage() {
     const role = u?.role;
     // Patients, pharmacies and labs have their own home (a pending pharmacy or
     // lab can finish setting up there while it waits for approval).
-    if (isPortalRole(role)) { navigate(portalHome(role)); return; }
+    if (isPortalRole(role)) { navigate(safeNext(params.get('next'), role) ?? portalHome(role)); return; }
     if (approvalStatus === 'pending') { navigate('/pending-approval'); return; }
     const dest = role === 'receptionist' ? '/app/reception'
       : role === 'pharmacist'  ? '/app/pharmacy'
@@ -349,7 +349,8 @@ export default function LoginPage() {
   }
 
   // Register destination depends on who is signing in
-  const registerPath = current.register;
+  const nextParam = params.get('next');
+  const registerPath = nextParam && current.register.startsWith('/signup/') ? `${current.register}?next=${encodeURIComponent(nextParam)}` : current.register;
   const registerLabel = current.registerLabel;
 
   // ─── Render ────────────────────────────────────────────────────────────────
