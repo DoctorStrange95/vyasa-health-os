@@ -4,7 +4,6 @@ import { ChevronRight, FileText, FlaskConical, Loader2 } from 'lucide-react';
 import { bookingApi, type OrderKind, type PatientProfile, type PortalRecords, type RecordVisit } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { IssuedPrescription } from './PatientActivity';
-import { useRecords } from '@/hooks/usePortalRecords';
 import { OrderSheet } from './OrderSheet';
 
 const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -105,28 +104,28 @@ export function ReportList({ data, profileId }: { data: PortalRecords; profileId
   );
 }
 
-/** Home page: the latest prescriptions and a way into the full records. */
-export function RecentRecords({ profiles }: { profiles: PatientProfile[] }) {
-  const { data } = useRecords();
+/** Home page: the member's latest prescriptions and a way into their full records. */
+export function RecentRecords({ data, profiles, profileId }: { data: PortalRecords | null; profiles: PatientProfile[]; profileId: string | null }) {
   if (!data) return null;
-  const latest = data.visits.slice(0, 2);
-  const name = (id: string | null) => profiles.find(p => p.id === id)?.name ?? '';
+  const latest = data.visits.filter(v => !profileId || v.profileId === profileId).slice(0, 2);
+  const who = profiles.find(p => p.id === profileId);
+  const link = `/patient/records${profileId ? `?member=${encodeURIComponent(profileId)}` : ''}`;
   return (
     <section className="card p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2 mb-1">
         <h2 className="font-bold text-slate-900 flex items-center gap-2"><FileText className="w-5 h-5 text-teal-600" /> Recent prescriptions</h2>
-        <Link to="/patient/records" className="text-sm font-semibold text-teal-700 inline-flex items-center">All records <ChevronRight className="w-4 h-4" /></Link>
+        <Link to={link} className="text-sm font-semibold text-teal-700 inline-flex items-center">All records <ChevronRight className="w-4 h-4" /></Link>
       </div>
       {latest.length === 0 ? (
-        <p className="text-sm text-slate-500">Your prescriptions and reports will appear here after a visit booked through Vyasa.</p>
+        <p className="text-sm text-slate-500">{who?.relation === 'self' || !who ? 'Your' : `${who.name.split(' ')[0]}'s`} prescriptions and reports will appear here after a visit booked through Vyasa.</p>
       ) : (
         <div className="divide-y divide-slate-100">
           {latest.map(v => (
-            <Link key={v.id} to={`/patient/records${v.profileId ? `?member=${encodeURIComponent(v.profileId)}` : ''}`} className="flex items-center gap-3 py-2.5 hover:bg-slate-50 rounded-lg px-1">
+            <Link key={v.id} to={link} className="flex items-center gap-3 py-2.5 hover:bg-slate-50 rounded-lg px-1">
               <FileText className="w-5 h-5 text-slate-400 flex-none" />
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-slate-900 truncate">{v.diagnosis || v.chiefComplaint || 'Consultation'}</div>
-                <div className="text-xs text-slate-500 truncate">{dayLabel(v.date)} · {v.doctorName}{profiles.length > 1 && name(v.profileId) ? ` · ${name(v.profileId)}` : ''}</div>
+                <div className="text-xs text-slate-500 truncate">{dayLabel(v.date)} · {v.doctorName}</div>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400" />
             </Link>

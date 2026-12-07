@@ -17,7 +17,7 @@ const STATUS: Record<PortalBooking['status'], [string, string]> = {
 };
 
 /** Upcoming and past bookings made from the account. */
-export function MyAppointments({ profiles }: { profiles: PatientProfile[] }) {
+export function MyAppointments({ profiles, profileId = null }: { profiles: PatientProfile[]; profileId?: string | null }) {
   const [list, setList] = useState<PortalBooking[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<number | null>(null);
@@ -39,8 +39,9 @@ export function MyAppointments({ profiles }: { profiles: PatientProfile[] }) {
   }
 
   const t = today();
-  const upcoming = (list ?? []).filter(b => b.date >= t && b.status !== 'cancelled').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const past = (list ?? []).filter(b => !upcoming.includes(b)).slice(0, 10);
+  const forWho = (list ?? []).filter(b => !profileId || b.profileId === profileId);
+  const upcoming = forWho.filter(b => b.date >= t && b.status !== 'cancelled').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const past = forWho.filter(b => !upcoming.includes(b)).slice(0, 10);
   const who = (b: PortalBooking) => profiles.find(p => p.id === b.profileId)?.name ?? b.patientName;
 
   const row = (b: PortalBooking, canCancel: boolean) => (
@@ -80,7 +81,7 @@ export function MyAppointments({ profiles }: { profiles: PatientProfile[] }) {
       </div>
       {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
       {!list && !error && <div className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
-      {list && list.length === 0 && <p className="text-sm text-slate-500 mt-2">No appointments yet. <Link to="/patient/book" className="text-teal-700 font-semibold">Book a doctor</Link></p>}
+      {list && forWho.length === 0 && <p className="text-sm text-slate-500 mt-2">No appointments yet. <Link to="/patient/book" className="text-teal-700 font-semibold">Book a doctor</Link></p>}
       {upcoming.length > 0 && <div className="divide-y divide-slate-100">{upcoming.map(b => row(b, true))}</div>}
       {past.length > 0 && (
         <details className="mt-2">
@@ -134,7 +135,7 @@ const CARE_STATUS: Record<CareRequest['status'], [string, string]> = {
 };
 
 /** Requests sent to nearby doctors, and who accepted. */
-export function MyCareRequests() {
+export function MyCareRequests({ profileId = null }: { profileId?: string | null }) {
   const [list, setList] = useState<CareRequest[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
 
@@ -155,10 +156,11 @@ export function MyCareRequests() {
     finally { setBusy(null); }
   }
 
-  if (!list || list.length === 0) return null;
+  const mine = (list ?? []).filter(r => !profileId || r.profileId === profileId);
+  if (!mine.length) return null;
   // Active (waiting / accepted) first; the rest — cancelled, expired, old — folded under "Earlier".
-  const active = list.filter(r => r.status === 'open' || (r.status === 'accepted' && r.date >= today()));
-  const earlier = list.filter(r => !active.includes(r)).slice(0, 15);
+  const active = mine.filter(r => r.status === 'open' || (r.status === 'accepted' && r.date >= today()));
+  const earlier = mine.filter(r => !active.includes(r)).slice(0, 15);
   const modeLabel = (r: CareRequest) => (r.mode === 'phone' ? 'Phone call' : r.mode === 'video' ? 'Video call' : 'At the clinic');
   const ModeIcon = ({ r }: { r: CareRequest }) => (r.mode === 'phone' ? <Phone className="w-3.5 h-3.5" /> : r.mode === 'video' ? <Video className="w-3.5 h-3.5" /> : <MapPin className="w-3.5 h-3.5" />);
 
@@ -220,7 +222,7 @@ export function MyCareRequests() {
 }
 
 /** After a phone / video consult: pay the doctor, then the prescription arrives. */
-export function PaymentsDue() {
+export function PaymentsDue({ profileId = null }: { profileId?: string | null }) {
   const [list, setList] = useState<PaymentDue[] | null>(null);
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -242,11 +244,12 @@ export function PaymentsDue() {
     finally { setBusy(null); }
   }
 
-  if (!list || list.length === 0) return null;
+  const due = (list ?? []).filter(p => !profileId || p.profileId === profileId);
+  if (!due.length) return null;
   return (
     <section className="card p-4 sm:p-5 border-2 border-amber-300 bg-amber-50/40 space-y-3">
       <h2 className="font-bold text-slate-900">💳 Payment due — your prescription is ready</h2>
-      {list.map(p => (
+      {due.map(p => (
         <div key={p.appointmentId} className="rounded-xl bg-white border border-amber-200 p-3 space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>

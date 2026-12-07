@@ -5,6 +5,7 @@ import {
   bookingApi, portalApi, RELATION_LABEL, time12,
   type DirectoryDoctor, type DoctorProfile, type PatientProfile, type PortalBooking, type SlotDay,
 } from '@/lib/portal';
+import { pickActiveProfile } from '@/lib/activeProfile';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 
@@ -109,7 +110,7 @@ function BookingForm({ slug, onChangeDoctor }: { slug: string; onChangeDoctor: (
       setClinicId(d.clinics[0]?.id ?? '');
       const ps = me.profiles ?? [];
       setProfiles(ps);
-      setProfileId(ps.find(p => p.relation === 'self')?.id ?? ps[0]?.id ?? '');
+      setProfileId(pickActiveProfile(ps)?.id ?? '');
     }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load this doctor'); });
     return () => { alive = false; };
   }, [slug]);

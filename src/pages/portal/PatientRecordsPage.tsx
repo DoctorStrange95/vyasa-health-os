@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, FileText, FlaskConical, Package, Pencil, Plus, UserRound } from 'lucide-react';
-import { RELATION_LABEL, SEX_LABEL, portalApi, type PatientProfile } from '@/lib/portal';
+import { portalApi, type PatientProfile } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 import { ProfileModal } from '@/components/portal/ProfileModal';
+import { ProfileCard } from '@/components/portal/ProfileCard';
+import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
 import { ConsultationList, RecordsLoading, ReportList } from '@/components/portal/HealthRecords';
 import { useRecords } from '@/hooks/usePortalRecords';
 import { MyOrders } from '@/components/portal/MyOrders';
@@ -33,11 +35,11 @@ export default function PatientRecordsPage() {
 
   const list = profiles ?? [];
   const self = list.find(p => p.relation === 'self') ?? list[0];
-  const member = list.find(p => p.id === params.get('member')) ?? self;
+  const member = list.find(p => p.id === params.get('member')) ?? pickActiveProfile(list) ?? self;
   const tab = (TABS.some(t => t.key === params.get('tab')) ? params.get('tab') : 'consultations') as Tab;
   const go = (next: { member?: string; tab?: Tab }) => {
     const p = new URLSearchParams(params);
-    if (next.member) p.set('member', next.member);
+    if (next.member) { p.set('member', next.member); setActiveProfileId(next.member); }
     if (next.tab) p.set('tab', next.tab);
     setParams(p, { replace: true });
   };
@@ -93,30 +95,10 @@ export default function PatientRecordsPage() {
 
         {/* Profile */}
         {member && (
-          <section className="card p-4 flex gap-3">
-            <div className="w-12 h-12 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center flex-none"><UserRound className="w-6 h-6" /></div>
-            <div className="flex-1 min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-lg font-bold text-slate-900">{member.name}</span>
-                <span className="text-xs text-slate-500">{RELATION_LABEL[member.relation]}</span>
-              </div>
-              <div className="text-sm text-slate-600">
-                {[member.age != null ? `${member.age} yrs` : '', SEX_LABEL[member.sex as keyof typeof SEX_LABEL] ?? member.sex, member.bloodGroup ? `Blood ${member.bloodGroup}` : '', member.phone].filter(Boolean).join(' · ')}
-              </div>
-              <div className={cn('text-sm', member.allergies.length ? 'text-red-700 font-semibold' : 'text-slate-500')}>
-                {member.allergies.length ? `⚠ Allergic to ${member.allergies.join(', ')}` : 'No known allergies recorded'}
-              </div>
-              {mrns.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {mrns.map(c => <span key={c.patientId} className="text-[11px] rounded-full bg-slate-100 text-slate-600 px-2 py-0.5">{c.clinicName} · <b className="font-mono">{c.mrn}</b></span>)}
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col items-end gap-1 flex-none">
-              <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(member)}><Pencil className="w-3.5 h-3.5" /> Edit</button>
-              {member.relation !== 'self' && <button type="button" className="text-xs text-red-600 font-semibold" onClick={() => remove(member)}>Remove</button>}
-            </div>
-          </section>
+          <ProfileCard member={member} mrns={mrns} actions={<>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(member)}><Pencil className="w-3.5 h-3.5" /> Edit profile</button>
+            {member.relation !== 'self' && <button type="button" className="btn-ghost btn-sm text-red-600" onClick={() => remove(member)}>Remove from account</button>}
+          </>} />
         )}
 
         {/* What's on record */}

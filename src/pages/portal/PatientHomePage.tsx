@@ -1,90 +1,134 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CalendarPlus, FolderHeart, Loader2, MapPin, Plus, UserRound, Video } from 'lucide-react';
+import { AlertCircle, CalendarPlus, ChevronRight, FolderHeart, Loader2, MapPin, Pencil, Plus, Video } from 'lucide-react';
 import { portalApi, type PatientProfile, type PortalMe } from '@/lib/portal';
+import { cn } from '@/lib/utils';
+import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
+import { useRecords } from '@/hooks/usePortalRecords';
 import { PortalHeader } from './PortalParts';
 import { MyAppointments, MyCareRequests, PaymentsDue } from '@/components/portal/PatientActivity';
 import { MyOrders } from '@/components/portal/MyOrders';
 import { RecentRecords } from '@/components/portal/HealthRecords';
 import { ProfileModal } from '@/components/portal/ProfileModal';
+import { ProfileCard } from '@/components/portal/ProfileCard';
 
-const TILES = [
-  { to: '/patient/book', Icon: CalendarPlus, title: 'Book a doctor', text: 'By speciality or city' },
-  { to: '/patient/ask', Icon: MapPin, title: 'Consult a doctor', text: 'Clinic, phone or video — nearby doctors respond' },
-  { to: '/patient/ask?mode=video', Icon: Video, title: 'Video consult', text: 'Often within 30 minutes' },
-  { to: '/patient/records', Icon: FolderHeart, title: 'Health records', text: 'Prescriptions, reports, orders' },
-] as const;
+const first = (name: string) => name.split(' ')[0];
 
 /**
- * The patient's home: who they look after, what they can do, and what needs
- * their attention now. The full history lives in Health records.
+ * The patient's home. The account can hold a whole family: pick a person
+ * ("switch profile") and everything here — their details, payments, orders,
+ * requests, appointments and prescriptions — is about them. Booking and
+ * consulting start with the same person.
  */
 export default function PatientHomePage() {
   const [me, setMe] = useState<PortalMe | null>(null);
   const [error, setError] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [activeId, setActiveId] = useState('');
+  const [editing, setEditing] = useState<PatientProfile | 'new' | null>(null);
+  const { data: records } = useRecords();
 
   useEffect(() => {
     let alive = true;
-    portalApi.me().then(m => { if (alive) setMe(m); }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load your account'); });
+    portalApi.me().then(m => {
+      if (!alive) return;
+      setMe(m);
+      setActiveId(pickActiveProfile(m.profiles ?? [])?.id ?? '');
+    }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load your account'); });
     return () => { alive = false; };
   }, []);
 
   const profiles = me?.profiles ?? [];
   const self = profiles.find(p => p.relation === 'self');
+  const active = profiles.find(p => p.id === activeId) ?? self ?? profiles[0] ?? null;
+  const forSelf = !active || active.relation === 'self';
+  const mrns = records && active ? records.clinics.filter(c => c.profileId === active.id) : [];
 
-  function added(p: PatientProfile) {
-    setMe(m => m && { ...m, profiles: [...(m.profiles ?? []), p] });
-    setAdding(false);
+  function switchTo(p: PatientProfile) {
+    setActiveId(p.id);
+    setActiveProfileId(p.id);
   }
+  function saved(p: PatientProfile) {
+    setMe(m => m && {
+      ...m,
+      profiles: (m.profiles ?? []).some(x => x.id === p.id) ? (m.profiles ?? []).map(x => (x.id === p.id ? p : x)) : [...(m.profiles ?? []), p],
+    });
+    setEditing(null);
+    switchTo(p);
+  }
+
+  const tiles = [
+    { to: '/patient/book', Icon: CalendarPlus, title: 'Book a doctor', text: 'By speciality or city' },
+    { to: '/patient/ask', Icon: MapPin, title: 'Consult a doctor', text: 'Clinic, phone or video — nearby doctors respond' },
+    { to: '/patient/ask?mode=video', Icon: Video, title: 'Video consult', text: 'Often within 30 minutes' },
+    { to: `/patient/records${active ? `?member=${encodeURIComponent(active.id)}` : ''}`, Icon: FolderHeart, title: 'Health records', text: 'Prescriptions, reports, orders' },
+  ];
 
   return (
     <div className="min-h-screen bg-slate-50">
       <PortalHeader subtitle="Patient account" />
       <main className="max-w-4xl mx-auto px-4 py-6 space-y-5">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Hello{self ? `, ${self.name.split(' ')[0]}` : ''}</h1>
-          <p className="text-sm text-slate-500">What would you like to do?</p>
+          <h1 className="text-2xl font-extrabold text-slate-900">Hello{self ? `, ${first(self.name)}` : ''}</h1>
+          <p className="text-sm text-slate-500">{forSelf ? 'What would you like to do?' : `You're looking after ${first(active!.name)}.`}</p>
         </div>
 
-        {/* The family on this account — tap a person to open their records */}
         {error && <p className="text-sm text-red-600 flex items-center gap-1.5"><AlertCircle className="w-4 h-4" /> {error}</p>}
         {!me && !error && <div className="py-4 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-teal-500" /></div>}
+
+        {/* Switch profile */}
         {me && (
-          <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" aria-label="Family members">
-            {profiles.map(p => (
-              <Link key={p.id} to={`/patient/records?member=${encodeURIComponent(p.id)}`}
-                className="flex-none flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-teal-300">
-                <UserRound className="w-4 h-4 text-teal-600" />
-                {p.relation === 'self' ? `${p.name.split(' ')[0]} (me)` : p.name.split(' ')[0]}
-                {p.allergies.length > 0 && <span className="w-1.5 h-1.5 rounded-full bg-red-500" title={`Allergic to ${p.allergies.join(', ')}`} />}
-              </Link>
-            ))}
-            <button type="button" onClick={() => setAdding(true)}
-              className="flex-none flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:border-teal-400">
-              <Plus className="w-4 h-4" /> Add family member
-            </button>
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">{profiles.length > 1 ? 'Switch profile' : 'Profile'}</div>
+            <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="Family members">
+              {profiles.map(p => (
+                <button key={p.id} type="button" role="tab" aria-selected={active?.id === p.id} onClick={() => switchTo(p)}
+                  className={cn('flex-none flex items-center gap-2 rounded-full border pl-1 pr-3 py-1 text-sm font-semibold transition-colors',
+                    active?.id === p.id ? 'bg-teal-600 border-teal-600 text-white shadow' : 'bg-white border-slate-200 text-slate-700 hover:border-teal-300')}>
+                  <span className={cn('w-7 h-7 rounded-full flex items-center justify-center text-xs font-black',
+                    active?.id === p.id ? 'bg-white/20' : 'bg-teal-50 text-teal-700')}>{first(p.name)[0]?.toUpperCase()}</span>
+                  {p.relation === 'self' ? `${first(p.name)} (me)` : first(p.name)}
+                  {p.allergies.length > 0 && <span className="w-1.5 h-1.5 rounded-full bg-red-500" title={`Allergic to ${p.allergies.join(', ')}`} />}
+                </button>
+              ))}
+              <button type="button" onClick={() => setEditing('new')}
+                className="flex-none flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-3 py-1 text-sm font-semibold text-slate-600 hover:border-teal-400">
+                <Plus className="w-4 h-4" /> Add family member
+              </button>
+            </div>
           </div>
         )}
 
+        {active && (
+          <ProfileCard member={active} mrns={mrns} actions={<>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(active)}><Pencil className="w-3.5 h-3.5" /> Edit profile</button>
+            <Link to={`/patient/records?member=${encodeURIComponent(active.id)}`} className="btn-primary btn-sm">
+              <FolderHeart className="w-3.5 h-3.5" /> {forSelf ? 'My health records' : `${first(active.name)}'s health records`} <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </>} />
+        )}
+
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {TILES.map(({ to, Icon, title, text }) => (
-            <Link key={to} to={to} className="card p-4 hover:border-teal-300 transition-colors">
+          {tiles.map(({ to, Icon, title, text }) => (
+            <Link key={title} to={to} className="card p-4 hover:border-teal-300 transition-colors">
               <Icon className="w-6 h-6 text-teal-600" />
               <div className="font-bold text-slate-900 mt-2">{title}</div>
-              <div className="text-xs text-slate-500 mt-0.5">{text}</div>
+              <div className="text-xs text-slate-500 mt-0.5">{!forSelf && title !== 'Health records' ? `For ${first(active!.name)}` : text}</div>
             </Link>
           ))}
         </div>
 
-        {/* Needs attention now */}
-        {me && <PaymentsDue />}
-        {me && <MyOrders />}
-        {me && <MyCareRequests />}
-        {me && <MyAppointments profiles={profiles} />}
-        {me && <RecentRecords profiles={profiles} />}
+        {/* What needs attention — for the chosen person */}
+        {me && active && (
+          <>
+            <PaymentsDue profileId={active.id} />
+            <MyOrders profileId={active.id} />
+            <MyCareRequests profileId={active.id} />
+            <MyAppointments profiles={profiles} profileId={active.id} />
+            <RecentRecords data={records} profiles={profiles} profileId={active.id} />
+          </>
+        )}
       </main>
-      {adding && <ProfileModal profile={null} onClose={() => setAdding(false)} onSaved={added} />}
+      {editing && <ProfileModal profile={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={saved} />}
     </div>
   );
 }

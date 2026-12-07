@@ -5,6 +5,7 @@ import {
   bookingApi, careApi, portalApi, CARE_MODES, CARE_WINDOWS, RELATION_LABEL,
   type CareMode, type CareRequest, type CareWindow, type PatientProfile,
 } from '@/lib/portal';
+import { pickActiveProfile } from '@/lib/activeProfile';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 import { SearchingForDoctor, SendingRequest } from '@/components/portal/SearchingForDoctor';
@@ -44,7 +45,7 @@ export default function AskDoctorsPage() {
       if (!alive) return;
       const ps = me.profiles ?? [];
       setProfiles(ps);
-      setF(x => ({ ...x, profileId: ps.find(p => p.relation === 'self')?.id ?? ps[0]?.id ?? '' }));
+      setF(x => ({ ...x, profileId: pickActiveProfile(ps)?.id ?? '' }));
     }).catch(() => {});
     bookingApi.doctors({}).then(d => { if (alive) setSpecialties(d.filters.specialties); }).catch(() => {});
     return () => { alive = false; };
