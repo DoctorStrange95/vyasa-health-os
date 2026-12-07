@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { shrinkImage } from '@/lib/image';
 import { User, Mail, Phone, Building2, Stethoscope, Edit3, Save, Shield, Key, Bell, CheckCircle2, Loader2, Globe, Copy, ExternalLink, MessageCircle, LogOut, Eye, EyeOff, Camera, Smartphone, AlertTriangle } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
@@ -191,15 +192,13 @@ export default function ProfilePage() {
   function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { showMsg('Photo must be under 2 MB', 'warning'); return; }
+    if (file.size > 15 * 1024 * 1024) { showMsg('Photo must be under 15 MB', 'warning'); return; }
     setPhotoUploading(true);
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const dataUrl = ev.target?.result as string;
-      setPubProfile(p => ({ ...p, profile_photo_url: dataUrl }));
-      setPhotoUploading(false);
-    };
-    reader.readAsDataURL(file);
+    // Saved small (max 512 px) so the public directory stays fast.
+    shrinkImage(file)
+      .then(dataUrl => setPubProfile(p => ({ ...p, profile_photo_url: dataUrl })))
+      .catch(err => showMsg(err instanceof Error ? err.message : 'Could not read the photo', 'warning'))
+      .finally(() => { setPhotoUploading(false); e.target.value = ''; });
   }
 
   function copyLink(link: string) {
