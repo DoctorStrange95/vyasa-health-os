@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { stockApi, type StockItem } from '@/lib/stock';
 import { useSearchParams } from 'react-router-dom';
 import { usePartner } from '@/lib/partnerContext';
 import { PartnerOrders } from '@/components/portal/PartnerOrders';
@@ -8,6 +9,15 @@ export default function PartnerOrdersPage() {
   const { approved, orders, ordersError, replaceOrder, lab } = usePartner();
   const [params] = useSearchParams();
   const focus = params.get('focus');
+  // Pharmacies: stock next to each medicine, and "Take from stock".
+  const [stock, setStock] = useState<StockItem[] | null>(null);
+  const loadStock = useCallback(() => { void stockApi.list().then(r => setStock(Array.isArray(r) ? r : [])).catch(() => {}); }, []);
+  useEffect(() => {
+    if (lab || !approved) return;
+    let alive = true;
+    stockApi.list().then(r => { if (alive) setStock(Array.isArray(r) ? r : []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [lab, approved]);
   useEffect(() => {
     if (!focus || !orders) return;
     document.getElementById(`order-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -20,7 +30,7 @@ export default function PartnerOrdersPage() {
         <p className="text-sm text-slate-500">{lab ? 'Test bookings from patients near you.' : 'Prescriptions sent to you by patients near you.'}</p>
       </div>
       {approved
-        ? <PartnerOrders orders={orders} error={ordersError} onChange={replaceOrder} focusId={focus} />
+        ? <PartnerOrders orders={orders} error={ordersError} onChange={replaceOrder} focusId={focus} stock={lab ? null : stock} onStockChanged={loadStock} />
         : <div className="card p-5 text-sm text-slate-600">Orders from patients appear here once your account is verified.</div>}
     </div>
   );

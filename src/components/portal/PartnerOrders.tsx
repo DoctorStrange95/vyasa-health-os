@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FileText, Loader2, MapPin, Phone, Upload } from 'lucide-react';
+import { Boxes, FileText, Loader2, MapPin, Phone, Upload } from 'lucide-react';
+import { matchStock, stockApi, type StockItem } from '@/lib/stock';
 import { cn } from '@/lib/utils';
 import { shrinkImage } from '@/lib/image';
 import { FULFIL_LABEL, medicineLine, ordersApi, type OrderStatus, type PartnerOrder } from '@/lib/portal';
@@ -27,8 +28,10 @@ const PARTNER_STATUS: Record<OrderStatus, [string, string]> = {
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 /** A pharmacy's or lab's orders and the next step on each (data comes from the app's shared state). */
-export function PartnerOrders({ orders, error, onChange, focusId }: {
+export function PartnerOrders({ orders, error, onChange, focusId, stock = null, onStockChanged }: {
   orders: PartnerOrder[] | null; error: string; onChange: (o: PartnerOrder) => void; focusId?: string | null;
+  /** Pharmacies: their stock, to show availability and take an order's medicines from it. */
+  stock?: StockItem[] | null; onStockChanged?: () => void;
 }) {
   const [tab, setTab] = useState<TabKey>('new');
   const inTab = (o: PartnerOrder, k: TabKey) => (TABS.find(t => t.key === k)!.statuses as readonly string[]).includes(o.status);
@@ -53,12 +56,14 @@ export function PartnerOrders({ orders, error, onChange, focusId }: {
       {orders && shown.length === 0 && (
         <p className="text-sm text-slate-500 py-2">{activeTab === 'new' ? 'No new orders. You get a pop-up and an email when one arrives.' : 'Nothing here.'}</p>
       )}
-      {shown.map(o => <OrderCard key={o.id} o={o} onChange={onChange} highlight={o.id === focusId} />)}
+      {shown.map(o => <OrderCard key={o.id} o={o} onChange={onChange} highlight={o.id === focusId} stock={stock} onStockChanged={onStockChanged} />)}
     </section>
   );
 }
 
-function OrderCard({ o, onChange, highlight }: { o: PartnerOrder; onChange: (o: PartnerOrder) => void; highlight?: boolean }) {
+function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
+  o: PartnerOrder; onChange: (o: PartnerOrder) => void; highlight?: boolean; stock: StockItem[] | null; onStockChanged?: () => void;
+}) {
   const lab = o.kind === 'lab';
   const knownTotal = lab ? o.items.reduce((t, i) => t + (i.price ?? 0), 0) : 0;
   const [total, setTotal] = useState(o.quoteTotal != null ? String(o.quoteTotal) : knownTotal ? String(knownTotal) : '');
@@ -67,6 +72,29 @@ function OrderCard({ o, onChange, highlight }: { o: PartnerOrder; onChange: (o: 
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [showRx, setShowRx] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [pick, setPick] = useState<Record<number, { itemId: string; qty: string }>>({});
+  const hasStock = !lab && !!stock && stock.length > 0;
+  const canPick = hasStock && ['confirmed', 'ready', 'out_for_delivery'].includes(o.status) && !o.picked;
+
+  function openPick() {
+    // Start each line with the best match from stock.
+    const init: Record<number, { itemId: string; qty: string }> = {};
+    o.items.forEach((i, k) => { const m = matchStock(i.drug ?? '', stock ?? [])[0]; init[k] = { itemId: m?.id ?? '', qty: '' }; });
+    setPick(init); setPicking(true); setErr('');
+  }
+  async function takeFromStock() {
+    const lines = Object.values(pick).filter(l => l.itemId && Number(l.qty) > 0).map(l => ({ itemId: l.itemId, qty: Math.round(Number(l.qty)) }));
+    if (!lines.length) { setErr('Enter how many of each medicine you are giving'); return; }
+    setBusy('pick'); setErr('');
+    try {
+      const r = await stockApi.pick(o.id, lines);
+      onChange({ ...o, picked: r.picked });
+      setPicking(false);
+      onStockChanged?.();
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not take from stock'); }
+    finally { setBusy(''); }
+  }
   const [label, tone] = PARTNER_STATUS[o.status];
   const atHome = o.fulfilment === 'delivery' || o.fulfilment === 'home_collection';
 
@@ -126,7 +154,16 @@ function OrderCard({ o, onChange, highlight }: { o: PartnerOrder; onChange: (o: 
             ))}
           </ul>
         ) : (
-          <ol className="list-decimal pl-5 space-y-0.5">{o.items.map((i, k) => <li key={k}>{medicineLine(i)}{i.instructions ? <span className="text-xs text-slate-500"> — {i.instructions}</span> : null}</li>)}</ol>
+          <ol className="list-decimal pl-5 space-y-0.5">{o.items.map((i, k) => {
+            const m = hasStock ? matchStock(i.drug ?? '', stock ?? [])[0] : undefined;
+            return (
+              <li key={k}>{medicineLine(i)}{i.instructions ? <span className="text-xs text-slate-500"> — {i.instructions}</span> : null}
+                {hasStock && (m && m.stock > 0
+                  ? <span className="ml-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">In stock {m.stock}{m.rack ? ` · Rack ${m.rack}` : ''}{m.mrp != null ? ` · ₹${m.mrp}` : ''}</span>
+                  : <span className="ml-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 rounded px-1.5 py-0.5">{m ? `${m.name}: out of stock` : 'not in your stock list'}</span>)}
+              </li>
+            );
+          })}</ol>
         )}
         {o.note && <p className="text-xs text-slate-600 mt-1.5">Patient's note: “{o.note}”</p>}
         {!lab && o.rx && (
@@ -157,6 +194,35 @@ function OrderCard({ o, onChange, highlight }: { o: PartnerOrder; onChange: (o: 
         </div>
       )}
 
+      {o.picked && o.picked.length > 0 && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900">
+          <b>Taken from stock:</b> {o.picked.map(p => `${p.name} × ${p.qty} (${p.batches.map(b => `${b.batchNo}${p.batches.length > 1 ? ` ×${b.qty}` : ''}`).join(', ')})`).join(' · ')}
+        </div>
+      )}
+      {picking && (
+        <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-3 space-y-2">
+          <div className="text-sm font-semibold text-slate-800">Take from stock — earliest expiry first</div>
+          {o.items.map((i, k) => {
+            const options = matchStock(i.drug ?? '', stock ?? []);
+            return (
+              <div key={k} className="grid sm:grid-cols-[1fr_1.2fr_90px] gap-2 items-center text-sm">
+                <span className="text-slate-700 truncate">{medicineLine(i)}</span>
+                <select className="input !py-1.5 text-sm" value={pick[k]?.itemId ?? ''} aria-label={`Stock item for ${i.drug}`}
+                  onChange={e => setPick(p => ({ ...p, [k]: { itemId: e.target.value, qty: p[k]?.qty ?? '' } }))}>
+                  <option value="">— not from stock —</option>
+                  {options.map(s => <option key={s.id} value={s.id}>{s.name}{s.strength ? ` ${s.strength}` : ''} · {s.stock} left</option>)}
+                </select>
+                <input className="input !py-1.5" type="number" min={1} placeholder="units" value={pick[k]?.qty ?? ''} disabled={!pick[k]?.itemId} aria-label={`Quantity of ${i.drug}`}
+                  onChange={e => setPick(p => ({ ...p, [k]: { itemId: p[k]?.itemId ?? '', qty: e.target.value } }))} />
+              </div>
+            );
+          })}
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary btn-sm" disabled={!!busy} onClick={takeFromStock}>{busy === 'pick' && <Loader2 className="w-4 h-4 animate-spin" />} Take from stock</button>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => setPicking(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
       {err && <p className="text-sm text-red-600">{err}</p>}
       <div className="flex flex-wrap gap-2">
         {o.status === 'sent' && (
@@ -167,6 +233,9 @@ function OrderCard({ o, onChange, highlight }: { o: PartnerOrder; onChange: (o: 
         )}
         {o.status === 'quoted' && (
           <button type="button" className="btn-secondary btn-sm" disabled={!!busy} onClick={quote}>{busy === 'quote' && <Loader2 className="w-4 h-4 animate-spin" />} Update price</button>
+        )}
+        {canPick && !picking && (
+          <button type="button" className="btn-secondary btn-sm" onClick={openPick}><Boxes className="w-4 h-4" /> Take from stock</button>
         )}
         {o.status === 'confirmed' && !lab && (
           <button type="button" className="btn-primary btn-sm" disabled={!!busy}

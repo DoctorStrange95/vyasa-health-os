@@ -219,6 +219,8 @@ export interface PartnerOrder {
   partner: { id: number; name: string; phone: string; address: string; city: string; hours: string };
   /** Pharmacy's view only: the prescription as the doctor printed it. */
   rx?: { visit: RecordVisit; issuer: PrescriptionIssuer | null } | null;
+  /** Pharmacy's view: what was taken from stock for this order. */
+  picked?: { itemId: string; name: string; qty: number; batches: { batchNo: string; qty: number }[] }[] | null;
 }
 export interface NearbyPartner {
   id: number; name: string; phone: string; address: string; city: string; hours: string; homeService: boolean; km: number | null;

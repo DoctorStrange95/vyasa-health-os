@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, ChevronRight, Circle, Clock, IndianRupee, Inbox, PackageCheck, Timer } from 'lucide-react';
+import { AlertCircle, CalendarX2, CheckCircle2, ChevronRight, Circle, Clock, IndianRupee, Inbox, PackageCheck, PackageX, Timer } from 'lucide-react';
+import { daysLeft, isLow, stockApi, type StockItem } from '@/lib/stock';
 import { usePartner } from '@/lib/partnerContext';
 import { FULFIL_LABEL, ORDER_OPEN, type PartnerOrder } from '@/lib/portal';
 import { cn, localDate } from '@/lib/utils';
@@ -19,11 +21,23 @@ export default function PartnerDashboard() {
   const inProgress = list.filter(o => ORDER_OPEN.includes(o.status) && o.status !== 'sent');
   const salesToday = doneToday.reduce((t, o) => t + (o.quoteTotal ?? 0), 0);
 
+  // Pharmacies: stock that needs attention.
+  const [stock, setStock] = useState<StockItem[] | null>(null);
+  useEffect(() => {
+    if (lab || !approved) return;
+    let alive = true;
+    stockApi.list().then(r => { if (alive) setStock(Array.isArray(r) ? r : []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [lab, approved]);
+  const lowOrOut = (stock ?? []).filter(i => i.stock === 0 || isLow(i)).length;
+  const expiring30 = (stock ?? []).filter(i => i.stock > 0 && (daysLeft(i.nearestExpiry) ?? 999) <= 90).length;
+
   const setup = [
     { done: approved, label: account.approvalStatus === 'rejected' ? 'Verification was not successful — write to support@vyasaa.com' : 'Verification by the Vyasa team', to: null },
     { done: partner?.lat != null, label: 'Pin your location, so nearby patients find you', to: '/partner/profile' },
     { done: !!partner?.hours?.trim(), label: 'Add opening hours', to: '/partner/profile' },
-    ...(lab ? [{ done: (partner?.tests ?? []).some(t => t.price > 0), label: 'Add your tests and prices', to: '/partner/tests' }] : []),
+    ...(lab ? [{ done: (partner?.tests ?? []).some(t => t.price > 0), label: 'Add your tests and prices', to: '/partner/tests' }]
+      : stock ? [{ done: stock.length > 0, label: 'Add your stock — scan the boxes of your next supplier bill', to: '/partner/stock' }] : []),
   ];
   const setupLeft = setup.filter(s => !s.done).length;
 
@@ -62,6 +76,21 @@ export default function PartnerDashboard() {
               <div className="text-xs font-semibold opacity-80">{label}</div>
             </Link>
           ))}
+        </div>
+      )}
+
+      {approved && !lab && stock && stock.length > 0 && (lowOrOut > 0 || expiring30 > 0) && (
+        <div className="grid grid-cols-2 gap-3">
+          <Link to="/partner/stock?filter=low" className={cn('rounded-2xl border p-4', lowOrOut ? 'bg-red-50 border-red-200 text-red-800' : 'bg-white border-slate-200 text-slate-800')}>
+            <PackageX className="w-5 h-5 opacity-70" />
+            <div className="text-2xl font-black mt-1">{lowOrOut}</div>
+            <div className="text-xs font-semibold opacity-80">Low or out of stock</div>
+          </Link>
+          <Link to="/partner/stock?filter=expiring" className={cn('rounded-2xl border p-4', expiring30 ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-white border-slate-200 text-slate-800')}>
+            <CalendarX2 className="w-5 h-5 opacity-70" />
+            <div className="text-2xl font-black mt-1">{expiring30}</div>
+            <div className="text-xs font-semibold opacity-80">Expiring within 90 days</div>
+          </Link>
         </div>
       )}
 
