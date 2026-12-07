@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
-import { FileText, Inbox, Loader2, MapPin, Phone, Upload } from 'lucide-react';
-import { onRealtime } from '@/lib/socket';
+import { useState } from 'react';
+import { FileText, Loader2, MapPin, Phone, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { shrinkImage } from '@/lib/image';
 import { FULFIL_LABEL, medicineLine, ordersApi, type OrderStatus, type PartnerOrder } from '@/lib/portal';
@@ -27,55 +26,39 @@ const PARTNER_STATUS: Record<OrderStatus, [string, string]> = {
 };
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-/** A pharmacy's or lab's incoming orders and the next step on each. */
-export function PartnerOrders({ approved }: { approved: boolean }) {
-  const [list, setList] = useState<PartnerOrder[] | null>(null);
+/** A pharmacy's or lab's orders and the next step on each (data comes from the app's shared state). */
+export function PartnerOrders({ orders, error, onChange, focusId }: {
+  orders: PartnerOrder[] | null; error: string; onChange: (o: PartnerOrder) => void; focusId?: string | null;
+}) {
   const [tab, setTab] = useState<TabKey>('new');
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!approved) return;
-    let alive = true;
-    const run = () => ordersApi.incoming().then(r => { if (alive) { setList(Array.isArray(r) ? r : []); setError(''); } })
-      .catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load orders'); });
-    run();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') run(); }, 45_000);
-    const off = onRealtime('partner_order', run);
-    return () => { alive = false; clearInterval(t); off(); };
-  }, [approved]);
-
-  const replace = (o: PartnerOrder) => setList(xs => xs?.map(x => (x.id === o.id ? o : x)) ?? null);
-  const count = (k: TabKey) => (list ?? []).filter(o => (TABS.find(t => t.key === k)!.statuses as readonly string[]).includes(o.status)).length;
-  const shown = (list ?? []).filter(o => (TABS.find(t => t.key === tab)!.statuses as readonly string[]).includes(o.status));
+  const inTab = (o: PartnerOrder, k: TabKey) => (TABS.find(t => t.key === k)!.statuses as readonly string[]).includes(o.status);
+  const count = (k: TabKey) => (orders ?? []).filter(o => inTab(o, k)).length;
+  // Opened from a pop-up or the dashboard: show the tab that order is in.
+  const focused = focusId ? (orders ?? []).find(o => o.id === focusId) : undefined;
+  const activeTab: TabKey = focused ? (TABS.find(t => inTab(focused, t.key))?.key ?? tab) : tab;
+  const shown = (orders ?? []).filter(o => inTab(o, activeTab));
 
   return (
     <section className="card p-4 sm:p-5 space-y-3">
-      <h2 className="font-bold text-slate-900 flex items-center gap-2"><Inbox className="w-5 h-5 text-teal-600" /> Orders</h2>
-      {!approved ? (
-        <p className="text-sm text-slate-500">Orders from patients appear here once your account is verified.</p>
-      ) : (
-        <>
-          <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit">
-            {TABS.map(t => (
-              <button key={t.key} type="button" onClick={() => setTab(t.key)} aria-pressed={tab === t.key}
-                className={cn('px-3 py-1.5 rounded-lg text-sm font-semibold', tab === t.key ? 'bg-white shadow text-slate-900' : 'text-slate-600')}>
-                {t.label}{count(t.key) > 0 && <span className={cn('ml-1.5 text-xs rounded-full px-1.5', t.key === 'new' ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700')}>{count(t.key)}</span>}
-              </button>
-            ))}
-          </div>
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          {list === null && !error && <div className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
-          {list && shown.length === 0 && (
-            <p className="text-sm text-slate-500 py-2">{tab === 'new' ? 'No new orders. You get an email and a pop-up when one arrives.' : 'Nothing here.'}</p>
-          )}
-          {shown.map(o => <OrderCard key={o.id} o={o} onChange={replace} />)}
-        </>
+      <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit" role="tablist" aria-label="Orders">
+        {TABS.map(t => (
+          <button key={t.key} type="button" role="tab" onClick={() => setTab(t.key)} aria-selected={activeTab === t.key}
+            className={cn('px-3 py-1.5 rounded-lg text-sm font-semibold', activeTab === t.key ? 'bg-white shadow text-slate-900' : 'text-slate-600')}>
+            {t.label}{count(t.key) > 0 && <span className={cn('ml-1.5 text-xs rounded-full px-1.5', t.key === 'new' ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700')}>{count(t.key)}</span>}
+          </button>
+        ))}
+      </div>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      {orders === null && !error && <div className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
+      {orders && shown.length === 0 && (
+        <p className="text-sm text-slate-500 py-2">{activeTab === 'new' ? 'No new orders. You get a pop-up and an email when one arrives.' : 'Nothing here.'}</p>
       )}
+      {shown.map(o => <OrderCard key={o.id} o={o} onChange={onChange} highlight={o.id === focusId} />)}
     </section>
   );
 }
 
-function OrderCard({ o, onChange }: { o: PartnerOrder; onChange: (o: PartnerOrder) => void }) {
+function OrderCard({ o, onChange, highlight }: { o: PartnerOrder; onChange: (o: PartnerOrder) => void; highlight?: boolean }) {
   const lab = o.kind === 'lab';
   const knownTotal = lab ? o.items.reduce((t, i) => t + (i.price ?? 0), 0) : 0;
   const [total, setTotal] = useState(o.quoteTotal != null ? String(o.quoteTotal) : knownTotal ? String(knownTotal) : '');
@@ -118,7 +101,7 @@ function OrderCard({ o, onChange }: { o: PartnerOrder; onChange: (o: PartnerOrde
   }
 
   return (
-    <div className={cn('rounded-xl border p-3 space-y-2', o.status === 'sent' ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200')}>
+    <div id={`order-${o.id}`} className={cn('rounded-xl border p-3 space-y-2 scroll-mt-24', o.status === 'sent' ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200', highlight && 'ring-2 ring-teal-400')}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="font-semibold text-slate-900">{o.patient.name}

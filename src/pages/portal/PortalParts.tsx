@@ -24,13 +24,13 @@ export function AuthFrame({ title, subtitle, children, wide }: { title: string; 
 }
 
 /** Header for the patient / pharmacy / lab home pages. */
-export function PortalHeader({ subtitle }: { subtitle: string }) {
+export function PortalHeader({ subtitle, wide = false }: { subtitle: string; wide?: boolean }) {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const patient = user?.role === 'patient';
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-      <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div className={`${wide ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 py-3 flex items-center justify-between gap-3`}>
         <Link to={patient ? '/patient' : '/partner'} className="flex items-center gap-2 min-w-0" aria-label="Home">
           <img src="/logo.svg" alt="" className="w-8 h-8 rounded-lg flex-none" />
           <div className="min-w-0">
@@ -49,13 +49,13 @@ export function PortalHeader({ subtitle }: { subtitle: string }) {
   );
 }
 
-export function PasswordField({ value, onChange, label = 'Password', autoComplete = 'new-password' }: {
-  value: string; onChange: (v: string) => void; label?: string; autoComplete?: string;
+export function PasswordField({ value, onChange, label = 'Password', autoComplete = 'new-password', required = false }: {
+  value: string; onChange: (v: string) => void; label?: string; autoComplete?: string; required?: boolean;
 }) {
   const [show, setShow] = useState(false);
   return (
     <div>
-      <label className="label">{label}</label>
+      <label className="label">{label}{required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}</label>
       <div className="relative">
         <input className="input pr-10" type={show ? 'text' : 'password'} value={value} autoComplete={autoComplete}
           placeholder="At least 8 characters" onChange={e => onChange(e.target.value)} />

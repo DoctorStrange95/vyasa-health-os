@@ -1,0 +1,115 @@
+import { Link } from 'react-router-dom';
+import { AlertCircle, CheckCircle2, ChevronRight, Circle, Clock, IndianRupee, Inbox, PackageCheck, Timer } from 'lucide-react';
+import { usePartner } from '@/lib/partnerContext';
+import { FULFIL_LABEL, ORDER_OPEN, type PartnerOrder } from '@/lib/portal';
+import { cn, localDate } from '@/lib/utils';
+
+const ago = (d: string) => {
+  const m = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 60000));
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+};
+
+/** The pharmacy / lab home: what needs doing now, today's numbers, and setup left to finish. */
+export default function PartnerDashboard() {
+  const { account, partner, lab, approved, orders } = usePartner();
+  const list = orders ?? [];
+  const today = localDate();
+  const doneToday = list.filter(o => o.status === 'completed' && o.completedAt && localDate(new Date(o.completedAt)) === today);
+  const waiting = list.filter(o => o.status === 'sent');
+  const inProgress = list.filter(o => ORDER_OPEN.includes(o.status) && o.status !== 'sent');
+  const salesToday = doneToday.reduce((t, o) => t + (o.quoteTotal ?? 0), 0);
+
+  const setup = [
+    { done: approved, label: account.approvalStatus === 'rejected' ? 'Verification was not successful — write to support@vyasaa.com' : 'Verification by the Vyasa team', to: null },
+    { done: partner?.lat != null, label: 'Pin your location, so nearby patients find you', to: '/partner/profile' },
+    { done: !!partner?.hours?.trim(), label: 'Add opening hours', to: '/partner/profile' },
+    ...(lab ? [{ done: (partner?.tests ?? []).some(t => t.price > 0), label: 'Add your tests and prices', to: '/partner/tests' }] : []),
+  ];
+  const setupLeft = setup.filter(s => !s.done).length;
+
+  const tiles = [
+    { label: 'New — reply needed', value: String(waiting.length), Icon: Inbox, tone: waiting.length ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-white text-slate-800 border-slate-200', to: '/partner/orders' },
+    { label: 'In progress', value: String(inProgress.length), Icon: Timer, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders' },
+    { label: 'Completed today', value: String(doneToday.length), Icon: PackageCheck, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders' },
+    { label: 'Sales today', value: `₹${salesToday.toLocaleString('en-IN')}`, Icon: IndianRupee, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders' },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-extrabold text-slate-900">{partner?.name || account.name}</h1>
+        <p className="text-sm text-slate-500">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      </div>
+
+      {account.approvalStatus === 'pending' && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex gap-3 text-sm text-amber-900">
+          <Clock className="w-5 h-5 flex-none text-amber-600" />
+          <div><b>Waiting for verification.</b> We check your {lab ? 'registration' : 'drug licence'} before patients can see you — you'll get an email once it's done. Meanwhile, finish the setup below.</div>
+        </div>
+      )}
+      {account.approvalStatus === 'rejected' && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 flex gap-2 text-sm text-red-800">
+          <AlertCircle className="w-5 h-5 flex-none" /> Verification was not successful. Please write to support@vyasaa.com.
+        </div>
+      )}
+
+      {approved && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {tiles.map(({ label, value, Icon, tone, to }) => (
+            <Link key={label} to={to} className={cn('rounded-2xl border p-4 hover:shadow-sm transition-shadow', tone)}>
+              <Icon className="w-5 h-5 opacity-70" />
+              <div className="text-2xl font-black mt-1">{orders === null ? '…' : value}</div>
+              <div className="text-xs font-semibold opacity-80">{label}</div>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {approved && waiting.length > 0 && (
+        <section className="card p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="font-bold text-slate-900">Waiting for your reply</h2>
+            <Link to="/partner/orders" className="text-sm font-semibold text-teal-700 inline-flex items-center">All orders <ChevronRight className="w-4 h-4" /></Link>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {waiting.slice(0, 5).map((o: PartnerOrder) => (
+              <Link key={o.id} to={`/partner/orders?focus=${encodeURIComponent(o.id)}`} className="flex items-center gap-3 py-2.5 hover:bg-slate-50 rounded-lg px-1">
+                <span className="w-2 h-2 rounded-full bg-amber-500 flex-none" />
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-slate-900 truncate">{o.patient.name} <span className="text-xs font-normal text-slate-500">· {o.items.length} {lab ? 'tests' : 'medicines'} · {FULFIL_LABEL[o.fulfilment]}</span></div>
+                  <div className="text-xs text-slate-500">{ago(o.createdAt)}</div>
+                </div>
+                <span className="btn-primary btn-sm">Reply</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {approved && orders && orders.length === 0 && (
+        <section className="card p-5 text-sm text-slate-600">
+          <b className="text-slate-900">No orders yet.</b> Patients near you see your {lab ? 'lab' : 'pharmacy'} when they order from a prescription. New orders pop up here with a sound, and you get an email.
+        </section>
+      )}
+
+      {setupLeft > 0 && (
+        <section className="card p-4 sm:p-5">
+          <h2 className="font-bold text-slate-900">Finish setting up <span className="text-sm font-normal text-slate-500">· {setup.length - setupLeft} of {setup.length} done</span></h2>
+          <div className="h-1.5 rounded-full bg-slate-100 mt-2 mb-3 overflow-hidden">
+            <div className="h-full bg-teal-500 rounded-full" style={{ width: `${((setup.length - setupLeft) / setup.length) * 100}%` }} />
+          </div>
+          <ul className="space-y-2">
+            {setup.map(s => (
+              <li key={s.label} className="flex items-center gap-2 text-sm">
+                {s.done ? <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-none" /> : <Circle className="w-4 h-4 text-slate-300 flex-none" />}
+                {s.to && !s.done
+                  ? <Link to={s.to} className="text-teal-700 font-semibold hover:underline">{s.label}</Link>
+                  : <span className={s.done ? 'text-slate-500 line-through' : 'text-slate-800'}>{s.label}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

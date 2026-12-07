@@ -65,17 +65,25 @@ export const emptyPartner = (kind: 'pharmacy' | 'lab'): PartnerInfo => ({
 });
 
 /** What is missing before a pharmacy / lab can be saved, or '' if nothing. */
-export function partnerProblem(p: PartnerInfo): string {
+export type PartnerField = 'name' | 'contactName' | 'phone' | 'licenceNo' | 'address' | 'city' | 'state' | 'pincode' | 'gstin';
+/** What's missing or wrong, per field — shown under each field of the form. */
+export function partnerErrors(p: PartnerInfo): Partial<Record<PartnerField, string>> {
   const lab = p.kind === 'lab';
-  if (p.name.trim().length < 2) return `Enter the ${lab ? 'lab' : 'pharmacy'} name`;
-  if (p.contactName.trim().length < 2) return lab ? 'Enter the name of the person in charge' : 'Enter the pharmacist’s name';
-  if (p.phone.replace(/\D/g, '').length < 10) return 'Enter a valid phone number';
-  if (!lab && p.licenceNo.trim().length < 3) return 'Enter the drug licence number';
-  if (p.address.trim().length < 5) return 'Enter the address';
-  if (!p.city.trim()) return 'Enter the city';
-  if (p.pincode.replace(/\D/g, '').length !== 6) return 'Enter the 6-digit pincode';
-  if (p.gstin && !/^[0-9A-Z]{15}$/.test(p.gstin.trim().toUpperCase())) return 'GSTIN has 15 letters and digits';
-  return '';
+  const e: Partial<Record<PartnerField, string>> = {};
+  if (p.name.trim().length < 2) e.name = `Enter the ${lab ? 'lab' : 'pharmacy'} name`;
+  if (p.contactName.trim().length < 2) e.contactName = lab ? 'Enter the name of the person in charge' : 'Enter the pharmacist’s name';
+  if (p.phone.replace(/\D/g, '').length < 10) e.phone = 'Enter a 10-digit phone number';
+  if (!lab && p.licenceNo.trim().length < 3) e.licenceNo = 'Enter the drug licence number';
+  if (p.address.trim().length < 5) e.address = 'Enter the address';
+  if (!p.city.trim()) e.city = 'Enter the city or town';
+  if (!p.state) e.state = 'Choose the state';
+  if (p.pincode.replace(/\D/g, '').length !== 6) e.pincode = 'Enter the 6-digit pincode';
+  if (p.gstin && !/^[0-9A-Z]{15}$/.test(p.gstin.trim().toUpperCase())) e.gstin = 'GSTIN has 15 letters and digits';
+  return e;
+}
+/** The first problem, for a single message (or '' when the form is complete). */
+export function partnerProblem(p: PartnerInfo): string {
+  return Object.values(partnerErrors(p))[0] ?? '';
 }
 
 export const STATES = [

@@ -16,6 +16,7 @@ export default function PartnerSignupPage({ kind }: { kind: 'pharmacy' | 'lab' }
   const [step, setStep] = useState<'details' | 'code'>('details');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [tried, setTried] = useState(false);
   const email = account.email.trim().toLowerCase();
   const lab = kind === 'lab';
 
@@ -25,7 +26,13 @@ export default function PartnerSignupPage({ kind }: { kind: 'pharmacy' | 'lab' }
       || (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? 'Enter a valid email address' : '')
       || (account.password.length < 8 ? 'The password needs at least 8 characters' : '')
       || (!consent ? 'Please agree to the Terms and Privacy Policy' : '');
-    if (problem) { setError(problem); return; }
+    if (problem) {
+      setTried(true);
+      setError(problem);
+      // Take them to the first field that needs attention.
+      requestAnimationFrame(() => (document.querySelector('[aria-invalid="true"]') as HTMLElement | null)?.focus());
+      return;
+    }
     setError(''); setBusy(true);
     try { await portalApi.sendCode(email, 'signup'); setStep('code'); }
     catch (err) { setError(err instanceof Error ? err.message : 'Could not send the code'); }
@@ -50,14 +57,14 @@ export default function PartnerSignupPage({ kind }: { kind: 'pharmacy' | 'lab' }
         : 'Patients nearby will be able to send you prescriptions. We verify every pharmacy before it goes live.'}>
       {step === 'details' ? (
         <form className="space-y-5" onSubmit={sendCode} noValidate>
-          <PartnerDetailsFields value={p} onChange={setP} />
+          <PartnerDetailsFields value={p} onChange={setP} showErrors={tried} />
           <hr className="border-slate-100" />
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="label">Email (you'll sign in with this)</label>
-              <input className="input" type="email" autoComplete="username" value={account.email} onChange={e => setAccount(a => ({ ...a, email: e.target.value }))} />
+              <label className="label" htmlFor="su-email">Email (you'll sign in with this)<span className="text-red-500 ml-0.5" aria-hidden="true">*</span></label>
+              <input id="su-email" className="input" type="email" autoComplete="username" aria-required value={account.email} onChange={e => setAccount(a => ({ ...a, email: e.target.value }))} />
             </div>
-            <PasswordField value={account.password} onChange={v => setAccount(a => ({ ...a, password: v }))} />
+            <PasswordField required value={account.password} onChange={v => setAccount(a => ({ ...a, password: v }))} />
           </div>
           <ConsentCheck checked={consent} onChange={setConsent} />
           {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}

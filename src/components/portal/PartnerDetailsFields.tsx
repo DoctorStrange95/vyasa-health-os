@@ -1,66 +1,126 @@
 import { useState } from 'react';
-import { Crosshair, Plus, Trash2 } from 'lucide-react';
-import { STATES, type LabTest, type PartnerInfo } from '@/lib/portal';
+import { CheckCircle2, Crosshair, Loader2, Plus, Trash2 } from 'lucide-react';
+import { STATES, partnerErrors, type LabTest, type PartnerField, type PartnerInfo } from '@/lib/portal';
+import { cn } from '@/lib/utils';
 
-/** Business details of a pharmacy or lab — used at sign-up and on its home page. */
-export function PartnerDetailsFields({ value: p, onChange }: { value: PartnerInfo; onChange: (p: PartnerInfo) => void }) {
+/** Match a reverse-geocoded state name to our list ("Jammu and Kashmir" → "Jammu & Kashmir"). */
+function matchState(name: string): string {
+  const n = name.toLowerCase().replace(/ and /g, ' & ').trim();
+  return STATES.find(s => s.toLowerCase() === n) ?? STATES.find(s => n.includes(s.toLowerCase())) ?? '';
+}
+
+/**
+ * Business details of a pharmacy or lab — used at sign-up and on the Profile
+ * page. Required fields carry a red *, each problem shows under its field once
+ * `showErrors` is on, and "Use my current location" fills the address in.
+ */
+export function PartnerDetailsFields({ value: p, onChange, showErrors = false }: {
+  value: PartnerInfo; onChange: (p: PartnerInfo) => void; showErrors?: boolean;
+}) {
   const lab = p.kind === 'lab';
-  const [locating, setLocating] = useState('');
+  const [locating, setLocating] = useState<'' | 'finding' | 'address'>('');
+  const [locNote, setLocNote] = useState('');
   const set = <K extends keyof PartnerInfo>(k: K, v: PartnerInfo[K]) => onChange({ ...p, [k]: v });
-  const text = (k: 'name' | 'contactName' | 'phone' | 'licenceNo' | 'nablNo' | 'gstin' | 'address' | 'city' | 'pincode' | 'hours', label: string, placeholder = '', extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <div>
-      <label className="label">{label}</label>
-      <input className="input" value={p[k]} placeholder={placeholder} onChange={e => set(k, e.target.value)} {...extra} />
-    </div>
-  );
+  const errors = showErrors ? partnerErrors(p) : {};
 
-  function pinLocation() {
-    if (!navigator.geolocation) { setLocating('This device cannot share its location'); return; }
-    setLocating('Finding your location…');
-    navigator.geolocation.getCurrentPosition(
-      pos => { onChange({ ...p, lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) }); setLocating(''); },
-      () => setLocating('Location was not shared — allow it in the browser, or skip this'),
-      { timeout: 10000 },
+  const label = (text: string, htmlFor: string, required?: boolean) => (
+    <label className="label" htmlFor={htmlFor}>{text}{required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}</label>
+  );
+  const err = (f: PartnerField) => (errors[f] ? <p className="text-xs text-red-600 mt-1" role="alert">{errors[f]}</p> : null);
+  const text = (k: 'name' | 'contactName' | 'phone' | 'licenceNo' | 'nablNo' | 'gstin' | 'address' | 'city' | 'pincode' | 'hours', title: string,
+    opts: { required?: boolean; placeholder?: string; extra?: React.InputHTMLAttributes<HTMLInputElement> } = {}) => {
+    const id = `pf-${k}`;
+    const bad = (errors as Record<string, string | undefined>)[k];
+    return (
+      <div>
+        {label(title, id, opts.required)}
+        <input id={id} className={cn('input', bad && '!border-red-400 focus:!ring-red-200')} value={p[k]} placeholder={opts.placeholder}
+          aria-invalid={!!bad} aria-required={opts.required} onChange={e => set(k, e.target.value)} {...opts.extra} />
+        {k !== 'nablNo' && k !== 'hours' && err(k as PartnerField)}
+      </div>
     );
+  };
+
+  /** GPS → map pin, then the address from the pin (OpenStreetMap). */
+  function fillFromLocation() {
+    if (!navigator.geolocation) { setLocNote('This device cannot share its location — type the address instead.'); return; }
+    setLocating('finding'); setLocNote('');
+    navigator.geolocation.getCurrentPosition(async pos => {
+      const lat = Number(pos.coords.latitude.toFixed(6)), lng = Number(pos.coords.longitude.toFixed(6));
+      let next: PartnerInfo = { ...p, lat, lng };
+      setLocating('address');
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1&zoom=18`, { headers: { 'Accept-Language': 'en' } });
+        const j = await r.json() as { address?: Record<string, string> };
+        const a = j.address ?? {};
+        const street = [a.house_number, a.building || a.shop || a.amenity, a.road, a.neighbourhood || a.suburb || a.quarter].filter(Boolean).join(', ');
+        const city = a.city || a.town || a.village || a.municipality || a.city_district || a.county || '';
+        const pin = (a.postcode ?? '').replace(/\D/g, '').slice(0, 6);
+        const state = matchState(a.state ?? '');
+        next = {
+          ...next,
+          // Don't overwrite an address the person typed; city, state and pincode come from the pin.
+          address: p.address.trim() ? p.address : street,
+          city: city || p.city,
+          state: state || p.state,
+          pincode: pin.length === 6 ? pin : p.pincode,
+        };
+        setLocNote('Filled from your location — check the address and correct anything that’s off.');
+      } catch {
+        setLocNote('Location pinned. The address couldn’t be looked up — please type it.');
+      }
+      onChange(next);
+      setLocating('');
+    }, () => { setLocating(''); setLocNote('Location was not shared — allow it in the browser, or type the address.'); },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60_000 });
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <p className="text-xs text-slate-500">Fields marked <span className="text-red-500">*</span> are required.</p>
       <div className="grid sm:grid-cols-2 gap-3">
-        {text('name', lab ? 'Lab name' : 'Pharmacy name', lab ? 'e.g. City Diagnostics' : 'e.g. Sri Ram Medical Store')}
-        {text('contactName', lab ? 'Person in charge' : 'Registered pharmacist', 'Full name')}
-        {text('phone', 'Phone', 'Number patients can call', { type: 'tel', inputMode: 'numeric' })}
+        {text('name', lab ? 'Lab name' : 'Pharmacy name', { required: true, placeholder: lab ? 'e.g. City Diagnostics' : 'e.g. Sri Ram Medical Store' })}
+        {text('contactName', lab ? 'Person in charge' : 'Registered pharmacist', { required: true, placeholder: 'Full name' })}
+        {text('phone', 'Phone', { required: true, placeholder: 'Number patients can call', extra: { type: 'tel', inputMode: 'numeric' } })}
         {lab
-          ? text('nablNo', 'NABL / registration no. (optional)', 'e.g. MC-1234')
-          : text('licenceNo', 'Drug licence no. (Form 20/21)', 'e.g. WB/KOL/20B/12345')}
-        {lab && text('licenceNo', 'Clinical establishment reg. (optional)')}
-        {text('gstin', 'GSTIN (optional)', '15 characters', { maxLength: 15 })}
+          ? text('nablNo', 'NABL / registration no.', { placeholder: 'e.g. MC-1234 (optional)' })
+          : text('licenceNo', 'Drug licence no. (Form 20/21)', { required: true, placeholder: 'e.g. WB/KOL/20B/12345' })}
+        {lab && text('licenceNo', 'Clinical establishment reg.', { placeholder: 'Optional' })}
+        {text('gstin', 'GSTIN', { placeholder: '15 characters (optional)', extra: { maxLength: 15 } })}
       </div>
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div className="sm:col-span-2">{text('address', 'Address', 'Shop / building, street, area')}</div>
-        {text('city', 'City / town')}
-        <div>
-          <label className="label">State</label>
-          <select className="input" value={p.state} onChange={e => set('state', e.target.value)}>
-            <option value="">—</option>
-            {STATES.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </div>
-        {text('pincode', 'Pincode', '6 digits', { inputMode: 'numeric', maxLength: 6 })}
-        <div>
-          <label className="label">Map location</label>
-          <button type="button" className="btn-secondary w-full justify-center" onClick={pinLocation}>
-            <Crosshair className="w-4 h-4" /> {p.lat !== null ? 'Location pinned ✓ — update' : 'Use my current location'}
+
+      <div className="rounded-xl border border-slate-200 p-3 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-sm font-bold text-slate-800">Location</div>
+            <div className="text-xs text-slate-500">Patients nearby find you by this. Best done at the {lab ? 'lab' : 'shop'}.</div>
+          </div>
+          <button type="button" className={cn('btn-sm', p.lat !== null ? 'btn-secondary' : 'btn-primary')} onClick={fillFromLocation} disabled={!!locating}>
+            {locating ? <Loader2 className="w-4 h-4 animate-spin" /> : p.lat !== null ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Crosshair className="w-4 h-4" />}
+            {locating === 'finding' ? 'Finding you…' : locating === 'address' ? 'Looking up the address…' : p.lat !== null ? 'Pinned — update' : 'Use my current location'}
           </button>
-          {locating && <p className="text-[11px] text-slate-500 mt-1">{locating}</p>}
-          {!locating && p.lat === null && <p className="text-[11px] text-slate-500 mt-1">Do this at the {lab ? 'lab' : 'shop'}, so patients nearby can find you.</p>}
+        </div>
+        {locNote && <p className={cn('text-xs rounded-lg px-2.5 py-1.5', locNote.startsWith('Filled') ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800')}>{locNote}</p>}
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div className="sm:col-span-2">{text('address', 'Address', { required: true, placeholder: 'Shop / building, street, area' })}</div>
+          {text('city', 'City / town', { required: true })}
+          <div>
+            {label('State', 'pf-state', true)}
+            <select id="pf-state" className={cn('input', errors.state && '!border-red-400')} value={p.state} onChange={e => set('state', e.target.value)} aria-invalid={!!errors.state}>
+              <option value="">Choose…</option>
+              {STATES.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+            {err('state')}
+          </div>
+          {text('pincode', 'Pincode', { required: true, placeholder: '6 digits', extra: { inputMode: 'numeric', maxLength: 6 } })}
         </div>
       </div>
+
       <div className="grid sm:grid-cols-2 gap-3">
-        {text('hours', 'Opening hours', 'e.g. Mon–Sat 8 am – 9 pm')}
+        {text('hours', 'Opening hours', { placeholder: 'e.g. Mon–Sat 8 am – 9 pm' })}
         <div>
-          <label className="label">{lab ? 'Home sample collection' : 'Home delivery'}</label>
-          <div className="flex items-center gap-3">
+          <span className="label">{lab ? 'Home sample collection' : 'Home delivery'}</span>
+          <div className="flex items-center gap-3 min-h-[42px]">
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={p.homeService} onChange={e => set('homeService', e.target.checked)} /> Available
             </label>

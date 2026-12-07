@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { BellRing, FlaskConical, Inbox, LayoutDashboard, Loader2, Store, X } from 'lucide-react';
+import { useAuthStore } from '@/store/useAuthStore';
+import { onRealtime } from '@/lib/socket';
+import { cn } from '@/lib/utils';
+import { FULFIL_LABEL, ordersApi, portalApi, type PartnerInfo, type PartnerOrder, type PortalAccount } from '@/lib/portal';
+import { PartnerContext, type PartnerCtx } from '@/lib/partnerContext';
+import { PortalHeader } from '../PortalParts';
+
+/** Orders already announced on this page, per signed-in account — each new one pops up once. */
+const announced = new Map<number, Set<string>>();
+
+/** A short two-note chime for a new order (silently skipped if the browser blocks sound). */
+function chime() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    [[880, 0], [1320, 0.16]].forEach(([f, t]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.35);
+      o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.4);
+    });
+    setTimeout(() => void ctx.close(), 1200);
+  } catch { /* no sound available */ }
+}
+
+/**
+ * The pharmacy / lab app: navigation, the business details and orders shared
+ * by every page, live order updates, and a pop-up (with a chime) whenever a
+ * new order arrives — whichever page is open.
+ */
+export default function PartnerLayout() {
+  const role = useAuthStore(s => s.user?.role);
+  const navigate = useNavigate();
+  const [account, setAccount] = useState<PortalAccount | null>(null);
+  const [partner, setPartner] = useState<PartnerInfo | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [orders, setOrders] = useState<PartnerOrder[] | null>(null);
+  const [ordersError, setOrdersError] = useState('');
+  const [alerts, setAlerts] = useState<PartnerOrder[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    portalApi.me().then(m => {
+      if (!alive) return;
+      setAccount(m.account); setPartner(m.partner ?? null);
+      useAuthStore.setState({ approvalStatus: m.account.approvalStatus as 'approved' | 'pending' });
+    }).catch(e => { if (alive) setLoadError(e instanceof Error ? e.message : 'Could not load your account'); });
+    return () => { alive = false; };
+  }, []);
+
+  const approved = account?.approvalStatus === 'approved';
+  const lab = (partner?.kind ?? role) === 'lab';
+
+  const reloadOrders = useCallback(async () => {
+    try {
+      const r = await ordersApi.incoming();
+      const list = Array.isArray(r) ? r : [];
+      setOrders(list); setOrdersError('');
+      // Pop up orders that arrived since we last looked. On first load, one summary if any are waiting.
+      const waiting = list.filter(o => o.status === 'sent');
+      const who = useAuthStore.getState().user?.id ?? 0;
+      const known = announced.get(who);
+      if (!known) {
+        announced.set(who, new Set(waiting.map(o => o.id)));
+        if (waiting.length) setAlerts(waiting.slice(0, 3));
+      } else {
+        const fresh = waiting.filter(o => !known.has(o.id));
+        fresh.forEach(o => known.add(o.id));
+        if (fresh.length) { setAlerts(a => [...fresh, ...a].slice(0, 3)); chime(); }
+      }
+    } catch (e) { setOrdersError(e instanceof Error ? e.message : 'Could not load orders'); }
+  }, []);
+
+  useEffect(() => {
+    if (!approved) return;
+    let alive = true;
+    const run = () => { if (alive) void reloadOrders(); };
+    run();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') run(); }, 30_000);
+    const off = onRealtime('partner_order', run);
+    return () => { alive = false; clearInterval(t); off(); };
+  }, [approved, reloadOrders]);
+
+  const waiting = (orders ?? []).filter(o => o.status === 'sent').length;
+  // "(2) Vyasa" in the tab while orders wait for a reply.
+  useEffect(() => {
+    const base = 'Vyasa — Partner';
+    document.title = waiting ? `(${waiting}) New order${waiting === 1 ? '' : 's'} · ${base}` : base;
+  }, [waiting]);
+
+  const ctx: PartnerCtx | null = useMemo(() => account && {
+    account, partner, setPartner, lab, approved, orders, ordersError, reloadOrders,
+    replaceOrder: (o: PartnerOrder) => setOrders(xs => xs?.map(x => (x.id === o.id ? o : x)) ?? null),
+  }, [account, partner, lab, approved, orders, ordersError, reloadOrders]);
+
+  const nav = [
+    { to: '/partner', label: 'Dashboard', Icon: LayoutDashboard, end: true },
+    { to: '/partner/orders', label: 'Orders', Icon: Inbox, badge: waiting },
+    ...(lab ? [{ to: '/partner/tests', label: 'Tests & prices', Icon: FlaskConical }] : []),
+    { to: '/partner/profile', label: 'Profile', Icon: Store },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <PortalHeader wide subtitle={lab ? 'Lab account' : 'Pharmacy account'} />
+      {loadError && <p className="max-w-6xl mx-auto px-4 py-6 text-sm text-red-600">{loadError}</p>}
+      {!ctx && !loadError && <div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}
+      {ctx && (
+        <PartnerContext.Provider value={ctx}>
+          <div className="max-w-6xl mx-auto px-4 py-5 md:flex md:gap-6">
+            <nav className="hidden md:block w-52 flex-none" aria-label="Main">
+              <div className="sticky top-20 space-y-1">
+                {nav.map(({ to, label, Icon, end, badge }) => (
+                  <NavLink key={to} to={to} end={end}
+                    className={({ isActive }) => cn('flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold',
+                      isActive ? 'bg-teal-600 text-white shadow' : 'text-slate-700 hover:bg-white')}>
+                    <Icon className="w-4 h-4" /> <span className="flex-1">{label}</span>
+                    {!!badge && <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center">{badge}</span>}
+                  </NavLink>
+                ))}
+              </div>
+            </nav>
+            <main className="flex-1 min-w-0 pb-24 md:pb-6"><Outlet /></main>
+          </div>
+
+          {/* Phone: bottom tabs */}
+          <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid" style={{ gridTemplateColumns: `repeat(${nav.length}, 1fr)` }} aria-label="Main">
+            {nav.map(({ to, label, Icon, end, badge }) => (
+              <NavLink key={to} to={to} end={end}
+                className={({ isActive }) => cn('relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', isActive ? 'text-teal-700' : 'text-slate-500')}>
+                <Icon className="w-5 h-5" /> {label}
+                {!!badge && <span className="absolute top-1 left-1/2 ml-2 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">{badge}</span>}
+              </NavLink>
+            ))}
+          </nav>
+
+          {/* New order pop-ups */}
+          {alerts.length > 0 && (
+            <div className="fixed z-50 right-3 bottom-20 md:bottom-5 w-[min(92vw,360px)] space-y-2" role="status" aria-live="polite">
+              {alerts.map(o => (
+                <div key={o.id} className="rounded-2xl bg-white shadow-2xl border-2 border-amber-300 p-3">
+                  <div className="flex items-start gap-2">
+                    <div className="w-9 h-9 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center flex-none"><BellRing className="w-4 h-4" /></div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-bold text-slate-900">New {o.kind === 'lab' ? 'test booking' : 'order'} · {o.patient.name}</div>
+                      <div className="text-xs text-slate-500">
+                        {o.items.length} {o.kind === 'lab' ? `test${o.items.length === 1 ? '' : 's'}` : `medicine${o.items.length === 1 ? '' : 's'}`} · {FULFIL_LABEL[o.fulfilment]}
+                      </div>
+                    </div>
+                    <button type="button" aria-label="Dismiss" className="p-1 rounded hover:bg-slate-100 text-slate-400" onClick={() => setAlerts(a => a.filter(x => x.id !== o.id))}><X className="w-4 h-4" /></button>
+                  </div>
+                  <button type="button" className="btn-primary btn-sm w-full justify-center mt-2"
+                    onClick={() => { setAlerts(a => a.filter(x => x.id !== o.id)); navigate(`/partner/orders?focus=${encodeURIComponent(o.id)}`); }}>
+                    Reply with a price
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </PartnerContext.Provider>
+      )}
+    </div>
+  );
+}

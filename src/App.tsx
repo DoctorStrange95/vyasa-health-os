@@ -65,7 +65,11 @@ const ForgotPasswordPage = lazyPage(() => import('@/pages/portal/ForgotPasswordP
 const PatientHomePage = lazyPage(() => import('@/pages/portal/PatientHomePage'));
 const PatientRecordsPage = lazyPage(() => import('@/pages/portal/PatientRecordsPage'));
 const PatientOrdersPage = lazyPage(() => import('@/pages/portal/PatientOrdersPage'));
-const PartnerHomePage = lazyPage(() => import('@/pages/portal/PartnerHomePage'));
+const PartnerLayout = lazyPage(() => import('@/pages/portal/partner/PartnerLayout'));
+const PartnerDashboard = lazyPage(() => import('@/pages/portal/partner/PartnerDashboard'));
+const PartnerOrdersPage = lazyPage(() => import('@/pages/portal/partner/PartnerOrdersPage'));
+const PartnerProfilePage = lazyPage(() => import('@/pages/portal/partner/PartnerProfilePage'));
+const PartnerTestsPage = lazyPage(() => import('@/pages/portal/partner/PartnerTestsPage'));
 const BookDoctorPage = lazyPage(() => import('@/pages/portal/BookDoctorPage'));
 const AskDoctorsPage = lazyPage(() => import('@/pages/portal/AskDoctorsPage'));
 
@@ -239,7 +243,12 @@ export default function App() {
           <Route path="/patient/orders" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientOrdersPage /></Suspense></PortalOnly>} />
           <Route path="/patient/ask" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><AskDoctorsPage /></Suspense></PortalOnly>} />
           <Route path="/patient/book" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><BookDoctorPage /></Suspense></PortalOnly>} />
-          <Route path="/partner" element={<PortalOnly roles={['pharmacy', 'lab']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerHomePage /></Suspense></PortalOnly>} />
+          <Route path="/partner" element={<PortalOnly roles={['pharmacy', 'lab']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerLayout /></Suspense></PortalOnly>}>
+            <Route index element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerDashboard /></Suspense>} />
+            <Route path="orders" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerOrdersPage /></Suspense>} />
+            <Route path="profile" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerProfilePage /></Suspense>} />
+            <Route path="tests" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerTestsPage /></Suspense>} />
+          </Route>
 
           <Route path="/app" element={<StaffOnly><RequireAuth><AppLayout /></RequireAuth></StaffOnly>}>
             {/* Role-aware home redirect */}
