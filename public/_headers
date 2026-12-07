@@ -17,6 +17,12 @@
   Cache-Control: no-cache, no-store, must-revalidate
   Surrogate-Control: no-store
 
-# Hashed assets are immutable — cache forever
+# Hashed assets are immutable — browsers may cache them forever.
+# Cloudflare's own cache must NOT keep them: right after a deploy, an edge
+# location can briefly answer a new file's URL with the app's HTML page (before
+# the file has reached it), and with "immutable" that wrong answer was kept for
+# a year, leaving doctors on a blank screen (useAppStore-*.js, Dec 2026).
+# Pages already serves these files from Cloudflare's network quickly.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+  Cloudflare-CDN-Cache-Control: no-store
