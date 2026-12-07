@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Inbox, Loader2, Save } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Loader2, Save } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { partnerProblem, portalApi, type PartnerInfo, type PortalAccount } from '@/lib/portal';
 import { LabTestsEditor, PartnerDetailsFields } from '@/components/portal/PartnerDetailsFields';
 import { PortalHeader } from './PortalParts';
+import { PartnerOrders } from '@/components/portal/PartnerOrders';
 
 /** A pharmacy's or lab's home: approval status, business details and (labs) the test price list. */
 export default function PartnerHomePage() {
@@ -63,12 +64,7 @@ export default function PartnerHomePage() {
           </div>
         )}
 
-        <section className="card p-4 sm:p-5">
-          <h2 className="font-bold text-slate-900 flex items-center gap-2"><Inbox className="w-5 h-5 text-teal-600" /> Orders</h2>
-          <p className="text-sm text-slate-500 mt-1">{lab
-            ? 'Test bookings from patients and doctors will appear here.'
-            : 'Prescriptions sent by patients will appear here.'} This is being built next.</p>
-        </section>
+        {account && <PartnerOrders approved={status === 'approved'} />}
 
         {!draft && !error && <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-teal-500" /></div>}
         {draft && (

@@ -6,6 +6,7 @@ import { BLOOD_GROUPS, RELATION_LABEL, portalApi, type PatientProfile, type Port
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 import { MyAppointments, MyCareRequests, MyRecords, PaymentsDue } from '@/components/portal/PatientActivity';
+import { MyOrders } from '@/components/portal/MyOrders';
 
 const SEX_LABEL = { M: 'Male', F: 'Female', Other: 'Other' } as const;
 
@@ -65,6 +66,7 @@ export default function PatientHomePage() {
         </div>
 
         {me && <PaymentsDue />}
+        {me && <MyOrders />}
         {me && <MyCareRequests />}
         {me && <MyAppointments profiles={profiles} />}
         {me && <MyRecords profiles={profiles} />}

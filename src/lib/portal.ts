@@ -188,3 +188,80 @@ export function upiLink(p: PaymentDue): string {
   const q = new URLSearchParams({ pa: p.upiId, pn: p.doctorName.replace(/^dr\.?\s*/i, 'Dr '), am: String(p.amount), cu: 'INR', tn: `Consultation ${p.date}` });
   return `upi://pay?${q.toString()}`;
 }
+
+// ─── Orders to pharmacies and labs ───────────────────────────────────────────
+export type OrderKind = 'pharmacy' | 'lab';
+export type OrderStatus = 'sent' | 'quoted' | 'confirmed' | 'ready' | 'out_for_delivery' | 'sample_collected' | 'completed' | 'declined' | 'cancelled';
+export type Fulfilment = 'pickup' | 'delivery' | 'visit' | 'home_collection';
+export interface OrderItem {
+  // medicines
+  drug?: string; form?: string; strength?: string; dose?: string; route?: string; frequency?: string; duration?: string; instructions?: string;
+  // tests
+  name?: string; labTest?: string | null; price?: number | null;
+}
+export interface PartnerOrder {
+  id: string; kind: OrderKind; status: OrderStatus; createdAt: string; updatedAt: string; completedAt: string | null;
+  visitId: string; profileId: string | null; visitDate: string; doctorName: string;
+  items: OrderItem[]; fulfilment: Fulfilment; note: string; address: string; phone: string;
+  quoteTotal: number | null; partnerNote: string; slot: string; hasReport: boolean; reportName: string;
+  patient: { name: string; age: number | null; sex: string };
+  partner: { id: number; name: string; phone: string; address: string; city: string; hours: string };
+  /** Pharmacy's view only: the prescription as the doctor printed it. */
+  rx?: { visit: RecordVisit; issuer: PrescriptionIssuer | null } | null;
+}
+export interface NearbyPartner {
+  id: number; name: string; phone: string; address: string; city: string; hours: string; homeService: boolean; km: number | null;
+  matches: { requested: string; name: string | null; price: number | null }[]; knownTotal: number; missing: number;
+}
+export const FULFIL_LABEL: Record<Fulfilment, string> = {
+  pickup: 'Pickup from pharmacy', delivery: 'Home delivery', visit: 'Visit the lab', home_collection: 'Home sample collection',
+};
+/** [label, badge classes] — worded for the patient; the pharmacy/lab screen adds its own hints. */
+export const ORDER_STATUS: Record<OrderStatus, [string, string]> = {
+  sent: ['Waiting for reply', 'bg-amber-50 text-amber-800'],
+  quoted: ['Price received — confirm', 'bg-sky-100 text-sky-800'],
+  confirmed: ['Confirmed', 'bg-teal-50 text-teal-800'],
+  ready: ['Ready for pickup', 'bg-emerald-50 text-emerald-700'],
+  out_for_delivery: ['Out for delivery', 'bg-emerald-50 text-emerald-700'],
+  sample_collected: ['Sample collected', 'bg-violet-50 text-violet-800'],
+  completed: ['Completed', 'bg-slate-100 text-slate-600'],
+  declined: ['Declined', 'bg-red-50 text-red-700'],
+  cancelled: ['Cancelled', 'bg-slate-100 text-slate-500'],
+};
+export const ORDER_OPEN: OrderStatus[] = ['sent', 'quoted', 'confirmed', 'ready', 'out_for_delivery', 'sample_collected'];
+/** One line per medicine, as a pharmacist reads it. */
+export const medicineLine = (i: OrderItem) =>
+  [i.form, i.drug, i.strength, i.dose, i.route, i.frequency, i.duration && `× ${i.duration}`].filter(Boolean).join(' ');
+
+/** Let the "My orders" card know an order was placed or changed elsewhere on the page. */
+export const ORDERS_CHANGED = 'vyasa:orders-changed';
+
+export const ordersApi = {
+  nearby: (q: { kind: OrderKind; visitId?: string; lat?: number; lng?: number; city?: string; pincode?: string }) => {
+    const p = new URLSearchParams({ kind: q.kind });
+    if (q.visitId) p.set('visitId', q.visitId);
+    if (q.lat != null && q.lng != null) { p.set('lat', String(q.lat)); p.set('lng', String(q.lng)); }
+    if (q.city) p.set('city', q.city);
+    if (q.pincode) p.set('pincode', q.pincode);
+    return api.get<{ requestedTests: string[]; partners: NearbyPartner[] }>(`/portal/partners/nearby?${p.toString()}`);
+  },
+  create: (b: { kind: OrderKind; partnerId: number; visitId: string; fulfilment: Fulfilment; address: string; phone: string; note: string }) =>
+    api.post<PartnerOrder>('/portal/orders', b),
+  mine: () => api.get<PartnerOrder[]>('/portal/orders'),
+  confirm: (id: string) => api.post<PartnerOrder>(`/portal/orders/${encodeURIComponent(id)}/confirm`, {}),
+  cancel: (id: string) => api.post<PartnerOrder>(`/portal/orders/${encodeURIComponent(id)}/cancel`, {}),
+  report: (id: string) => api.get<{ reportDataUrl: string; reportName: string }>(`/portal/orders/${encodeURIComponent(id)}/report`),
+  // the pharmacy / lab
+  incoming: () => api.get<PartnerOrder[]>('/portal/partner/orders'),
+  respond: (id: string, b: { action: 'quote' | 'decline'; total?: number; note?: string; slot?: string }) =>
+    api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/respond`, b),
+  setStatus: (id: string, status: OrderStatus) => api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/status`, { status }),
+  uploadReport: (id: string, dataUrl: string, fileName: string) =>
+    api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/report`, { dataUrl, fileName }),
+};
+
+/** Open a data: URL (a PDF or photo report) in a new tab. */
+export async function openDataUrl(dataUrl: string) {
+  const blob = await (await fetch(dataUrl)).blob();
+  window.open(URL.createObjectURL(blob), '_blank');
+}

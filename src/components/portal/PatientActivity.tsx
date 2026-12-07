@@ -4,7 +4,8 @@ import { CalendarClock, FileText, FlaskConical, Loader2, MapPin, Phone, Stethosc
 import { PrintPreview } from '@/components/PrintPreview';
 import { DEFAULT_PAD } from '@/store/usePadStore';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
-import { bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, upiLink, type CareRequest, type PatientProfile, type PaymentDue, type PortalBooking, type PortalRecords, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
+import { bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, upiLink, type CareRequest, type PatientProfile, type OrderKind, type PaymentDue, type PortalBooking, type PortalRecords, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
+import { OrderSheet } from './OrderSheet';
 import type { VisitRecord } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -97,6 +98,7 @@ export function MyRecords({ profiles }: { profiles: PatientProfile[] }) {
   const [data, setData] = useState<PortalRecords | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<RecordVisit | null>(null);
+  const [ordering, setOrdering] = useState<{ kind: OrderKind; visit: RecordVisit } | null>(null);
   const [filter, setFilter] = useState('');
 
   useEffect(() => {
@@ -146,14 +148,28 @@ export function MyRecords({ profiles }: { profiles: PatientProfile[] }) {
           <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">Prescriptions</h3>
           <div className="divide-y divide-slate-100">
             {visits.map(v => (
-              <button key={v.id} type="button" onClick={() => setOpen(v)} className="w-full text-left py-2.5 flex items-center gap-3 hover:bg-slate-50 rounded-lg px-1">
-                <FileText className="w-5 h-5 text-slate-400 flex-none" />
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-slate-900 truncate">{v.diagnosis || v.chiefComplaint || 'Consultation'}</div>
-                  <div className="text-xs text-slate-500 truncate">{dayLabel(v.date)} · {v.doctorName}{name(v.profileId) ? ` · ${name(v.profileId)}` : ''}</div>
-                </div>
-                <span className="text-xs font-semibold text-teal-700 flex-none">View</span>
-              </button>
+              <div key={v.id} className="py-1.5">
+                <button type="button" onClick={() => setOpen(v)} className="w-full text-left py-1 flex items-center gap-3 hover:bg-slate-50 rounded-lg px-1">
+                  <FileText className="w-5 h-5 text-slate-400 flex-none" />
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-slate-900 truncate">{v.diagnosis || v.chiefComplaint || 'Consultation'}</div>
+                    <div className="text-xs text-slate-500 truncate">{dayLabel(v.date)} · {v.doctorName}{name(v.profileId) ? ` · ${name(v.profileId)}` : ''}</div>
+                  </div>
+                  <span className="text-xs font-semibold text-teal-700 flex-none">View</span>
+                </button>
+                {(v.drugs.length > 0 || v.investigation.trim()) && (
+                  <div className="flex flex-wrap gap-2 pl-9 pt-1">
+                    {v.drugs.length > 0 && (
+                      <button type="button" className="text-xs font-semibold rounded-lg border border-teal-200 bg-teal-50 text-teal-800 px-2.5 py-1 hover:bg-teal-100"
+                        onClick={() => setOrdering({ kind: 'pharmacy', visit: v })}>💊 Order medicines</button>
+                    )}
+                    {v.investigation.trim() && (
+                      <button type="button" className="text-xs font-semibold rounded-lg border border-violet-200 bg-violet-50 text-violet-800 px-2.5 py-1 hover:bg-violet-100"
+                        onClick={() => setOrdering({ kind: 'lab', visit: v })}>🧪 Book these tests</button>
+                    )}
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -186,6 +202,10 @@ export function MyRecords({ profiles }: { profiles: PatientProfile[] }) {
           </div>
         </div>
       )}
+      {ordering && (
+        <OrderSheet kind={ordering.kind} visit={ordering.visit} onClose={() => setOrdering(null)}
+          defaultPhone={profiles.find(p => p.id === ordering.visit.profileId)?.phone || profiles.find(p => p.relation === 'self')?.phone || ''} />
+      )}
       {open && (() => {
         const who = profiles.find(p => p.id === open.profileId);
         const fallbackPatient = {
@@ -203,7 +223,7 @@ export function MyRecords({ profiles }: { profiles: PatientProfile[] }) {
  * The prescription exactly as the doctor issued it: the doctor's own pad,
  * clinic letterhead, signature and QR — the same component the doctor prints.
  */
-function IssuedPrescription({ visit: v, issuer, fallbackPatient, onClose }: {
+export function IssuedPrescription({ visit: v, issuer, fallbackPatient, onClose }: {
   visit: RecordVisit; issuer?: PrescriptionIssuer; fallbackPatient: RecordVisit['patient']; onClose: () => void;
 }) {
   const pad = { ...DEFAULT_PAD, ...(issuer?.pad ?? { doctorName: v.doctorName, degrees: v.degrees, specialty: v.specialty, regNumber: v.regNumber }) };
@@ -333,7 +353,7 @@ export function PaymentsDue() {
 
   useEffect(() => {
     let alive = true;
-    const load = () => paymentsApi.due().then(r => { if (alive) setList(r); }).catch(() => {});
+    const load = () => paymentsApi.due().then(r => { if (alive) setList(Array.isArray(r) ? r : []); }).catch(() => {});
     load();
     const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30_000);
     return () => { alive = false; clearInterval(t); };
