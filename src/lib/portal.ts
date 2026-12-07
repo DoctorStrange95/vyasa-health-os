@@ -6,6 +6,7 @@ import type { OrgInfo } from '@/store/usePadStore';
 export const PORTAL_ROLES: Role[] = ['patient', 'pharmacy', 'lab'];
 export const isPortalRole = (r?: string | null) => !!r && (PORTAL_ROLES as string[]).includes(r);
 /** Home page for a portal account. */
+export const SEX_LABEL = { M: 'Male', F: 'Female', Other: 'Other' } as const;
 export const portalHome = (r?: string | null) => (r === 'patient' ? '/patient' : '/partner');
 
 /**

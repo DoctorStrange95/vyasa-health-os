@@ -8,11 +8,14 @@ import {
 
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-/** The patient's medicine and test orders: replies, confirmation, progress and reports. */
-export function MyOrders() {
+/**
+ * The patient's medicine and test orders: replies, confirmation, progress and reports.
+ * "home": only orders still in progress (nothing shown when there are none).
+ * "all": one family member's full order history, for the records page.
+ */
+export function MyOrders({ variant = 'home', profileId = null }: { variant?: 'home' | 'all'; profileId?: string | null }) {
   const [list, setList] = useState<PartnerOrder[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [showDone, setShowDone] = useState(false);
 
   const load = useCallback(() => ordersApi.mine().then(r => setList(Array.isArray(r) ? r : [])).catch(() => {}), []);
   useEffect(() => {
@@ -35,21 +38,18 @@ export function MyOrders() {
     finally { setBusy(null); }
   }
 
-  if (!list || list.length === 0) return null;
-  const open = list.filter(o => ORDER_OPEN.includes(o.status));
-  const done = list.filter(o => !ORDER_OPEN.includes(o.status));
-  const shown = showDone ? list : open.length ? open : done.slice(0, 2);
+  if (variant === 'all' && !list) return <div className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>;
+  const mine = (list ?? []).filter(o => !profileId || o.profileId === profileId);
+  const open = mine.filter(o => ORDER_OPEN.includes(o.status));
+  if (variant === 'home' && !open.length) return null;
+  if (variant === 'all' && !mine.length) {
+    return <p className="text-sm text-slate-500 py-3">No orders yet. Open a prescription under Consultations and tap “Order medicines” or “Book these tests”.</p>;
+  }
+  // Home: what's in progress. Records page: the person's whole history, newest first.
+  const shown = variant === 'home' ? open : mine;
+  const body = (
+    <>
 
-  return (
-    <section className="card p-4 sm:p-5 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-bold text-slate-900 flex items-center gap-2"><Package className="w-5 h-5 text-teal-600" /> My orders</h2>
-        {done.length > 0 && (
-          <button type="button" className="text-xs font-semibold text-teal-700" onClick={() => setShowDone(v => !v)}>
-            {showDone ? 'Hide finished' : `Show all (${list.length})`}
-          </button>
-        )}
-      </div>
       {shown.map(o => {
         const [label, tone] = ORDER_STATUS[o.status];
         const lab = o.kind === 'lab';
@@ -98,6 +98,13 @@ export function MyOrders() {
           </div>
         );
       })}
+    </>
+  );
+  if (variant === 'all') return <div className="space-y-3">{body}</div>;
+  return (
+    <section className="card p-4 sm:p-5 space-y-3">
+      <h2 className="font-bold text-slate-900 flex items-center gap-2"><Package className="w-5 h-5 text-teal-600" /> Orders in progress</h2>
+      {body}
     </section>
   );
 }

@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, FileText, FlaskConical, Loader2, MapPin, Phone, Stethoscope, Video } from 'lucide-react';
+import { CalendarClock, Loader2, MapPin, Phone, Stethoscope, Video } from 'lucide-react';
 import { PrintPreview } from '@/components/PrintPreview';
 import { DEFAULT_PAD } from '@/store/usePadStore';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
-import { bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, upiLink, type CareRequest, type PatientProfile, type OrderKind, type PaymentDue, type PortalBooking, type PortalRecords, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
-import { OrderSheet } from './OrderSheet';
+import { bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, upiLink, type CareRequest, type PatientProfile, type PaymentDue, type PortalBooking, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
 import type { VisitRecord } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -94,131 +93,6 @@ export function MyAppointments({ profiles }: { profiles: PatientProfile[] }) {
 }
 
 /** Prescriptions and lab results from clinics this account booked through. */
-export function MyRecords({ profiles }: { profiles: PatientProfile[] }) {
-  const [data, setData] = useState<PortalRecords | null>(null);
-  const [error, setError] = useState('');
-  const [open, setOpen] = useState<RecordVisit | null>(null);
-  const [ordering, setOrdering] = useState<{ kind: OrderKind; visit: RecordVisit } | null>(null);
-  const [filter, setFilter] = useState('');
-
-  useEffect(() => {
-    let alive = true;
-    bookingApi.records().then(r => { if (alive) setData(r); }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load records'); });
-    return () => { alive = false; };
-  }, []);
-
-  const name = (id: string | null) => profiles.find(p => p.id === id)?.name ?? '';
-  const visits = (data?.visits ?? []).filter(v => !filter || v.profileId === filter);
-  const labs = (data?.labs ?? []).filter(l => !filter || l.profileId === filter);
-
-  async function openReport(id: string) {
-    try {
-      const { reportDataUrl } = await bookingApi.labReport(id);
-      const blob = await (await fetch(reportDataUrl)).blob();
-      window.open(URL.createObjectURL(blob), '_blank');
-    } catch (e) { window.alert(e instanceof Error ? e.message : 'Could not open the report'); }
-  }
-
-  return (
-    <section className="card p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold text-slate-900 flex items-center gap-2"><FileText className="w-5 h-5 text-teal-600" /> My records</h2>
-        {profiles.length > 1 && (
-          <select className="input !w-auto !py-1.5 text-sm" value={filter} onChange={e => setFilter(e.target.value)} aria-label="Family member">
-            <option value="">Everyone</option>
-            {profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        )}
-      </div>
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {!data && !error && <div className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
-      {data && visits.length === 0 && labs.length === 0 && (
-        <p className="text-sm text-slate-500">Prescriptions and lab reports appear here after a visit you booked through your account.</p>
-      )}
-      {data && data.clinics.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {data.clinics.filter(c => !filter || c.profileId === filter).map(c => (
-            <span key={c.patientId} className="text-[11px] rounded-full bg-slate-100 text-slate-600 px-2 py-0.5">{name(c.profileId) || 'Patient'} · {c.clinicName} · <b className="font-mono">{c.mrn}</b></span>
-          ))}
-        </div>
-      )}
-
-      {visits.length > 0 && (
-        <div>
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">Prescriptions</h3>
-          <div className="divide-y divide-slate-100">
-            {visits.map(v => (
-              <div key={v.id} className="py-1.5">
-                <button type="button" onClick={() => setOpen(v)} className="w-full text-left py-1 flex items-center gap-3 hover:bg-slate-50 rounded-lg px-1">
-                  <FileText className="w-5 h-5 text-slate-400 flex-none" />
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-slate-900 truncate">{v.diagnosis || v.chiefComplaint || 'Consultation'}</div>
-                    <div className="text-xs text-slate-500 truncate">{dayLabel(v.date)} · {v.doctorName}{name(v.profileId) ? ` · ${name(v.profileId)}` : ''}</div>
-                  </div>
-                  <span className="text-xs font-semibold text-teal-700 flex-none">View</span>
-                </button>
-                {(v.drugs.length > 0 || v.investigation.trim()) && (
-                  <div className="flex flex-wrap gap-2 pl-9 pt-1">
-                    {v.drugs.length > 0 && (
-                      <button type="button" className="text-xs font-semibold rounded-lg border border-teal-200 bg-teal-50 text-teal-800 px-2.5 py-1 hover:bg-teal-100"
-                        onClick={() => setOrdering({ kind: 'pharmacy', visit: v })}>💊 Order medicines</button>
-                    )}
-                    {v.investigation.trim() && (
-                      <button type="button" className="text-xs font-semibold rounded-lg border border-violet-200 bg-violet-50 text-violet-800 px-2.5 py-1 hover:bg-violet-100"
-                        onClick={() => setOrdering({ kind: 'lab', visit: v })}>🧪 Book these tests</button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {labs.length > 0 && (
-        <div>
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">Lab tests</h3>
-          <div className="divide-y divide-slate-100">
-            {labs.map(l => (
-              <div key={l.id} className="py-2.5 flex gap-3">
-                <FlaskConical className="w-5 h-5 text-slate-400 flex-none mt-0.5" />
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-slate-900">{l.testName}
-                    <span className={cn('ml-2 text-[11px] font-semibold px-2 py-0.5 rounded-full', l.result || l.params?.length || l.hasReport ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800')}>
-                      {l.result || l.params?.length || l.hasReport ? 'Result ready' : 'Awaiting result'}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-500">{dayLabel(l.orderedAt)}{name(l.profileId) ? ` · ${name(l.profileId)}` : ''}{l.labName ? ` · ${l.labName}` : ''}</div>
-                  {l.result && <div className="text-sm text-slate-800 mt-0.5">{l.result} {l.unit}{l.refRange ? <span className="text-xs text-slate-500"> (normal {l.refRange})</span> : null}</div>}
-                  {l.params && l.params.length > 0 && (
-                    <div className="text-xs text-slate-700 mt-1 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-0.5">
-                      {l.params.filter(p => p.value).map(p => <div key={p.name}><span className="text-slate-500">{p.name}:</span> <b>{p.value}</b> {p.unit}</div>)}
-                    </div>
-                  )}
-                  {l.hasReport && <button type="button" className="text-xs font-semibold text-teal-700 mt-1" onClick={() => openReport(l.id)}>Open report</button>}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      {ordering && (
-        <OrderSheet kind={ordering.kind} visit={ordering.visit} onClose={() => setOrdering(null)}
-          defaultPhone={profiles.find(p => p.id === ordering.visit.profileId)?.phone || profiles.find(p => p.relation === 'self')?.phone || ''} />
-      )}
-      {open && (() => {
-        const who = profiles.find(p => p.id === open.profileId);
-        const fallbackPatient = {
-          name: who?.name ?? '', age: who?.age ?? null, gender: who?.sex ?? '', allergies: who?.allergies ?? [],
-          mrn: data?.clinics.find(c => c.profileId === open.profileId)?.mrn ?? '',
-        };
-        return <IssuedPrescription visit={open} fallbackPatient={fallbackPatient}
-          issuer={open.doctorId != null ? data?.issuers?.[String(open.doctorId)] : undefined} onClose={() => setOpen(null)} />;
-      })()}
-    </section>
-  );
-}
-
 /**
  * The prescription exactly as the doctor issued it: the doctor's own pad,
  * clinic letterhead, signature and QR — the same component the doctor prints.
