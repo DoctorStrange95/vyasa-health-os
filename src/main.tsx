@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import './index.css'
 import App from './App.tsx'
+import { isStaleBuildError, recoverFromStaleBuild } from './lib/staleBuild'
 
 // Google OAuth Client ID — falls back to the production client ID if env var not set locally.
 // This is a public OAuth client ID (not a secret — safe to have in source).
@@ -37,11 +38,22 @@ window.addEventListener('vite:preloadError', () => {
 })
 
 // Last-resort error boundary: show a friendly reload card instead of a white screen
-class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  state = { error: null as Error | null }
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null; recovering: boolean }> {
+  state = { error: null as Error | null, recovering: false }
   static getDerivedStateFromError(error: Error) { return { error } }
-  componentDidCatch(error: Error) { console.error('[vyasa crash]', error) }
+  componentDidCatch(error: Error) {
+    console.error('[vyasa crash]', error)
+    // A page file from an older version: fetch the new version and reload, no "crashed" card.
+    if (isStaleBuildError(error)) this.setState({ recovering: recoverFromStaleBuild() })
+  }
   render() {
+    if (this.state.error && this.state.recovering) {
+      return (
+        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9', fontFamily: 'Inter, -apple-system, sans-serif' }}>
+          <p style={{ fontSize: 15, fontWeight: 700, color: '#0f2040' }}>Updating Vyasa…</p>
+        </div>
+      )
+    }
     if (this.state.error) {
       return (
         <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9', fontFamily: 'Inter, -apple-system, sans-serif', padding: 24 }}>
