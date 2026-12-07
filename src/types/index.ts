@@ -286,6 +286,10 @@ export interface VisitRecord {
   updatedAt?: string;       // last edited
   editCount?: number;       // earlier versions kept
   addenda?: VisitAddendum[];
+  /** Set when the author marked this visit as a duplicate (kept on record, hidden from the timeline). */
+  voidedAt?: string | null;
+  voidedReason?: string;
+  voidedByName?: string;
 }
 
 export interface VisitAddendum {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { History, Lock, Pencil, Plus } from 'lucide-react';
+import { CopyX, History, Lock, Pencil, Plus } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -20,6 +20,7 @@ export function VisitEditBar({ visit }: { visit: VisitRecord }) {
   useEffect(() => { const t = setInterval(() => tick(n => n + 1), 60_000); return () => clearInterval(t); }, []);
 
   const pendingUpload = useAppStore(s => s.outbox.some(o => o.key === `visit:${visit.id}`));
+  const setVisitDuplicate = useAppStore(s => s.setVisitDuplicate);
   const left = editTimeLeft(visit, user);
   const mine = isAuthor(visit, user);
   const edits = visit.editCount ?? 0;
@@ -43,6 +44,19 @@ export function VisitEditBar({ visit }: { visit: VisitRecord }) {
             title="Saved on this device. It uploads automatically when the server can be reached and you are signed in.">
             ⏳ Not on server yet — uploading
           </span>
+        )}
+        {mine && !pendingUpload && isApiEnabled() && (
+          <button type="button"
+            onClick={() => {
+              const when = new Date(visit.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+              if (window.confirm(`Mark the consultation of ${when} (“${visit.diagnosis || 'Consultation'}”) as a duplicate?\n\nUse this when the same consultation was saved twice. It is hidden from the timeline and from the patient's app, but kept on record — you can undo it from Visit History.`)) {
+                void setVisitDuplicate(visit, true);
+              }
+            }}
+            title="Saved twice by mistake? Hide this copy — it stays on record."
+            className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 border border-white/20 px-2.5 py-1 rounded-xl text-[11px] font-semibold">
+            <CopyX className="w-3 h-3" /> Mark as duplicate
+          </button>
         )}
         {edits > 0 && (
           <button type="button" onClick={() => setHistoryOpen(true)}

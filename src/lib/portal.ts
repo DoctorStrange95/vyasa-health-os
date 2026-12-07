@@ -165,6 +165,8 @@ export interface CareRequest {
   patientName: string; profileId: string | null; createdAt: string; expiresAt: string; sentTo: number; area: string;
   seenBy?: number; declinedBy?: number; radiusKm?: number | null; byDistance?: boolean;
   mode?: CareMode; meetingLink?: string;
+  /** The doctor has finished the consultation this request led to. */
+  done?: boolean;
   accepted: { doctorName: string; specialty: string; degrees?: string; photoUrl?: string; clinicName: string; clinicAddress: string; clinicPhone: string; time: string; lat: number | null; lng: number | null } | null;
 }
 export const careApi = {

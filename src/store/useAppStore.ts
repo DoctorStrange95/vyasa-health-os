@@ -19,6 +19,8 @@ interface AppState {
   staff: Staff[];
   bills: Bill[];
   visits: Record<string, VisitRecord[]>; // patient visit history
+  /** Visits the author marked as duplicates — kept on record, shown only in Visit History. */
+  voidedVisits: Record<string, VisitRecord[]>;
   appointments: AppointmentEntry[];
   nursingPhotos: Record<string, NursingPhoto[]>;
   bookingSlots: BookingSlot[];
@@ -71,6 +73,8 @@ interface AppState {
   removeToast: (id: string) => void;
   addVisit: (v: VisitRecord) => void;
   setPatientVisits: (patientId: string, visitList: VisitRecord[]) => void;
+  /** Mark a visit saved twice as a duplicate (or undo it). Never deletes. */
+  setVisitDuplicate: (visit: VisitRecord, duplicate: boolean) => Promise<void>;
   updateVisit: (id: string, patch: Partial<VisitRecord>) => void;
   /** Copies server-owned fields (createdAt, editCount, addenda) onto the local visit. */
   mergeVisitMeta: (saved: VisitRecord) => void;
@@ -228,6 +232,7 @@ const EMPTY_STATE = {
   staff: [] as Staff[],
   bills: [] as Bill[],
   visits: {} as Record<string, VisitRecord[]>,
+  voidedVisits: {} as Record<string, VisitRecord[]>,
   appointments: [] as AppointmentEntry[],
   nursingPhotos: {} as Record<string, NursingPhoto[]>,
   bookingSlots: [] as BookingSlot[],
@@ -525,7 +530,29 @@ export const useAppStore = create<AppState>()(
     } catch { /* silently ignore — stale data is acceptable */ }
   },
   setPatientVisits: (patientId, visitList) =>
-    set(s => ({ visits: { ...s.visits, [patientId]: visitList } })),
+    set(s => ({
+      visits: { ...s.visits, [patientId]: visitList.filter(v => !v.voidedAt) },
+      voidedVisits: { ...s.voidedVisits, [patientId]: visitList.filter(v => v.voidedAt) },
+    })),
+
+  setVisitDuplicate: async (visit, duplicate) => {
+    const pid = visit.patientId;
+    const move = (dup: boolean, v: VisitRecord) => set(s => {
+      const rest = (l?: VisitRecord[]) => (l ?? []).filter(x => x.id !== v.id);
+      return dup
+        ? { visits: { ...s.visits, [pid]: rest(s.visits[pid]) }, voidedVisits: { ...s.voidedVisits, [pid]: [v, ...rest(s.voidedVisits[pid])] } }
+        : { voidedVisits: { ...s.voidedVisits, [pid]: rest(s.voidedVisits[pid]) }, visits: { ...s.visits, [pid]: [v, ...rest(s.visits[pid])].sort((a, b) => b.date.localeCompare(a.date)) } };
+    });
+    const { api } = await import('@/lib/api');
+    move(duplicate, { ...visit, voidedAt: duplicate ? new Date().toISOString() : null });
+    try {
+      const saved = await api.post<VisitRecord>(`/visits/${encodeURIComponent(visit.id)}/${duplicate ? 'void' : 'unvoid'}`, { reason: 'duplicate' });
+      move(duplicate, { ...visit, voidedAt: saved?.voidedAt ?? null, voidedByName: saved?.voidedByName, voidedReason: saved?.voidedReason });
+    } catch (e) {
+      move(!duplicate, visit); // put it back as it was
+      get().showToast(e instanceof Error ? e.message : 'Could not update the visit', 'error');
+    }
+  },
 
   addVisit: (v) => {
     // A saved consultation finishes this patient's visit in today's OPD — here
@@ -789,14 +816,17 @@ export const useAppStore = create<AppState>()(
       : 0;
     if (visitsResult.status === 'fulfilled') {
       const visitsMap: Record<string, VisitRecord[]> = {};
+      const voidedMap: Record<string, VisitRecord[]> = {};
       for (const v of visitsResult.value) {
-        if (!visitsMap[v.patientId]) visitsMap[v.patientId] = [];
-        visitsMap[v.patientId].push(v);
+        // Duplicates live apart, so no screen counts or shows them by accident.
+        const into = v.voidedAt ? voidedMap : visitsMap;
+        (into[v.patientId] ??= []).push(v);
       }
+      update.voidedVisits = voidedMap;
       // Merge: keep local visits not yet on backend (same race-condition protection)
       const localVisits = get().visits;
       for (const [pid, list] of Object.entries(localVisits)) {
-        const backendVisitIds = new Set((visitsMap[pid] ?? []).map(v => v.id));
+        const backendVisitIds = new Set([...(visitsMap[pid] ?? []), ...(voidedMap[pid] ?? [])].map(v => v.id));
         const localOnly = list.filter(v => !backendVisitIds.has(v.id));
         for (const v of localOnly) {
           if (queued.has(`visit:${v.id}`)) continue;

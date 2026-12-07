@@ -17,7 +17,8 @@ import { VisitEditBar, VisitAddenda } from '@/components/patient/VisitEditPanel'
 import { normalizeLab, cacheReport } from '@/lib/labs';
 import { Modal } from '@/components/ui/Modal';
 import { cn, formatDateTime } from '@/lib/utils';
-import type { AppointmentEntry, LabOrder } from '@/types';
+import type { AppointmentEntry, LabOrder, VisitRecord } from '@/types';
+import { isAuthor } from '@/lib/visitEdit';
 import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
 
@@ -25,7 +26,7 @@ type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' |
 
 export default function PatientDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, appointments, nursingPhotos, addVitals, addPrescription, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits, setNursingNotes, setMAREntries } = useAppStore();
+  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, voidedVisits, appointments, nursingPhotos, addVitals, addPrescription, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits, setNursingNotes, setMAREntries } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -354,7 +355,7 @@ export default function PatientDetailPage() {
           onSchedule={() => setShowSchedule(true)}
         />
       )}
-      {tab === 'history' && <VisitsTab visits={visits[id!] ?? []} patient={patient} />}
+      {tab === 'history' && <VisitsTab visits={visits[id!] ?? []} duplicates={voidedVisits[id!] ?? []} patient={patient} />}
       {tab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} />}
       {tab === 'prescriptions' && <PrescriptionsTab rx={ptRx} patientId={id!} doctorName={user?.name || ''} onAdd={addPrescription} showToast={showToast} readOnly={isNurse} />}
       {tab === 'labs' && <LabsPanel labs={ptLabs as LabOrder[]} patientId={id!} doctorName={user?.name || ''} readOnly={isNurse} />}
@@ -472,7 +473,35 @@ export default function PatientDetailPage() {
 // ─── Tab: Visit History ───────────────────────────────────────────────────────
 
 
-function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
+/** Visits marked as duplicates: folded away, with Undo for the author. */
+function DuplicateVisits({ list }: { list: VisitRecord[] }) {
+  const { user } = useAuthStore();
+  const setVisitDuplicate = useAppStore(s => s.setVisitDuplicate);
+  if (!list.length) return null;
+  return (
+    <details className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2">
+      <summary className="cursor-pointer text-xs font-semibold text-slate-500">Marked as duplicate ({list.length}) — kept on record, hidden from the timeline</summary>
+      <div className="mt-2 divide-y divide-slate-200">
+        {list.map(v => (
+          <div key={v.id} className="flex items-center gap-3 py-2 text-sm">
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-slate-700 truncate line-through decoration-slate-400">{v.diagnosis || v.chiefComplaint || 'Consultation'}</div>
+              <div className="text-xs text-slate-500">
+                {new Date(v.date).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} · {v.doctorName}
+                {v.voidedAt ? ` · marked ${new Date(v.voidedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}${v.voidedByName ? ` by ${v.voidedByName}` : ''}` : ''}
+              </div>
+            </div>
+            {isAuthor(v, user) && (
+              <button type="button" className="text-xs font-semibold text-teal-700 flex-none" onClick={() => void setVisitDuplicate(v, false)}>Undo</button>
+            )}
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates: VisitRecord[]; patient: any }) {
   const sorted = [...visits].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   const [selected, setSelected] = useState<string>(sorted[0]?.id ?? '');
   const visit = sorted.find(v => v.id === selected) ?? sorted[0];
@@ -485,10 +514,13 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
 
   if (visits.length === 0) {
     return (
-      <div className="text-center py-16">
-        <History className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-        <p className="text-slate-500 font-medium">No visit records yet</p>
-        <p className="text-slate-400 text-sm mt-1">Consult the patient to record their first visit.</p>
+      <div className="space-y-3">
+        <div className="text-center py-16">
+          <History className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+          <p className="text-slate-500 font-medium">No visit records yet</p>
+          <p className="text-slate-400 text-sm mt-1">Consult the patient to record their first visit.</p>
+        </div>
+        <DuplicateVisits list={duplicates} />
       </div>
     );
   }
@@ -509,6 +541,7 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
   );
 
   return (
+    <div className="space-y-3">
     <div className="flex flex-col sm:flex-row sm:gap-4 sm:items-start gap-3">
 
       {/* ── Visit timeline ──────────────────────────────────────────── */}
@@ -825,6 +858,8 @@ function VisitsTab({ visits, patient }: { visits: any[]; patient: any }) {
           onClose={() => setShowPrint(false)}
         />
       )}
+    </div>
+    <DuplicateVisits list={duplicates} />
     </div>
   );
 }

@@ -159,7 +159,8 @@ export function MyCareRequests({ profileId = null }: { profileId?: string | null
   const mine = (list ?? []).filter(r => !profileId || r.profileId === profileId);
   if (!mine.length) return null;
   // Active (waiting / accepted) first; the rest — cancelled, expired, old — folded under "Earlier".
-  const active = mine.filter(r => r.status === 'open' || (r.status === 'accepted' && r.date >= today()));
+  // A request whose consultation is finished is history, even if it was for today.
+  const active = mine.filter(r => !r.done && (r.status === 'open' || (r.status === 'accepted' && r.date >= today())));
   const earlier = mine.filter(r => !active.includes(r)).slice(0, 15);
   const modeLabel = (r: CareRequest) => (r.mode === 'phone' ? 'Phone call' : r.mode === 'video' ? 'Video call' : 'At the clinic');
   const ModeIcon = ({ r }: { r: CareRequest }) => (r.mode === 'phone' ? <Phone className="w-3.5 h-3.5" /> : r.mode === 'video' ? <Video className="w-3.5 h-3.5" /> : <MapPin className="w-3.5 h-3.5" />);
@@ -170,7 +171,7 @@ export function MyCareRequests({ profileId = null }: { profileId?: string | null
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600"><ModeIcon r={r} /> {modeLabel(r)}</span>
           <span className="font-semibold text-slate-900">{r.specialty || 'Any doctor'}</span>
-          <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', CARE_STATUS[r.status][1])}>{CARE_STATUS[r.status][0]}</span>
+          <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', r.done ? 'bg-slate-100 text-slate-600' : CARE_STATUS[r.status][1])}>{r.done ? 'Consultation done' : CARE_STATUS[r.status][0]}</span>
         </div>
         <div className="text-xs text-slate-600">{r.complaint} · for {r.patientName}</div>
         {!compact && <div className="text-xs text-slate-500">{dayLabel(r.date)} · {CARE_WINDOWS.find(([w]) => w === r.window)?.[1]}{r.status === 'open' ? ` · sent to ${r.sentTo} doctor${r.sentTo === 1 ? '' : 's'}` : ''}</div>}
