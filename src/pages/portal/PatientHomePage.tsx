@@ -7,7 +7,6 @@ import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
 import { useRecords } from '@/hooks/usePortalRecords';
 import { PortalHeader } from './PortalParts';
 import { MyAppointments, MyCareRequests, PaymentsDue } from '@/components/portal/PatientActivity';
-import { MyOrders } from '@/components/portal/MyOrders';
 import { RecentRecords } from '@/components/portal/HealthRecords';
 import { ProfileModal } from '@/components/portal/ProfileModal';
 import { ProfileCard } from '@/components/portal/ProfileCard';
@@ -60,7 +59,7 @@ export default function PatientHomePage() {
     { to: '/patient/book', Icon: CalendarPlus, title: 'Book a doctor', text: 'By speciality or city' },
     { to: '/patient/ask', Icon: MapPin, title: 'Consult a doctor', text: 'Clinic, phone or video — nearby doctors respond' },
     { to: '/patient/ask?mode=video', Icon: Video, title: 'Video consult', text: 'Often within 30 minutes' },
-    { to: `/patient/records${active ? `?member=${encodeURIComponent(active.id)}` : ''}`, Icon: FolderHeart, title: 'Health records', text: 'Prescriptions, reports, orders' },
+    { to: `/patient/records${active ? `?member=${encodeURIComponent(active.id)}` : ''}`, Icon: FolderHeart, title: 'Health records', text: 'Prescriptions & reports' },
   ];
 
   return (
@@ -121,7 +120,6 @@ export default function PatientHomePage() {
         {me && active && (
           <>
             <PaymentsDue profileId={active.id} />
-            <MyOrders profileId={active.id} />
             <MyCareRequests profileId={active.id} />
             <MyAppointments profiles={profiles} profileId={active.id} />
             <RecentRecords data={records} profiles={profiles} profileId={active.id} />

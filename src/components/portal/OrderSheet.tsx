@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, Clock, Home, Loader2, LocateFixed, MapPin, Phone } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
@@ -86,7 +87,10 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
 
   const title = sentTo ? 'Sent' : lab ? 'Book these tests' : 'Order these medicines';
   const footer = sentTo
-    ? <button type="button" className="btn-primary" onClick={onClose}>Done</button>
+    ? <>
+        <button type="button" className="btn-secondary" onClick={onClose}>Done</button>
+        <Link to="/patient/orders" className="btn-primary" onClick={onClose}>Track in Orders</Link>
+      </>
     : chosen
       ? <>
           <button type="button" className="btn-secondary" onClick={() => setChosen(null)}>Back</button>
@@ -102,7 +106,7 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
         <div className="text-center py-4 space-y-2">
           <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
           <p className="font-semibold text-slate-900">Sent to {sentTo}</p>
-          <p className="text-sm text-slate-600">They'll reply with the total price{lab ? ' and a time' : ''}. You'll see it in <b>My orders</b> on your home page, and by email.</p>
+          <p className="text-sm text-slate-600">They'll reply with the total price{lab ? ' and a time' : ''}. You'll find it under <b>Orders</b> at the top of every page, and by email.</p>
         </div>
       ) : (
         <div className="space-y-4">

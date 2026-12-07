@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, LogOut, MailCheck } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { portalApi } from '@/lib/portal';
+import { OrdersButton } from '@/components/portal/OrdersButton';
 
 /** Centered card for sign-up and password pages. */
 export function AuthFrame({ title, subtitle, children, wide }: { title: string; subtitle?: string; children: React.ReactNode; wide?: boolean }) {
@@ -26,19 +27,23 @@ export function AuthFrame({ title, subtitle, children, wide }: { title: string; 
 export function PortalHeader({ subtitle }: { subtitle: string }) {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const patient = user?.role === 'patient';
   return (
-    <header className="bg-white border-b border-slate-200">
+    <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
       <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
+        <Link to={patient ? '/patient' : '/partner'} className="flex items-center gap-2 min-w-0" aria-label="Home">
           <img src="/logo.svg" alt="" className="w-8 h-8 rounded-lg flex-none" />
           <div className="min-w-0">
             <div className="font-extrabold text-slate-900 leading-tight truncate">{user?.name ?? 'Vyasa'}</div>
             <div className="text-xs text-teal-700 font-semibold">{subtitle}</div>
           </div>
+        </Link>
+        <div className="flex items-center gap-2 flex-none">
+          {patient && <OrdersButton />}
+          <button type="button" className="btn-secondary btn-sm flex-none" onClick={() => { logout(); navigate('/login'); }} aria-label="Sign out">
+            <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Sign out</span>
+          </button>
         </div>
-        <button type="button" className="btn-secondary btn-sm flex-none" onClick={() => { logout(); navigate('/login'); }}>
-          <LogOut className="w-4 h-4" /> Sign out
-        </button>
       </div>
     </header>
   );

@@ -64,6 +64,7 @@ const PartnerSignupPage = lazyPage(() => import('@/pages/portal/PartnerSignupPag
 const ForgotPasswordPage = lazyPage(() => import('@/pages/portal/ForgotPasswordPage'));
 const PatientHomePage = lazyPage(() => import('@/pages/portal/PatientHomePage'));
 const PatientRecordsPage = lazyPage(() => import('@/pages/portal/PatientRecordsPage'));
+const PatientOrdersPage = lazyPage(() => import('@/pages/portal/PatientOrdersPage'));
 const PartnerHomePage = lazyPage(() => import('@/pages/portal/PartnerHomePage'));
 const BookDoctorPage = lazyPage(() => import('@/pages/portal/BookDoctorPage'));
 const AskDoctorsPage = lazyPage(() => import('@/pages/portal/AskDoctorsPage'));
@@ -235,6 +236,7 @@ export default function App() {
           <Route path="/forgot-password" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><ForgotPasswordPage /></Suspense>} />
           <Route path="/patient" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientHomePage /></Suspense></PortalOnly>} />
           <Route path="/patient/records" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientRecordsPage /></Suspense></PortalOnly>} />
+          <Route path="/patient/orders" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientOrdersPage /></Suspense></PortalOnly>} />
           <Route path="/patient/ask" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><AskDoctorsPage /></Suspense></PortalOnly>} />
           <Route path="/patient/book" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><BookDoctorPage /></Suspense></PortalOnly>} />
           <Route path="/partner" element={<PortalOnly roles={['pharmacy', 'lab']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerHomePage /></Suspense></PortalOnly>} />

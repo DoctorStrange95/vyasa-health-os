@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, FileText, FlaskConical, Package, Pencil, Plus, UserRound } from 'lucide-react';
+import { ArrowLeft, FileText, FlaskConical, Pencil, Plus, UserRound } from 'lucide-react';
 import { portalApi, type PatientProfile } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
@@ -9,13 +9,11 @@ import { ProfileCard } from '@/components/portal/ProfileCard';
 import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
 import { ConsultationList, RecordsLoading, ReportList } from '@/components/portal/HealthRecords';
 import { useRecords } from '@/hooks/usePortalRecords';
-import { MyOrders } from '@/components/portal/MyOrders';
 
-type Tab = 'consultations' | 'reports' | 'orders';
+type Tab = 'consultations' | 'reports';
 const TABS: { key: Tab; label: string; Icon: typeof FileText }[] = [
   { key: 'consultations', label: 'Consultations', Icon: FileText },
   { key: 'reports', label: 'Reports', Icon: FlaskConical },
-  { key: 'orders', label: 'Orders', Icon: Package },
 ];
 
 /** One family member at a time: their profile, consultations, reports and orders. */
@@ -116,9 +114,7 @@ export default function PatientRecordsPage() {
                 );
               })}
             </div>
-            {tab === 'orders'
-              ? <MyOrders variant="all" profileId={member.id} />
-              : !data ? <RecordsLoading error={recError} />
+            {!data ? <RecordsLoading error={recError} />
               : tab === 'consultations' ? <ConsultationList data={data} profiles={list} profileId={member.id} />
               : <ReportList data={data} profileId={member.id} />}
           </section>
