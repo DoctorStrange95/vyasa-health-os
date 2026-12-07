@@ -445,6 +445,9 @@ export default function ConsultPage() {
   const [procDropOpen, setProcDropOpen] = useState(false);
   const [procSearch, setProcSearch] = useState('');
   const [editVisitId, setEditVisitId] = useState<string | null>(null);
+  // The visit this session already saved. Saving again (after going back from
+  // the print preview to fix something) updates it instead of adding a copy.
+  const [sessionVisit, setSessionVisit] = useState<{ patientId: string; id: string } | null>(null);
   const [searchParams] = useSearchParams();
   const editParam = searchParams.get('edit');
   const autoSaveTimer = useRef<number>(0);
@@ -502,7 +505,8 @@ export default function ConsultPage() {
   useEffect(() => {
     const list = visits[patientId ?? ''] ?? [];
     const requested = editParam ? list.find(v => v.id === editParam) : undefined;
-    const todayVisit = requested ?? list.find(v => v.date.startsWith(localDate()));
+    // Visit dates are stored in UTC; compare by the local (India) calendar day.
+    const todayVisit = requested ?? list.find(v => localDate(new Date(v.date)) === localDate());
     if (!todayVisit) { setEditVisitId(null); return; }
     const p = useAppStore.getState().patients.find(p => p.id === patientId);
     const isIPDPatient = p?.status === 'IPD' || p?.status === 'Critical';
@@ -682,7 +686,9 @@ export default function ConsultPage() {
     // Save prescriptions — only on NEW visits to avoid duplicates in edit mode.
     // In edit mode the full visit record (drugs array) is already updated via updateVisit.
     const activeDrugs = draft.rxRows.filter(r => r.drug.trim());
-    if (!editVisitId) {
+    const sessionVisitId = sessionVisit && sessionVisit.patientId === patient.id ? sessionVisit.id : null;
+    const targetVisitId = editVisitId ?? sessionVisitId;
+    if (!targetVisitId) {
       activeDrugs.forEach(r => {
         addPrescription({
           id: `rx-${Date.now()}-${Math.random()}`, patientId: patient.id,
@@ -739,26 +745,28 @@ export default function ConsultPage() {
       atClinicName: activeClinic?.name,
     };
 
-    if (editVisitId) {
-      const original = (visits[patient.id] ?? []).find(v => v.id === editVisitId);
+    if (targetVisitId) {
+      const original = (visits[patient.id] ?? []).find(v => v.id === targetVisitId);
       if (original && editTimeLeft(original, user) <= 0) {
         showToast('The 24-hour editing window has closed. Add an addendum from Visit History instead.', 'error');
         setSaving(false);
         return;
       }
-      updateVisit(editVisitId, visitPayload);
+      updateVisit(targetVisitId, visitPayload);
     } else {
-      addVisit({ id: `visit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, ...visitPayload });
+      const newId = `visit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      addVisit({ id: newId, ...visitPayload });
+      setSessionVisit({ patientId: patient.id, id: newId });
     }
 
-    showToast(editVisitId ? 'Consultation updated' : 'Consultation saved', 'success');
+    showToast(targetVisitId ? 'Consultation updated' : 'Consultation saved', 'success');
     setSaving(false);
 
     const p = useAppStore.getState().patients.find(pt => pt.id === patientId);
     const isIPDPatient = p?.status === 'IPD' || p?.status === 'Critical';
 
     trackEvent('consult_saved', {
-      mode: editVisitId ? 'edit' : 'new',
+      mode: targetVisitId ? 'edit' : 'new',
       kind: isIPDPatient ? 'ipd_round' : 'opd',
       rx_count: draft.rxRows.filter(r => r.drug.trim()).length,
       has_diagnosis: Boolean(draft.diagnosis.trim()),
