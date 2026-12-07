@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Loader2, PackagePlus, Plus, ScanBarcode, Search } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ClipboardList, Loader2, PackagePlus, Plus, ScanBarcode, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { daysLeft, expiringSoon, expiryLabel, expiryTone, isLow, itemTitle, stockApi, type StockItem } from '@/lib/stock';
 import { BarcodeScanner } from '@/components/portal/BarcodeScanner';
@@ -87,6 +87,12 @@ export default function PartnerStockPage() {
         </div>
       </div>
 
+      {filter === 'low' && counts.low + counts.out > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 flex flex-wrap items-center justify-between gap-2 text-sm text-amber-900">
+          <span>Running low? Put these on an indent to your supplier.</span>
+          <Link to="/partner/indents?new=low" className="btn-primary btn-sm"><ClipboardList className="w-4 h-4" /> Create indent</Link>
+        </div>
+      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
       {!items && !error && <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-teal-500" /></div>}
       {items && list.length === 0 && (

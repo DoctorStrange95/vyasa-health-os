@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { BellRing, Boxes, FlaskConical, Inbox, LayoutDashboard, Loader2, Store, X } from 'lucide-react';
+import { BellRing, Boxes, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, Store, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
@@ -102,7 +102,7 @@ export default function PartnerLayout() {
   const nav = [
     { to: '/partner', label: 'Dashboard', Icon: LayoutDashboard, end: true },
     { to: '/partner/orders', label: 'Orders', Icon: Inbox, badge: waiting },
-    ...(lab ? [{ to: '/partner/tests', label: 'Tests & prices', Icon: FlaskConical }] : [{ to: '/partner/stock', label: 'Stock', Icon: Boxes }]),
+    ...(lab ? [{ to: '/partner/tests', label: 'Tests & prices', Icon: FlaskConical }] : [{ to: '/partner/stock', label: 'Stock', Icon: Boxes }, { to: '/partner/indents', label: 'Indent', Icon: ClipboardList }]),
     { to: '/partner/profile', label: 'Profile', Icon: Store },
   ];
 

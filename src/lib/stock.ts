@@ -53,3 +53,40 @@ export function matchStock(drug: string, items: StockItem[]): StockItem[] {
   return items.filter(i => [i.name, i.brand, i.salt].some(x => { const n = norm(x || ''); return n.length >= 3 && (n.includes(d) || d.includes(n)); }))
     .sort((a, b) => b.stock - a.stock).slice(0, 4);
 }
+
+// ─── Purchasing: suppliers and indents ───────────────────────────────────────
+export interface Supplier { id: string; name: string; phone: string; email: string; gstin: string; address: string; note: string }
+export type SupplierDraft = Omit<Supplier, 'id'>;
+export type IndentStatus = 'draft' | 'sent' | 'partial' | 'received' | 'cancelled';
+export interface IndentLine { id: string; itemId: string; name: string; unit: string; qtyOrdered: number; qtyReceived: number }
+export interface Indent {
+  id: string; number: string; status: IndentStatus; note: string; createdAt: string; sentAt: string | null; receivedAt: string | null;
+  supplier: Supplier | null; lines: IndentLine[];
+}
+export const INDENT_STATUS: Record<IndentStatus, [string, string]> = {
+  draft: ['Draft', 'bg-slate-100 text-slate-700'],
+  sent: ['Sent — awaiting goods', 'bg-sky-100 text-sky-800'],
+  partial: ['Partly received', 'bg-amber-100 text-amber-800'],
+  received: ['Received', 'bg-emerald-50 text-emerald-700'],
+  cancelled: ['Cancelled', 'bg-slate-100 text-slate-500'],
+};
+
+export const supplierApi = {
+  list: () => api.get<Supplier[]>('/portal/partner/suppliers'),
+  create: (d: SupplierDraft) => api.post<Supplier>('/portal/partner/suppliers', d),
+  update: (id: string, d: SupplierDraft) => api.patch<Supplier>(`/portal/partner/suppliers/${encodeURIComponent(id)}`, d),
+  remove: (id: string) => api.del<{ ok: true }>(`/portal/partner/suppliers/${encodeURIComponent(id)}`),
+};
+export const indentApi = {
+  list: () => api.get<Indent[]>('/portal/partner/indents'),
+  create: (b: { supplierId: string; note: string; lines: { itemId: string; qty: number }[] }) => api.post<Indent>('/portal/partner/indents', b),
+  update: (id: string, b: { supplierId: string; note: string; lines: { itemId: string; qty: number }[] }) =>
+    api.patch<Indent>(`/portal/partner/indents/${encodeURIComponent(id)}`, b),
+  send: (id: string) => api.post<Indent>(`/portal/partner/indents/${encodeURIComponent(id)}/send`, {}),
+  cancel: (id: string) => api.post<Indent>(`/portal/partner/indents/${encodeURIComponent(id)}/cancel`, {}),
+  receive: (id: string, lines: { lineId: string; batchNo: string; expiry: string; qty: number; purchasePrice: number | null; mrp: number | null }[]) =>
+    api.post<Indent>(`/portal/partner/indents/${encodeURIComponent(id)}/receive`, { lines }),
+};
+
+/** How many to order of a low / out-of-stock medicine: back up to twice its re-order level. */
+export const suggestQty = (i: StockItem) => (i.reorderLevel > 0 ? Math.max(i.reorderLevel * 2 - i.stock, i.reorderLevel) : 10);
