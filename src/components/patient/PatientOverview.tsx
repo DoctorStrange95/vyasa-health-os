@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { PartnerOrdersCard } from './PartnerOrdersCard';
+import { PatientFilesCard } from './PatientFilesCard';
 import { cn, formatDate } from '@/lib/utils';
 import { abnormalValues, isAbnormal, isResulted } from '@/lib/labs';
 import type { AppointmentEntry, LabOrder, Patient, VisitRecord } from '@/types';
@@ -414,6 +415,7 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
             ) : <p className="text-sm text-slate-500">No investigations ordered.</p>}
           </Card>
 
+          <PatientFilesCard patientId={patient.id} />
           <PartnerOrdersCard patientId={patient.id} />
 
           <Card title="Patient details" icon={UserRound}>

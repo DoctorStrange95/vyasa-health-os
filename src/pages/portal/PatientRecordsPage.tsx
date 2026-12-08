@@ -8,6 +8,7 @@ import { ProfileModal } from '@/components/portal/ProfileModal';
 import { ProfileCard } from '@/components/portal/ProfileCard';
 import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
 import { ConsultationList, RecordsLoading, ReportList } from '@/components/portal/HealthRecords';
+import { MyUploads } from '@/components/portal/MyUploads';
 import { useRecords } from '@/hooks/usePortalRecords';
 
 type Tab = 'consultations' | 'reports';
@@ -116,7 +117,7 @@ export default function PatientRecordsPage() {
             </div>
             {!data ? <RecordsLoading error={recError} />
               : tab === 'consultations' ? <ConsultationList data={data} profiles={list} profileId={member.id} />
-              : <ReportList data={data} profileId={member.id} />}
+              : <div className="space-y-4"><ReportList data={data} profileId={member.id} /><MyUploads profileId={member.id} name={member.name} /></div>}
           </section>
         )}
       </main>

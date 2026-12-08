@@ -92,7 +92,8 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
       ...(init.headers ?? {}),
       Authorization: `Bearer ${token}`,
     },
-    body: init.body ? (typeof init.body === 'string' ? init.body : JSON.stringify(init.body)) : undefined,
+    // Files go up as raw bytes (Blob); everything else as JSON.
+    body: init.body ? (typeof init.body === 'string' || init.body instanceof Blob ? init.body : JSON.stringify(init.body)) : undefined,
   });
 
   let res = await makeReq(accessToken);

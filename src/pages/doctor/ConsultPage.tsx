@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, createContext, useContext } from 'react';
+import { PatientFilesChip } from '@/components/patient/PatientFilesChip';
 import { freeBeds } from '@/lib/beds';
 import { useClinicLocations } from '@/lib/useClinicLocations';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -1070,6 +1071,7 @@ export default function ConsultPage() {
                 className="ml-auto p-1 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex-shrink-0" title="Edit patient details">
                 <Pencil className="w-3 h-3" />
               </button>
+              <PatientFilesChip patientId={patient.id} name={patient.name} />
               {isIPD ? (
                 <div className="flex items-center gap-1 bg-blue-50 rounded-lg px-2 py-0.5 flex-shrink-0">
                   <BedDouble className="w-3 h-3 text-blue-600" />

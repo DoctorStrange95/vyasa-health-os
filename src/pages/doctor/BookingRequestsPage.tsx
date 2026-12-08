@@ -2,11 +2,13 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { localDate } from '@/lib/utils';
 import { api } from '@/lib/api';
-import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video } from 'lucide-react';
+import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video, Paperclip } from 'lucide-react';
 import SchedulerPage from './SchedulerPage';
 import { NearbyRequests } from '@/components/doctor/NearbyRequests';
 import { BookingReadiness } from '@/components/doctor/BookingReadiness';
 import { JitsiHostHint } from '@/components/JitsiHostHint';
+import { PatientFilesModal } from '@/components/patient/PatientFilesModal';
+import { onRealtime } from '@/lib/socket';
 
 interface BookingRequest {
   id: number;
@@ -32,6 +34,10 @@ interface BookingRequest {
   /** What happened at the visit (from the OPD): scheduled, checked-in, in-consult, completed, no-show */
   visit_status?: string | null;
   visit_patient_id?: string | null;
+  /** The clinic's record for this patient (MRN). */
+  patient_record_id?: string | null;
+  /** Reports the patient sent for this appointment. */
+  file_count?: number;
 }
 
 // A confirmed booking's real state: whether the patient was actually seen.
@@ -93,6 +99,8 @@ export default function BookingRequestsPage() {
   const [notesModal, setNotesModal] = useState<{ id: number; notes: string; status: string } | null>(null);
   const [actionError, setActionError] = useState('');
   const [myMeetLink, setMyMeetLink] = useState('');
+  // Reports a patient sent: shown in a pop-up from the booking card.
+  const [filesFor, setFilesFor] = useState<{ patientId: string; name: string } | null>(null);
 
   // Fetch doctor's personal Google Meet link once
   useEffect(() => {
@@ -119,6 +127,8 @@ export default function BookingRequestsPage() {
   }, [tab]);
 
   useEffect(() => { load(); }, [load]);
+  // A patient just sent reports: refresh so the "📎 reports" chip appears.
+  useEffect(() => onRealtime('patient_files', () => { void load(true); }), [load]);
   // New requests arrive while the page is open (patients book from the app
   // and the public page) — check quietly every 30 s.
   useEffect(() => {
@@ -245,6 +255,12 @@ export default function BookingRequestsPage() {
                         <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-teal-700 bg-teal-50 border border-teal-100 rounded-full px-2 py-0.5">
                           {req.clinic_name}
                         </span>
+                      )}
+                      {(req.file_count ?? 0) > 0 && (req.patient_record_id || req.visit_patient_id) && (
+                        <button type="button" onClick={() => setFilesFor({ patientId: (req.patient_record_id || req.visit_patient_id)!, name: req.patient_name })}
+                          className="inline-flex items-center gap-1 mt-1 mr-1 text-[11px] font-bold text-amber-900 bg-amber-100 border border-amber-200 rounded-full px-2 py-0.5 hover:bg-amber-200">
+                          <Paperclip className="w-3 h-3" /> {req.file_count} report{req.file_count === 1 ? '' : 's'} from patient
+                        </button>
                       )}
                       {req.account_id ? (
                         <span title="Booked from the patient's Vyasa account. Confirming adds them to your patients with an MRN; their prescription will appear in their app."
@@ -406,6 +422,7 @@ export default function BookingRequestsPage() {
           </div>
         </div>
       )}
+      {filesFor && <PatientFilesModal patientId={filesFor.patientId} name={filesFor.name} onClose={() => setFilesFor(null)} />}
     </div>
   );
 }

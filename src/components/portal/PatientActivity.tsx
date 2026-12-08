@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, Loader2, MapPin, Phone, Stethoscope, Video } from 'lucide-react';
+import { CalendarClock, Loader2, MapPin, Paperclip, Phone, Stethoscope, Video } from 'lucide-react';
 import { PrintPreview } from '@/components/PrintPreview';
 import { DEFAULT_PAD } from '@/store/usePadStore';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
 import { bareDoctorName, bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, upiLink, type CareRequest, type PatientProfile, type PaymentDue, type PortalBooking, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
 import type { VisitRecord } from '@/types';
 import { cn } from '@/lib/utils';
+import { patientFilesApi } from '@/lib/patientFiles';
+import { SendReportsSheet } from './SendReportsSheet';
 
 const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
@@ -21,12 +23,23 @@ export function MyAppointments({ profiles, profileId = null }: { profiles: Patie
   const [list, setList] = useState<PortalBooking[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<number | null>(null);
+  // Reports sent to each appointment's doctor (booking id → count).
+  const [sentFiles, setSentFiles] = useState<Record<number, number>>({});
+  const [sendingTo, setSendingTo] = useState<PortalBooking | null>(null);
 
   useEffect(() => {
     let alive = true;
     bookingApi.mine().then(b => { if (alive) setList(b); }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load appointments'); });
     return () => { alive = false; };
   }, []);
+  const loadSent = useCallback(() => {
+    patientFilesApi.list().then(r => {
+      const n: Record<number, number> = {};
+      for (const f of r.files) for (const s of f.sharedWith) if (s.bookingId != null) n[s.bookingId] = (n[s.bookingId] ?? 0) + 1;
+      setSentFiles(n);
+    }).catch(() => {});
+  }, []);
+  useEffect(() => { loadSent(); }, [loadSent]);
 
   async function cancel(b: PortalBooking) {
     if (!window.confirm(`Cancel the visit with ${b.doctorName} on ${dayLabel(b.date)}?`)) return;
@@ -64,6 +77,11 @@ export function MyAppointments({ profiles, profileId = null }: { profiles: Patie
         )}
         {b.status === 'confirmed' && b.consultationType === 'phone' && <div className="text-xs text-slate-600 mt-0.5">📞 The doctor will call you on your registered number.</div>}
         {b.notes && <div className="text-xs text-slate-600 mt-1 bg-slate-50 rounded-lg px-2 py-1">Clinic: {b.notes}</div>}
+        {b.status === 'confirmed' && (
+          <button type="button" className="mt-1.5 btn-secondary btn-sm w-fit" onClick={() => setSendingTo(b)}>
+            <Paperclip className="w-3.5 h-3.5" /> {sentFiles[b.id] ? `${sentFiles[b.id]} report${sentFiles[b.id] === 1 ? '' : 's'} sent · send more` : 'Send reports to the doctor'}
+          </button>
+        )}
       </div>
       {canCancel && (
         <button type="button" className="self-start text-xs font-semibold text-red-600 disabled:text-slate-400" disabled={busy === b.id} onClick={() => cancel(b)}>
@@ -88,6 +106,10 @@ export function MyAppointments({ profiles, profileId = null }: { profiles: Patie
           <summary className="text-xs font-semibold text-slate-500 cursor-pointer">Past and cancelled ({past.length})</summary>
           <div className="divide-y divide-slate-100">{past.map(b => row(b, false))}</div>
         </details>
+      )}
+      {sendingTo && (
+        <SendReportsSheet booking={{ id: sendingTo.id, doctorName: sendingTo.doctorName, date: sendingTo.date, profileId: sendingTo.profileId, patientName: who(sendingTo) }}
+          onClose={() => setSendingTo(null)} onSent={loadSent} />
       )}
     </section>
   );
