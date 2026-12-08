@@ -212,7 +212,7 @@ function Editor({ existing }: { existing: CampaignDetail | null }) {
                 <div className="text-[11px] font-semibold text-slate-500 mb-1.5 flex items-center gap-1"><Bell className="w-3.5 h-3.5" /> In the bell</div>
                 <div className="rounded-xl border border-slate-200 px-3 py-2.5">
                   <div className="text-sm font-semibold text-slate-900">{preview.subject}</div>
-                  <div className="text-xs text-slate-600 line-clamp-3 whitespace-pre-line">{d.body || 'Your message…'}</div>
+                  <div className="text-xs text-slate-600 line-clamp-3 whitespace-pre-line">{preview.body}</div>
                 </div>
               </div>
             )}
