@@ -7,6 +7,7 @@ import { api, isApiEnabled } from '@/lib/api';
 import { cn, initials } from '@/lib/utils';
 import { PWAInstallGuide } from '@/components/PWAInstallGuide';
 import { MyClinicCard } from '@/components/org/MyClinicCard';
+import { BookingReadiness } from '@/components/doctor/BookingReadiness';
 
 /** Whether the doctor takes phone / video consult requests (default yes). */
 type RemoteFlags = { remote_phone?: boolean; remote_video?: boolean };
@@ -893,6 +894,13 @@ export default function ProfilePage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* What "Accepting patients" actually lets patients do, and what's missing */}
+                  <BookingReadiness compact flags={{
+                    accepting: pubProfile?.accepting_patients ?? true,
+                    remotePhone: ((pubProfile as unknown as RemoteFlags | null)?.remote_phone ?? true) !== false,
+                    remoteVideo: ((pubProfile as unknown as RemoteFlags | null)?.remote_video ?? true) !== false,
+                  }} />
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>

@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video } from 'lucide-react';
 import SchedulerPage from './SchedulerPage';
 import { NearbyRequests } from '@/components/doctor/NearbyRequests';
+import { BookingReadiness } from '@/components/doctor/BookingReadiness';
 import { JitsiHostHint } from '@/components/JitsiHostHint';
 
 interface BookingRequest {
@@ -181,6 +182,9 @@ export default function BookingRequestsPage() {
           <RefreshCw className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Accepting patients but not bookable for clinic visits yet? Say what's missing. */}
+      <BookingReadiness onlyIfMissing />
 
       {/* Patients nearby asking for a doctor — first to accept gets the visit */}
       <NearbyRequests onAccepted={() => load()} />

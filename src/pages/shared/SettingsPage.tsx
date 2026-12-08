@@ -1097,6 +1097,15 @@ function ClinicsTab() {
   const { clinics, addClinic, updateClinic, removeClinic } = usePadStore();
   const { showToast } = useAppStore();
   const [editClinic, setEditClinic] = useState<Clinic | null>(null);
+  // ?tab=clinics&edit=<id> (e.g. "Set up clinic" from Booking Requests) opens that clinic's editor.
+  const [params, setParams] = useSearchParams();
+  const linkedId = params.get('edit');
+  const linked = linkedId ? clinics.find(c => c.id === linkedId) ?? null : null;
+  const editing = editClinic ?? linked;
+  function closeEditor() {
+    setEditClinic(null);
+    if (linkedId) setParams({ tab: 'clinics' }, { replace: true });
+  }
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   function openAdd() {
@@ -1107,7 +1116,7 @@ function ClinicsTab() {
     const exists = clinics.find(c => c.id === updated.id);
     exists ? updateClinic(updated) : addClinic(updated);
     showToast(exists ? 'Clinic updated' : 'Clinic added', 'success');
-    setEditClinic(null);
+    closeEditor();
   }
 
   return (
@@ -1191,7 +1200,7 @@ function ClinicsTab() {
         </div>
       )}
 
-      {editClinic && <ClinicModal clinic={editClinic} onSave={save} onClose={() => setEditClinic(null)} />}
+      {editing && <ClinicModal key={editing.id} clinic={editing} onSave={save} onClose={closeEditor} />}
 
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">

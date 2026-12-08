@@ -21,18 +21,23 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
   const [widening, setWidening] = useState(false);
   const [maxed, setMaxed] = useState(false);
   const [widenNote, setWidenNote] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const open = req.status === 'open';
   // Latest values for the timers below.
-  const live = useRef({ req: initial, next: 0, maxed: false, busy: false, declineWidenAt: -1 });
+  // closed: the patient pressed Cancel — late replies from a check already on the way must not undo it.
+  const live = useRef({ req: initial, next: 0, maxed: false, busy: false, declineWidenAt: -1, closed: false });
   useEffect(() => { live.current.req = req; }, [req]);
 
   const refresh = useCallback(() => {
-    careApi.mine().then(list => { const r = list.find(x => x.id === initial.id); if (r) setReq(r); }).catch(() => {});
+    careApi.mine().then(list => {
+      const r = list.find(x => x.id === initial.id);
+      if (r && !(live.current.closed && r.status === 'open')) setReq(r);
+    }).catch(() => {});
   }, [initial.id]);
 
   const widen = useCallback(async () => {
     const st = live.current;
-    if (st.busy || st.maxed) return;
+    if (st.busy || st.maxed || st.closed) return;
     st.busy = true; setWidening(true);
     try {
       const w = await careApi.widen(initial.id);
@@ -65,14 +70,18 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
     return () => { clearInterval(t); clearInterval(p); };
   }, [open, initial.createdAt, refresh, widen]);
 
+  // Two taps (Cancel request → Yes, cancel) instead of a browser pop-up, which
+  // some phone browsers block silently.
   async function cancel() {
-    if (!window.confirm('Stop searching and withdraw this request?')) return;
     setBusy(true); setError('');
+    live.current.closed = true;
     try { await careApi.cancel(req.id); setReq(r => ({ ...r, status: 'cancelled' })); }
     catch (e) {
+      live.current.closed = false;
       setError(e instanceof Error ? e.message : 'Could not withdraw');
+      // Most likely a doctor accepted a moment ago — show that.
       careApi.mine().then(list => { const r = list.find(x => x.id === req.id); if (r) setReq(r); }).catch(() => {});
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setConfirming(false); }
   }
 
   if (req.status === 'accepted' && req.accepted) {
@@ -123,10 +132,11 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
         <XCircle className="w-12 h-12 text-slate-400 mx-auto" />
         <h2 className="text-lg font-extrabold text-slate-900">{req.status === 'cancelled' ? 'Request withdrawn' : 'No doctor accepted in time'}</h2>
         {req.status === 'expired' && <p className="text-sm text-slate-600">Try a larger distance or another time — or choose a doctor yourself.</p>}
-        <div className="flex gap-2 justify-center">
+        <div className="flex flex-wrap gap-2 justify-center">
           <Link to="/patient/ask" className="btn-primary">Ask again</Link>
           <Link to="/patient/book" className="btn-secondary">Choose a doctor</Link>
         </div>
+        <Link to="/patient" className="inline-block text-sm font-semibold text-slate-600 hover:text-slate-900">Back to home</Link>
       </div>
     );
   }
@@ -167,9 +177,22 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
         </button>
       )}
       {maxed && <Link to="/patient/book" className="btn-secondary w-full justify-center">Choose a doctor yourself</Link>}
-      <button type="button" className="btn-ghost w-full justify-center text-red-600" disabled={busy} onClick={cancel}>
-        {busy && <Loader2 className="w-4 h-4 animate-spin" />} Cancel request
-      </button>
+      {confirming ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 space-y-2">
+          <p className="text-sm font-semibold text-red-800">Stop searching and withdraw this request?</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn-secondary justify-center" disabled={busy} onClick={() => setConfirming(false)}>Keep searching</button>
+            <button type="button" className="btn-primary justify-center !bg-red-600 hover:!bg-red-700 !border-red-600" disabled={busy} onClick={() => { void cancel(); }}>
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />} Yes, cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="btn-secondary w-full justify-center !text-red-600 !border-red-200" onClick={() => setConfirming(true)}>
+          Cancel request
+        </button>
+      )}
+      <Link to="/patient" className="block text-sm font-semibold text-slate-500 hover:text-slate-800">Go home — keep searching in the background</Link>
     </div>
   );
 }
