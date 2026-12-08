@@ -81,7 +81,7 @@ export default function OverviewView() {
           <h2 className="font-bold text-slate-900 mb-3">Needs attention</h2>
           <div className="space-y-2">
             {needs.map(a => (
-              <Link key={a.key} to={`/crm/people?segment=${a.key}`}
+              <Link key={a.key} to={a.key === 'pending2' ? '/crm/approvals' : `/crm/people?segment=${a.key}`}
                 className={cn('flex items-center gap-3 rounded-2xl px-3 py-2.5 border transition', a.count ? 'border-slate-200 hover:border-teal-300 hover:bg-teal-50/40' : 'border-transparent opacity-60')}>
                 <span className={cn('min-w-[42px] text-center rounded-xl py-1 text-sm font-black tabular-nums', a.count ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-400')}>{a.count}</span>
                 <span className="flex-1 min-w-0">

@@ -148,3 +148,36 @@ export const NOTIFY_LINKS: Record<RoleGroup, [string, string][]> = {
   pharmacy: [['/partner/orders', 'Orders'], ['/partner/stock', 'Stock'], ['/partner/billing', 'Billing'], ['/partner/profile', 'Profile'], ['/partner', 'Dashboard']],
   lab: [['/partner/orders', 'Bookings'], ['/partner/tests', 'Tests & prices'], ['/partner/profile', 'Profile'], ['/partner', 'Dashboard']],
 };
+
+// ─── Approvals ───────────────────────────────────────────────────────────────
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+export interface Applicant {
+  id: number; name: string; email: string; phone: string; role: string; group: RoleGroup;
+  status: ApprovalStatus; rejectionReason: string; specialty: string; degrees: string;
+  regNumber: string; medicalCouncil: string; regState: string; city: string; state: string; clinicName: string;
+  joinedAt: string; approvedAt: string | null; rejectedAt: string | null; lastLogin: string | null;
+  logins: number; emails: number; proofAskedAt: string | null;
+  sameRegAs: { id: number; name: string }[];
+  partner: { kind: 'pharmacy' | 'lab'; name: string; contact: string; address: string; pincode: string; gstin: string; nabl: string; licence: string } | null;
+}
+export interface LoginSession { logged_in_at: string; ip_address: string | null; user_agent: string | null; location_label: string | null }
+
+export const approvalsApi = {
+  list: () => api.get<Applicant[]>('/admin/crm/approvals'),
+  count: () => api.get<{ pending: number }>('/admin/crm/approvals/count'),
+  approve: (id: number) => api.post<{ ok: true }>(`/admin/users/${id}/approve`, {}),
+  reject: (id: number, reason: string) => api.post<{ ok: true }>(`/admin/users/${id}/reject`, { reason }),
+  block: (id: number) => api.post<{ ok: true }>(`/admin/users/${id}/block`, {}),
+  unblock: (id: number) => api.post<{ ok: true }>(`/admin/users/${id}/unblock`, {}),
+  sessions: (id: number) => api.get<LoginSession[]>(`/admin/users/${id}/sessions`),
+  requestProof: (ids?: number[]) => api.post<{ sent: number; failed: string[] }>('/admin/crm/approvals/request-proof', ids ? { ids } : {}),
+  email: (id: number, subject: string, body: string) => api.post<{ ok: true }>(`/admin/crm/approvals/${id}/email`, { subject, body }),
+};
+
+export const REJECT_REASONS = [
+  'Registration number could not be verified',
+  'Registration certificate not received',
+  'Details do not match the medical council record',
+  'Duplicate account',
+  'Incomplete details',
+];

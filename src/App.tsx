@@ -38,6 +38,7 @@ const CrmFollowups = lazyPage(() => import('@/pages/crm/FollowupsView'));
 const CrmSignups = lazyPage(() => import('@/pages/crm/SignupsView'));
 const CrmCampaigns = lazyPage(() => import('@/pages/crm/CampaignsView'));
 const CrmCampaign = lazyPage(() => import('@/pages/crm/CampaignView'));
+const CrmApprovals = lazyPage(() => import('@/pages/crm/ApprovalsView'));
 const StaffPage = lazyPage(() => import('@/pages/admin/StaffPage'));
 const BillingPage = lazyPage(() => import('@/pages/billing/BillingPage'));
 const PlaceholderPage = lazyPage(() => import('@/pages/shared/PlaceholderPage'));
@@ -270,6 +271,7 @@ export default function App() {
           <Route path="/crm" element={<StaffOnly><RequireAuth><SuperAdminOnly><Suspense fallback={<Spinner />}><CrmShell /></Suspense></SuperAdminOnly></RequireAuth></StaffOnly>}>
             <Route index element={<Suspense fallback={<Spinner />}><CrmOverview /></Suspense>} />
             <Route path="people" element={<Suspense fallback={<Spinner />}><CrmPeople /></Suspense>} />
+            <Route path="approvals" element={<Suspense fallback={<Spinner />}><CrmApprovals /></Suspense>} />
             <Route path="followups" element={<Suspense fallback={<Spinner />}><CrmFollowups /></Suspense>} />
             <Route path="signups" element={<Suspense fallback={<Spinner />}><CrmSignups /></Suspense>} />
             <Route path="campaigns" element={<Suspense fallback={<Spinner />}><CrmCampaigns /></Suspense>} />

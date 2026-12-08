@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BellRing, LayoutGrid, LogOut, Megaphone, Search, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { BellRing, LayoutDashboard, LayoutGrid, LogOut, Megaphone, Search, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { approvalsApi } from '@/lib/crm';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const NAV = [
   { to: '/crm', label: 'Overview', Icon: LayoutGrid, end: true },
   { to: '/crm/people', label: 'People', Icon: Users },
+  { to: '/crm/approvals', label: 'Approvals', Icon: ShieldCheck },
   { to: '/crm/followups', label: 'Follow-ups', Icon: BellRing },
   { to: '/crm/campaigns', label: 'Campaigns', Icon: Megaphone },
   { to: '/crm/signups', label: 'Patient sign-ups', Icon: UserPlus },
@@ -21,6 +23,13 @@ export default function CrmShell() {
   const here = useLocation();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
+  const [waiting, setWaiting] = useState(0);
+  // How many are waiting for approval — refreshed as you move around.
+  useEffect(() => {
+    let alive = true;
+    approvalsApi.count().then(r => { if (alive) setWaiting(r.pending); }).catch(() => {});
+    return () => { alive = false; };
+  }, [here.pathname]);
   return (
     <div className="min-h-screen bg-[#f6f7fb] flex">
       <aside className="hidden md:flex w-60 flex-none flex-col bg-[#0b1324] text-slate-300 sticky top-0 h-screen">
@@ -33,12 +42,13 @@ export default function CrmShell() {
             <NavLink key={to} to={to} end={end}
               className={({ isActive }) => cn('flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors',
                 isActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white hover:bg-white/5')}>
-              <Icon className="w-4 h-4" /> {label}
+              <Icon className="w-4 h-4" /> <span className="flex-1">{label}</span>
+              {to === '/crm/approvals' && waiting > 0 && <span className="text-[11px] font-bold rounded-full bg-amber-400 text-slate-900 px-1.5 min-w-[20px] text-center">{waiting}</span>}
             </NavLink>
           ))}
           <div className="pt-4 mt-4 border-t border-white/10">
             <Link to="/app/admin" className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-400 hover:text-white hover:bg-white/5">
-              <ShieldCheck className="w-4 h-4" /> Approvals (classic admin)
+              <LayoutDashboard className="w-4 h-4" /> Classic admin
             </Link>
           </div>
         </nav>
@@ -59,7 +69,7 @@ export default function CrmShell() {
             {/* Phone: the sections as tabs */}
             <nav className="md:hidden flex gap-1 overflow-x-auto" aria-label="CRM">
               {NAV.map(({ to, label, end }) => (
-                <NavLink key={to} to={to} end={end} className={({ isActive }) => cn('whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold', isActive ? 'bg-slate-900 text-white' : 'text-slate-600')}>{label}</NavLink>
+                <NavLink key={to} to={to} end={end} className={({ isActive }) => cn('whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold', isActive ? 'bg-slate-900 text-white' : 'text-slate-600')}>{label}{to === '/crm/approvals' && waiting > 0 ? ` · ${waiting}` : ''}</NavLink>
               ))}
             </nav>
           </div>

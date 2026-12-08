@@ -1273,11 +1273,8 @@ export default function SuperAdminPage() {
   async function approve(id: number) {
     setActing(id);
     try {
-      const user = users.find(u => u.id === id);
+      // The server sends the approval email (doctor or pharmacy/lab wording).
       await api.post(`/admin/users/${id}/approve`, {});
-      if (user) {
-        await sendEmail(user.email, 'DOCTOR_APPROVED', { doctorName: user.name });
-      }
       setUsers(prev => prev.map(u => u.id === id ? { ...u, approval_status: 'approved' } : u));
     } catch (e) { showAdminMsg(e instanceof Error ? e.message : 'Action failed', 'error'); }
     finally { setActing(null); }
@@ -1286,11 +1283,8 @@ export default function SuperAdminPage() {
   async function reject(id: number, reason: string) {
     setActing(id);
     try {
-      const user = users.find(u => u.id === id);
+      // The server emails them the reason.
       await api.post(`/admin/users/${id}/reject`, { reason });
-      if (user) {
-        await sendEmail(user.email, 'DOCTOR_REJECTED', { doctorName: user.name, rejectionReason: reason });
-      }
       setUsers(prev => prev.map(u => u.id === id ? { ...u, approval_status: 'rejected', rejection_reason: reason } : u));
     } catch (e) { showAdminMsg(e instanceof Error ? e.message : 'Action failed', 'error'); }
     finally { setActing(null); setRejectModal(null); }
