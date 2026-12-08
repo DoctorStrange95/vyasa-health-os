@@ -28,24 +28,29 @@ const PARTNER_STATUS: Record<OrderStatus, [string, string]> = {
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 /** A pharmacy's or lab's orders and the next step on each (data comes from the app's shared state). */
-export function PartnerOrders({ orders, error, onChange, focusId, stock = null, onStockChanged }: {
+export function PartnerOrders({ orders, error, onChange, focusId, tab: tabParam, onTab, stock = null, onStockChanged }: {
   orders: PartnerOrder[] | null; error: string; onChange: (o: PartnerOrder) => void; focusId?: string | null;
+  /** The tab to show (from the address, e.g. a dashboard tile), and where tab clicks go. */
+  tab?: string | null; onTab?: (k: TabKey) => void;
   /** Pharmacies: their stock, to show availability and take an order's medicines from it. */
   stock?: StockItem[] | null; onStockChanged?: () => void;
 }) {
-  const [tab, setTab] = useState<TabKey>('new');
+  const [ownTab, setOwnTab] = useState<TabKey>('new');
   const inTab = (o: PartnerOrder, k: TabKey) => (TABS.find(t => t.key === k)!.statuses as readonly string[]).includes(o.status);
   const count = (k: TabKey) => (orders ?? []).filter(o => inTab(o, k)).length;
-  // Opened from a pop-up or the dashboard: show the tab that order is in.
+  // A tab asked for in the address wins; else, opened on one order (pop-up / dashboard), the tab that order is in.
+  const asked = TABS.find(t => t.key === tabParam)?.key;
   const focused = focusId ? (orders ?? []).find(o => o.id === focusId) : undefined;
-  const activeTab: TabKey = focused ? (TABS.find(t => inTab(focused, t.key))?.key ?? tab) : tab;
+  const focusedTab = focused ? TABS.find(t => inTab(focused, t.key))?.key : undefined;
+  const activeTab: TabKey = asked ?? focusedTab ?? ownTab;
+  const pick = (k: TabKey) => (onTab ? onTab(k) : setOwnTab(k));
   const shown = (orders ?? []).filter(o => inTab(o, activeTab));
 
   return (
     <section className="card p-4 sm:p-5 space-y-3">
       <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit" role="tablist" aria-label="Orders">
         {TABS.map(t => (
-          <button key={t.key} type="button" role="tab" onClick={() => setTab(t.key)} aria-selected={activeTab === t.key}
+          <button key={t.key} type="button" role="tab" onClick={() => pick(t.key)} aria-selected={activeTab === t.key}
             className={cn('px-3 py-1.5 rounded-lg text-sm font-semibold', activeTab === t.key ? 'bg-white shadow text-slate-900' : 'text-slate-600')}>
             {t.label}{count(t.key) > 0 && <span className={cn('ml-1.5 text-xs rounded-full px-1.5', t.key === 'new' ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700')}>{count(t.key)}</span>}
           </button>

@@ -42,10 +42,10 @@ export default function PartnerDashboard() {
   const setupLeft = setup.filter(s => !s.done).length;
 
   const tiles = [
-    { label: 'New — reply needed', value: String(waiting.length), Icon: Inbox, tone: waiting.length ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-white text-slate-800 border-slate-200', to: '/partner/orders' },
-    { label: 'In progress', value: String(inProgress.length), Icon: Timer, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders' },
-    { label: 'Completed today', value: String(doneToday.length), Icon: PackageCheck, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders' },
-    { label: 'Sales today', value: `₹${salesToday.toLocaleString('en-IN')}`, Icon: IndianRupee, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders' },
+    { label: 'New — reply needed', value: String(waiting.length), Icon: Inbox, tone: waiting.length ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-white text-slate-800 border-slate-200', to: '/partner/orders?tab=new' },
+    { label: 'In progress', value: String(inProgress.length), Icon: Timer, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders?tab=active' },
+    { label: 'Completed today', value: String(doneToday.length), Icon: PackageCheck, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders?tab=done' },
+    { label: 'Sales today', value: `₹${salesToday.toLocaleString('en-IN')}`, Icon: IndianRupee, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders?tab=done' },
   ];
 
   return (
