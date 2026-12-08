@@ -160,6 +160,7 @@ const CARE_STATUS: Record<CareRequest['status'], [string, string]> = {
 export function MyCareRequests({ profileId = null }: { profileId?: string | null }) {
   const [list, setList] = useState<CareRequest[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  const [sendingFor, setSendingFor] = useState<CareRequest | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -207,6 +208,11 @@ export function MyCareRequests({ profileId = null }: { profileId?: string | null
                 <a href={r.meetingLink} target="_blank" rel="noreferrer" className="btn-primary btn-sm" title="If it says the meeting hasn't started, keep the page open — it starts when the doctor joins"><Video className="w-3.5 h-3.5" /> Join video call</a>
               )}
               {r.accepted.clinicPhone && <a href={`tel:${r.accepted.clinicPhone}`} className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"><Phone className="w-3 h-3" />Call clinic</a>}
+              {r.bookingId && !r.done && (
+                <button type="button" className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1" onClick={() => setSendingFor(r)}>
+                  <Paperclip className="w-3 h-3" /> Send reports to the doctor
+                </button>
+              )}
               {(r.mode ?? 'clinic') === 'clinic' && (r.accepted.lat != null || r.accepted.clinicAddress) && (
                 <a target="_blank" rel="noreferrer" className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"
                   href={r.accepted.lat != null ? `https://www.google.com/maps?q=${r.accepted.lat},${r.accepted.lng}` : `https://www.google.com/maps/search/${encodeURIComponent(`${r.accepted.clinicName} ${r.accepted.clinicAddress}`)}`}>
@@ -239,6 +245,10 @@ export function MyCareRequests({ profileId = null }: { profileId?: string | null
           <summary className="text-xs font-semibold text-slate-500 cursor-pointer">Earlier ({earlier.length})</summary>
           <div className="divide-y divide-slate-100">{earlier.map(r => row(r, true))}</div>
         </details>
+      )}
+      {sendingFor?.bookingId && sendingFor.accepted && (
+        <SendReportsSheet booking={{ id: sendingFor.bookingId, doctorName: `Dr. ${bareDoctorName(sendingFor.accepted.doctorName)}`, date: sendingFor.date, profileId: sendingFor.profileId, patientName: sendingFor.patientName }}
+          onClose={() => setSendingFor(null)} />
       )}
     </section>
   );

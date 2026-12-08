@@ -181,6 +181,8 @@ export interface CareRequest {
   pairId?: number | null;
   /** Closed because the linked request was accepted. */
   pairAccepted?: boolean;
+  /** Accepted: the appointment it became (send reports to that doctor). */
+  bookingId?: number | null;
   /** The doctor has finished the consultation this request led to. */
   done?: boolean;
   accepted: { doctorName: string; specialty: string; degrees?: string; photoUrl?: string; clinicName: string; clinicAddress: string; clinicPhone: string; time: string; lat: number | null; lng: number | null } | null;
