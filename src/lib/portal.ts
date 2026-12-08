@@ -131,6 +131,8 @@ export interface DoctorChamber { id: string; name: string; fee: number | null; a
 export interface DoctorProfile {
   id: number; name: string; specialty: string; qualification: string; profileSlug: string; profilePhotoUrl: string;
   acceptingPatients: boolean; consultationFee: number | null; clinics: DoctorChamber[];
+  /** Takes phone / video consult requests. */
+  remotePhone?: boolean; remoteVideo?: boolean;
 }
 export interface SlotDay { date: string; slots: string[]; totalSlots: number; bookedCount: number }
 
@@ -173,12 +175,14 @@ export interface CareRequest {
   patientName: string; profileId: string | null; createdAt: string; expiresAt: string; sentTo: number; area: string;
   seenBy?: number; declinedBy?: number; radiusKm?: number | null; byDistance?: boolean;
   mode?: CareMode; meetingLink?: string;
+  /** Asked from one doctor's page: that doctor (others only if the patient asks them too). */
+  directDoctor?: string | null;
   /** The doctor has finished the consultation this request led to. */
   done?: boolean;
   accepted: { doctorName: string; specialty: string; degrees?: string; photoUrl?: string; clinicName: string; clinicAddress: string; clinicPhone: string; time: string; lat: number | null; lng: number | null } | null;
 }
 export const careApi = {
-  create: (b: { mode: CareMode; teleConsent?: boolean; state?: string; profileId: string; specialty: string; complaint: string; date: string; window: CareWindow; lat?: number | null; lng?: number | null; city?: string; pincode?: string; radiusKm: number; maxFee?: number | null }) =>
+  create: (b: { mode: CareMode; teleConsent?: boolean; state?: string; doctorSlug?: string; profileId: string; specialty: string; complaint: string; date: string; window: CareWindow; lat?: number | null; lng?: number | null; city?: string; pincode?: string; radiusKm: number; maxFee?: number | null }) =>
     api.post<CareRequest>('/portal/care-requests', b),
   mine: () => api.get<CareRequest[]>('/portal/care-requests'),
   cancel: (id: number) => api.post<{ ok: true }>(`/portal/care-requests/${id}/cancel`, {}),

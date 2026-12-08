@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Crosshair, Loader2, MapPin, Phone, Send, Video } from 'lucide-react';
+import { ArrowLeft, Crosshair, Loader2, MapPin, Phone, Send, Stethoscope, Video } from 'lucide-react';
 import {
-  bookingApi, careApi, portalApi, CARE_MODES, CARE_WINDOWS, RELATION_LABEL,
-  type CareMode, type CareRequest, type CareWindow, type PatientProfile,
+  bareDoctorName, bookingApi, careApi, portalApi, CARE_MODES, CARE_WINDOWS, RELATION_LABEL,
+  type CareMode, type CareRequest, type CareWindow, type DoctorProfile, type PatientProfile,
 } from '@/lib/portal';
 import { pickActiveProfile } from '@/lib/activeProfile';
 import { cn } from '@/lib/utils';
@@ -25,8 +25,25 @@ export default function AskDoctorsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState<CareRequest | null>(null);
-  const [mode, setMode] = useState<CareMode>(() => (['phone', 'video'].includes(new URLSearchParams(location.search).get('mode') ?? '') ? new URLSearchParams(location.search).get('mode') as CareMode : 'clinic'));
+  const [chosenMode, setMode] = useState<CareMode>(() => (['phone', 'video'].includes(new URLSearchParams(location.search).get('mode') ?? '') ? new URLSearchParams(location.search).get('mode') as CareMode : 'clinic'));
   const [consent, setConsent] = useState(false);
+  // ?doctor=<slug>: from a doctor's page — a phone / video request to that doctor only.
+  const doctorSlug = new URLSearchParams(location.search).get('doctor') ?? '';
+  const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
+  const [doctorError, setDoctorError] = useState('');
+  useEffect(() => {
+    if (!doctorSlug) return;
+    let alive = true;
+    bookingApi.doctor(doctorSlug).then(d => { if (alive) setDoctor(d); })
+      .catch(() => { if (alive) setDoctorError('This doctor could not be found.'); });
+    return () => { alive = false; };
+  }, [doctorSlug]);
+  const drName = doctor ? `Dr. ${bareDoctorName(doctor.name)}` : 'the doctor';
+  const modes = doctorSlug
+    ? CARE_MODES.filter(([m]) => (m === 'phone' ? doctor?.remotePhone : m === 'video' ? doctor?.remoteVideo : false))
+    : CARE_MODES;
+  const mode: CareMode = doctorSlug && !modes.some(([m]) => m === chosenMode) ? (modes[0]?.[0] ?? chosenMode) : chosenMode;
+  const directUnavailable = !!doctorSlug && (!!doctorError || (!!doctor && modes.length === 0));
   const remote = mode !== 'clinic';
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }));
 
@@ -93,7 +110,7 @@ export default function AskDoctorsPage() {
     setError(''); setBusy(true); window.scrollTo({ top: 0 });
     try {
       setSent(await careApi.create({
-        mode, teleConsent: remote ? consent : undefined,
+        mode, teleConsent: remote ? consent : undefined, doctorSlug: doctorSlug || undefined,
         profileId: f.profileId, specialty: f.specialty, complaint: f.complaint.trim(), date: f.date, window: f.window,
         lat: pin?.lat ?? null, lng: pin?.lng ?? null, city: f.city.trim(), pincode: f.pincode.replace(/\D/g, ''),
         radiusKm: f.radiusKm, maxFee: f.maxFee === '' ? null : Number(f.maxFee),
@@ -128,13 +145,33 @@ export default function AskDoctorsPage() {
       <PortalHeader subtitle="Patient account" />
       <main className="max-w-2xl mx-auto px-4 py-5 space-y-4">
         <Link to="/patient" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600"><ArrowLeft className="w-4 h-4" /> Home</Link>
-        <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Consult a doctor</h1>
-          <p className="text-sm text-slate-500">Your request goes to doctors who can help. The first to accept gives you a time. Doctors see the age, sex and problem — your name and phone only after one accepts.</p>
-        </div>
+        {doctorSlug ? (
+          <div className="card p-4 flex items-center gap-3">
+            {doctor?.profilePhotoUrl
+              ? <img src={doctor.profilePhotoUrl} alt="" className="w-14 h-14 rounded-full object-cover flex-none" />
+              : <div className="w-14 h-14 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center flex-none"><Stethoscope className="w-6 h-6" /></div>}
+            <div className="min-w-0">
+              <h1 className="text-lg font-extrabold text-slate-900">{doctor ? `Consult ${drName}` : doctorError ? 'Consult a doctor' : 'Loading…'}</h1>
+              {doctor && <div className="text-sm text-slate-600">{[doctor.specialty, doctor.qualification].filter(Boolean).join(' · ')}</div>}
+              <p className="text-xs text-slate-500 mt-0.5">By phone or video. Your request goes to {drName} only. If they can't take it, you can ask other doctors too.</p>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <h1 className="text-xl font-extrabold text-slate-900">Consult a doctor</h1>
+            <p className="text-sm text-slate-500">Your request goes to doctors who can help. The first to accept gives you a time. Doctors see the age, sex and problem — your name and phone only after one accepts.</p>
+          </div>
+        )}
 
-        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="How do you want to consult?">
-          {CARE_MODES.map(([m, label, hint]) => {
+        {directUnavailable && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {doctorError || `${drName} isn't taking phone or video consults right now.`}{' '}
+            <Link to="/patient/ask?mode=video" className="font-semibold underline">Ask other doctors</Link> or <Link to="/patient/book" className="font-semibold underline">book a clinic visit</Link>.
+          </div>
+        )}
+
+        <div className={cn('grid gap-2', modes.length === 3 ? 'grid-cols-3' : 'grid-cols-2')} role="radiogroup" aria-label="How do you want to consult?">
+          {modes.map(([m, label, hint]) => {
             const Icon = m === 'clinic' ? MapPin : m === 'phone' ? Phone : Video;
             return (
               <button key={m} type="button" role="radio" aria-checked={mode === m}
@@ -159,13 +196,13 @@ export default function AskDoctorsPage() {
               </button>
             ))}
           </div>
-          <div>
+          {!doctorSlug && <div>
             <label className="label">Kind of doctor</label>
             <select className="input" value={f.specialty} onChange={e => set('specialty', e.target.value)}>
               <option value="">Any doctor (general physician is fine)</option>
               {specialties.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
-          </div>
+          </div>}
           <div>
             <label className="label">Problem</label>
             <input className="input" maxLength={300} placeholder="e.g. Fever and body ache for 2 days" value={f.complaint} onChange={e => set('complaint', e.target.value)} />
@@ -197,7 +234,7 @@ export default function AskDoctorsPage() {
               {mode === 'phone'
                 ? 'The doctor who accepts calls you on your registered mobile number.'
                 : 'The doctor who accepts sends a video link. It opens in your browser or phone — no app or account needed.'}
-              {' '}It goes to doctors in your state who take {mode === 'phone' ? 'phone' : 'video'} consults.
+              {' '}{doctorSlug ? `It goes to ${drName}.` : `It goes to doctors in your state who take ${mode === 'phone' ? 'phone' : 'video'} consults.`}
             </p>
             <label className="flex gap-2 items-start text-sm text-slate-700">
               <input type="checkbox" className="mt-1" checked={consent} onChange={e => setConsent(e.target.checked)} />
@@ -243,8 +280,8 @@ export default function AskDoctorsPage() {
         )}
 
         {error && <p id="ask-error" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
-        <button type="button" className="btn-primary w-full justify-center" disabled={busy} onClick={send}>
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {remote ? `Find a doctor for a ${mode === 'phone' ? 'phone' : 'video'} call` : 'Send to nearby doctors'}
+        <button type="button" className="btn-primary w-full justify-center" disabled={busy || directUnavailable || (!!doctorSlug && !doctor)} onClick={send}>
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {doctorSlug ? `Send to ${drName} — ${mode === 'phone' ? 'phone' : 'video'} call` : remote ? `Find a doctor for a ${mode === 'phone' ? 'phone' : 'video'} call` : 'Send to nearby doctors'}
         </button>
       </main>
     </div>

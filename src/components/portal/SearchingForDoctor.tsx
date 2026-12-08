@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Loader2, MapPin, Navigation, Phone, Stethoscope, Video, XCircle } from 'lucide-react';
-import { careApi, time12, type CareRequest } from '@/lib/portal';
+import { cn } from '@/lib/utils';
+import { bareDoctorName, careApi, time12, type CareRequest } from '@/lib/portal';
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -23,9 +24,12 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
   const [widenNote, setWidenNote] = useState('');
   const [confirming, setConfirming] = useState(false);
   const open = req.status === 'open';
+  // Asked one doctor by name: no automatic widening — the patient chooses to ask others.
+  const [direct, setDirect] = useState(!!initial.directDoctor);
+  const drName = initial.directDoctor ? `Dr. ${bareDoctorName(initial.directDoctor)}` : '';
   // Latest values for the timers below.
   // closed: the patient pressed Cancel — late replies from a check already on the way must not undo it.
-  const live = useRef({ req: initial, next: 0, maxed: false, busy: false, declineWidenAt: -1, closed: false });
+  const live = useRef({ req: initial, next: 0, maxed: false, busy: false, declineWidenAt: -1, closed: false, direct: !!initial.directDoctor });
   useEffect(() => { live.current.req = req; }, [req]);
 
   const refresh = useCallback(() => {
@@ -61,7 +65,7 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
       setSecs(Math.max(0, Math.floor((Date.now() - started) / 1000)));
       setNextIn(Math.max(0, Math.round((st.next - Date.now()) / 1000)));
       const allSaidNo = r.sentTo > 0 && (r.declinedBy ?? 0) >= r.sentTo && st.declineWidenAt !== r.sentTo;
-      if (!st.maxed && !st.busy && (Date.now() >= st.next || allSaidNo)) {
+      if (!st.direct && !st.maxed && !st.busy && (Date.now() >= st.next || allSaidNo)) {
         if (allSaidNo) st.declineWidenAt = r.sentTo;
         void widen();
       }
@@ -72,6 +76,12 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
 
   // Two taps (Cancel request → Yes, cancel) instead of a browser pop-up, which
   // some phone browsers block silently.
+  // "Ask other doctors too": from now on it searches like any request.
+  function askOthers() {
+    live.current.direct = false; setDirect(false);
+    void widen();
+  }
+
   async function cancel() {
     setBusy(true); setError('');
     live.current.closed = true;
@@ -145,6 +155,7 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
   const seen = req.seenBy ?? 0, declined = req.declinedBy ?? 0;
   const remote = req.mode === 'phone' || req.mode === 'video';
   const reach = remote ? `who take ${req.mode === 'phone' ? 'phone' : 'video'} consults` : req.byDistance && req.radiusKm ? `within ${req.radiusKm} km` : req.area ? `in ${req.area}` : 'near you';
+  const directSaidNo = direct && declined > 0;
   return (
     <div className="card p-6 text-center space-y-5">
       <div className="relative mx-auto h-44 w-44 flex items-center justify-center" aria-hidden="true">
@@ -154,16 +165,20 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
         <span className="relative h-20 w-20 rounded-full bg-teal-600 text-white flex items-center justify-center shadow-lg"><Stethoscope className="w-9 h-9" /></span>
       </div>
       <div>
-        <h1 className="text-xl font-extrabold text-slate-900">{remote ? `Finding a doctor for a ${req.mode === 'phone' ? 'phone' : 'video'} call…` : 'Finding a doctor near you…'}</h1>
+        <h1 className="text-xl font-extrabold text-slate-900">
+          {direct ? `Waiting for ${drName} to accept…` : remote ? `Finding a doctor for a ${req.mode === 'phone' ? 'phone' : 'video'} call…` : 'Finding a doctor near you…'}
+        </h1>
         <p className="text-xs text-slate-400 mt-1 tabular-nums">Searching for {mm}:{ss} · for {dayLabel(req.date)}</p>
       </div>
       <ul className="text-left text-sm space-y-1.5 rounded-xl bg-slate-50 p-3">
-        <li className="flex gap-2"><span className="text-teal-600">●</span><span>Sent to <b>{req.sentTo}</b> {req.specialty || ''} doctor{req.sentTo === 1 ? '' : 's'} {reach}</span></li>
-        <li className="flex gap-2"><span className={seen ? 'text-teal-600' : 'text-slate-300'}>●</span><span>{seen ? <><b>{seen}</b> {seen === 1 ? 'has' : 'have'} seen your request</> : 'Not seen yet — doctors get a pop-up and an email'}</span></li>
-        {declined > 0 && <li className="flex gap-2"><span className="text-amber-500">●</span><span>{declined} said not now</span></li>}
+        {direct
+          ? <li className="flex gap-2"><span className="text-teal-600">●</span><span>Sent to <b>{drName}</b> for a {req.mode === 'phone' ? 'phone' : 'video'} call</span></li>
+          : <li className="flex gap-2"><span className="text-teal-600">●</span><span>Sent to <b>{req.sentTo}</b> {req.specialty || ''} doctor{req.sentTo === 1 ? '' : 's'} {reach}</span></li>}
+        <li className="flex gap-2"><span className={seen ? 'text-teal-600' : 'text-slate-300'}>●</span><span>{seen ? <><b>{seen}</b> {seen === 1 ? 'has' : 'have'} seen your request</> : (direct ? 'Not seen yet — the doctor gets a pop-up and an email' : 'Not seen yet — doctors get a pop-up and an email')}</span></li>
+        {declined > 0 && <li className="flex gap-2"><span className="text-amber-500">●</span><span>{direct ? `${drName} can't take it right now` : `${declined} said not now`}</span></li>}
         {widenNote && <li className="flex gap-2"><span className="text-teal-600">●</span><span>{widenNote}</span></li>}
-        <li className="flex gap-2 text-slate-500"><span className="text-slate-300">●</span>
-          <span>{widening ? 'Searching wider…' : maxed ? 'Searched as far as we can — waiting for replies' : `Searching wider in ${Math.floor(nextIn / 60)}:${String(nextIn % 60).padStart(2, '0')}`}</span></li>
+        {!direct && <li className="flex gap-2 text-slate-500"><span className="text-slate-300">●</span>
+          <span>{widening ? 'Searching wider…' : maxed ? 'Searched as far as we can — waiting for replies' : `Searching wider in ${Math.floor(nextIn / 60)}:${String(nextIn % 60).padStart(2, '0')}`}</span></li>}
       </ul>
       <div className="text-left rounded-xl border border-slate-200 p-3 text-sm">
         <div className="text-xs text-slate-500">Your request</div>
@@ -171,7 +186,14 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
         <div className="text-xs text-slate-500">for {req.patientName}</div>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {!maxed && (
+      {direct ? (
+        <div className="space-y-1">
+          <button type="button" className={cn('w-full justify-center', directSaidNo ? 'btn-primary' : 'btn-secondary')} disabled={widening} onClick={askOthers}>
+            {widening && <Loader2 className="w-4 h-4 animate-spin" />} Ask other doctors too
+          </button>
+          <p className="text-[11px] text-slate-500">{directSaidNo ? 'Other doctors who take these consults get your request; the first to accept calls you.' : `Whoever accepts first takes the consult — ${drName} can still accept.`}</p>
+        </div>
+      ) : !maxed && (
         <button type="button" className="btn-secondary w-full justify-center" disabled={widening} onClick={() => { void widen(); }}>
           {widening && <Loader2 className="w-4 h-4 animate-spin" />} Search wider now
         </button>

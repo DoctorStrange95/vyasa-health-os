@@ -4,7 +4,7 @@ import { CalendarClock, Loader2, MapPin, Phone, Stethoscope, Video } from 'lucid
 import { PrintPreview } from '@/components/PrintPreview';
 import { DEFAULT_PAD } from '@/store/usePadStore';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
-import { bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, upiLink, type CareRequest, type PatientProfile, type PaymentDue, type PortalBooking, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
+import { bareDoctorName, bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, upiLink, type CareRequest, type PatientProfile, type PaymentDue, type PortalBooking, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
 import type { VisitRecord } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -170,11 +170,11 @@ export function MyCareRequests({ profileId = null }: { profileId?: string | null
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600"><ModeIcon r={r} /> {modeLabel(r)}</span>
-          <span className="font-semibold text-slate-900">{r.specialty || 'Any doctor'}</span>
+          <span className="font-semibold text-slate-900">{r.directDoctor && r.sentTo <= 1 ? `Dr. ${bareDoctorName(r.directDoctor)}` : r.specialty || 'Any doctor'}</span>
           <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', r.done ? 'bg-slate-100 text-slate-600' : CARE_STATUS[r.status][1])}>{r.done ? 'Consultation done' : CARE_STATUS[r.status][0]}</span>
         </div>
         <div className="text-xs text-slate-600">{r.complaint} · for {r.patientName}</div>
-        {!compact && <div className="text-xs text-slate-500">{dayLabel(r.date)} · {CARE_WINDOWS.find(([w]) => w === r.window)?.[1]}{r.status === 'open' ? ` · sent to ${r.sentTo} doctor${r.sentTo === 1 ? '' : 's'}` : ''}</div>}
+        {!compact && <div className="text-xs text-slate-500">{dayLabel(r.date)} · {CARE_WINDOWS.find(([w]) => w === r.window)?.[1]}{r.status === 'open' ? (r.directDoctor && r.sentTo <= 1 ? ` · waiting for Dr. ${bareDoctorName(r.directDoctor)}` : ` · sent to ${r.sentTo} doctor${r.sentTo === 1 ? '' : 's'}`) : ''}</div>}
         {r.accepted && !compact && (
           <div className="mt-1.5 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2 text-sm">
             <div><b>{r.accepted.doctorName}</b>{r.accepted.specialty ? ` · ${r.accepted.specialty}` : ''} {r.mode === 'phone' ? 'will call you' : r.mode === 'video' ? 'will see you on video' : 'will see you'} at <b>{time12(r.accepted.time)}</b></div>

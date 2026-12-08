@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import {
   CheckCircle, Clock, MapPin, Phone, Mail, Globe,
   Copy, MessageCircle, Loader2, ChevronRight, ChevronLeft,
-  Star, Shield, Calendar, Award, BookOpen, Stethoscope, Users
+  Star, Shield, Calendar, Award, BookOpen, Stethoscope, Users, Video
 } from 'lucide-react';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
@@ -23,6 +23,8 @@ interface DoctorProfile {
   profileSlug: string; profilePhotoUrl: string;
   education: string; services: string; awards: string;
   advancePayment?: boolean; advanceAmount?: number | null; paymentQrUrl?: string;
+  /** Takes phone / video consult requests. */
+  remotePhone?: boolean; remoteVideo?: boolean;
   clinicName: string; clinicAddress: string; clinicPhone: string; clinicEmail: string; timings: string;
   clinics: PublicClinic[];
 }
@@ -309,6 +311,8 @@ export default function DoctorPublicPage() {
   const advanceDue = Boolean(doctor?.advancePayment && doctor?.advanceAmount && doctor?.paymentQrUrl);
   // Online booking is only real when at least one clinic has a published schedule
   const bookingOpen = Boolean(doctor?.acceptingPatients && (doctor?.clinics ?? []).some(c => c.hasSchedule));
+  // No clinic hours yet, but takes phone / video consults: offer that instead.
+  const remoteOk = Boolean(doctor?.acceptingPatients && (doctor?.remotePhone || doctor?.remoteVideo));
 
   // From the details form: go to payment step if the doctor requires an advance,
   // otherwise submit the booking directly.
@@ -422,7 +426,7 @@ export default function DoctorPublicPage() {
               animation: bookingOpen ? 'badge-breathe 3s ease-in-out 0.6s infinite' : 'none',
             }}>
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: bookingOpen ? '#10B981' : doctor.acceptingPatients ? '#F59E0B' : '#EF4444', display: 'inline-block' }} />
-              {bookingOpen ? 'Accepting Patients' : doctor.acceptingPatients ? 'Bookings Opening Soon' : 'Not Accepting'}
+              {bookingOpen ? 'Accepting Patients' : doctor.acceptingPatients ? (remoteOk ? 'Phone & Video Consults' : 'Bookings Opening Soon') : 'Not Accepting'}
             </span>
           </div>
 
@@ -498,8 +502,36 @@ export default function DoctorPublicPage() {
       {/* ─── CONTENT (overlaps hero) ──────────────────────────────────────── */}
       <div style={{ maxWidth: 580, margin: '-64px auto 0', padding: '0 16px 60px', position: 'relative' }}>
 
+        {/* ─── NO CLINIC HOURS, BUT PHONE / VIDEO — request a consult with this doctor ──── */}
+        {doctor.acceptingPatients && !bookingOpen && remoteOk && (
+          <div style={{ background: 'white', borderRadius: 20, padding: '24px 20px', marginBottom: 14, textAlign: 'center', boxShadow: '0 8px 40px rgba(15,32,64,0.15)', animation: 'card-reveal 0.5s cubic-bezier(0.22,1,0.36,1) 0.2s both' }}>
+            <div style={{ width: 52, height: 52, borderRadius: 14, background: '#F0FDFA', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
+              <Video style={{ width: 24, height: 24, color: TEAL }} />
+            </div>
+            <p style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', margin: '0 0 5px' }}>Consult Dr. {bareDoctorName(doctor.name)} from home</p>
+            <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 16px', lineHeight: 1.6 }}>
+              Send your problem and a convenient time. The doctor accepts and {doctor.remoteVideo && doctor.remotePhone ? 'calls you or sends a video link' : doctor.remoteVideo ? 'sends a video link' : 'calls you'}.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: doctor.remotePhone && doctor.remoteVideo ? '1fr 1fr' : '1fr', gap: 10 }}>
+              {doctor.remotePhone && (
+                <Link to={`/patient/ask?mode=phone&doctor=${encodeURIComponent(doctor.profileSlug)}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, background: doctor.remoteVideo ? 'white' : TEAL, color: doctor.remoteVideo ? TEAL : 'white', border: `2px solid ${TEAL}`, borderRadius: 12, padding: '11px 14px', fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>
+                  <Phone style={{ width: 15, height: 15 }} /> Phone consult
+                </Link>
+              )}
+              {doctor.remoteVideo && (
+                <Link to={`/patient/ask?mode=video&doctor=${encodeURIComponent(doctor.profileSlug)}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, background: TEAL, color: 'white', border: `2px solid ${TEAL}`, borderRadius: 12, padding: '11px 14px', fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>
+                  <Video style={{ width: 15, height: 15 }} /> Video consult
+                </Link>
+              )}
+            </div>
+            {!authUser && <p style={{ fontSize: 11, color: '#94a3b8', margin: '12px 0 0' }}>Sign in or create a free Vyasa patient account — takes a minute</p>}
+          </div>
+        )}
+
         {/* ─── NO SCHEDULE YET — accepting flag on but nothing bookable ──── */}
-        {doctor.acceptingPatients && !bookingOpen && (
+        {doctor.acceptingPatients && !bookingOpen && !remoteOk && (
           <div style={{ background: 'white', borderRadius: 20, padding: '24px 20px', marginBottom: 14, textAlign: 'center', boxShadow: '0 8px 40px rgba(15,32,64,0.15)', animation: 'card-reveal 0.5s cubic-bezier(0.22,1,0.36,1) 0.2s both' }}>
             <div style={{ width: 52, height: 52, borderRadius: 14, background: '#FFFBEB', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
               <Calendar style={{ width: 24, height: 24, color: '#D97706' }} />
