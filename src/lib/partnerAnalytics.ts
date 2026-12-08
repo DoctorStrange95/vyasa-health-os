@@ -2,9 +2,11 @@ import { api } from '@/lib/api';
 
 export interface PartnerAnalytics {
   days: number; start: string;
-  byDay: { day: string; received: number; completed: number; sales: number }[];
+  byDay: { day: string; received: number; completed: number; sales: number; counter?: number }[];
   totals: {
     received: number; quoted: number; accepted: number; declined: number; cancelled: number; completed: number; sales: number;
+    /** Counter billing (walk-in sales, not cancelled). */
+    counterBills?: number; counterSales?: number;
     compared: number; comparedWon: number; comparedLost: number;
     replyMinutes: number | null; replyN: number; turnaroundHours: number | null; turnaroundN: number;
   };

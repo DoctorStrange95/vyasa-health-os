@@ -40,7 +40,7 @@ export default function PartnerAnalyticsPage() {
 
   const t = data?.totals;
   const what = lab ? 'bookings' : 'orders';
-  const noOrders = !!data && data.byDay.every(d => !d.received && !d.completed);
+  const noOrders = !!data && data.byDay.every(d => !d.received && !d.completed && !d.counter);
 
   return (
     <div className="space-y-5">
@@ -67,7 +67,9 @@ export default function PartnerAnalyticsPage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Tile label={lab ? 'Bookings received' : 'Orders received'} value={String(t.received)} sub={`${t.declined} declined · ${t.cancelled} cancelled by patient`} />
             <Tile label={lab ? 'Tests done (report sent)' : 'Orders completed'} value={String(t.completed)} />
-            <Tile label={lab ? 'Revenue' : 'Sales'} value={rupees(t.sales)} sub={t.completed ? `Average ${rupees(t.sales / t.completed)} per ${lab ? 'booking' : 'order'}` : 'From completed ' + what} />
+            <Tile label={lab ? 'Revenue' : 'Sales'} value={rupees(t.sales + (t.counterSales ?? 0))}
+              sub={t.counterBills ? `${rupees(t.sales)} from Vyasa orders · ${rupees(t.counterSales ?? 0)} at the counter (${t.counterBills} bills)`
+                : t.completed ? `Average ${rupees(t.sales / t.completed)} per ${lab ? 'booking' : 'order'}` : 'From completed ' + what} />
             <Tile label="Quotes accepted" value={pct(t.accepted, t.quoted)} sub={t.quoted ? `${t.accepted} of ${t.quoted} quotes` : 'No quotes sent yet'} />
             <Tile label="Typical reply time" value={t.replyMinutes != null ? duration(t.replyMinutes) : '—'}
               sub={t.replyN ? `Order to price · ${t.replyN} replies` : 'Counted from today onwards'} tone={t.replyMinutes != null && t.replyMinutes > 60 ? 'warn' : undefined} />
@@ -94,8 +96,8 @@ export default function PartnerAnalyticsPage() {
                 <DayBars data={data.byDay.map(d => ({ day: d.day, value: d.received }))} unit={what} unitOne={lab ? 'booking' : 'order'} />
               </section>
               <section className="card p-4 min-w-0">
-                <h2 className="font-bold text-slate-900 text-sm">{lab ? 'Revenue' : 'Sales'} per day <span className="font-normal text-slate-500">· completed {what}</span></h2>
-                <DayBars data={data.byDay.map(d => ({ day: d.day, value: d.sales }))} unit="" format={rupees} axisFormat={rupeesShort} />
+                <h2 className="font-bold text-slate-900 text-sm">{lab ? 'Revenue' : 'Sales'} per day <span className="font-normal text-slate-500">· {lab ? 'completed bookings' : 'Vyasa orders + counter bills'}</span></h2>
+                <DayBars data={data.byDay.map(d => ({ day: d.day, value: d.sales + (d.counter ?? 0) }))} unit="" format={rupees} axisFormat={rupeesShort} />
               </section>
             </div>
           )}
