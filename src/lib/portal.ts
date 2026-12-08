@@ -206,7 +206,9 @@ export function upiLink(p: PaymentDue): string {
 
 // ─── Orders to pharmacies and labs ───────────────────────────────────────────
 export type OrderKind = 'pharmacy' | 'lab';
-export type OrderStatus = 'sent' | 'quoted' | 'confirmed' | 'ready' | 'out_for_delivery' | 'sample_collected' | 'completed' | 'declined' | 'cancelled';
+export type OrderStatus = 'sent' | 'quoted' | 'confirmed' | 'ready' | 'out_for_delivery' | 'sample_collected' | 'completed' | 'declined' | 'cancelled'
+  /** Sent to several to compare quotes, and the patient chose another. */
+  | 'not_chosen';
 export type Fulfilment = 'pickup' | 'delivery' | 'visit' | 'home_collection';
 export interface OrderItem {
   // medicines
@@ -219,6 +221,10 @@ export interface PartnerOrder {
   visitId: string; profileId: string | null; visitDate: string; doctorName: string;
   items: OrderItem[]; fulfilment: Fulfilment; note: string; address: string; phone: string;
   quoteTotal: number | null; partnerNote: string; slot: string; hasReport: boolean; reportName: string;
+  /** Compare quotes: orders sent together share a group (groupSize = how many). */
+  groupId?: string | null; groupSize?: number;
+  /** With the quote: has / hasn't, one per line of items (null = everything). */
+  quoteItems?: boolean[] | null;
   patient: { name: string; age: number | null; sex: string };
   partner: { id: number; name: string; phone: string; address: string; city: string; hours: string };
   /** Pharmacy's view only: the prescription as the doctor printed it. */
@@ -244,8 +250,28 @@ export const ORDER_STATUS: Record<OrderStatus, [string, string]> = {
   completed: ['Completed', 'bg-slate-100 text-slate-600'],
   declined: ['Declined', 'bg-red-50 text-red-700'],
   cancelled: ['Cancelled', 'bg-slate-100 text-slate-500'],
+  not_chosen: ['Not chosen', 'bg-slate-100 text-slate-500'],
 };
 export const ORDER_OPEN: OrderStatus[] = ['sent', 'quoted', 'confirmed', 'ready', 'out_for_delivery', 'sample_collected'];
+/** The patient picked this one (and it's moving on, or done). */
+export const ORDER_CHOSEN: OrderStatus[] = ['confirmed', 'ready', 'out_for_delivery', 'sample_collected', 'completed'];
+/** Orders sent together to compare quotes, kept together (newest first, as given). */
+export function groupOrders(list: PartnerOrder[]): PartnerOrder[][] {
+  const by = new Map<string, PartnerOrder[]>();
+  for (const o of list) {
+    const k = o.groupId || o.id;
+    const g = by.get(k);
+    if (g) g.push(o); else by.set(k, [o]);
+  }
+  return [...by.values()];
+}
+/** One quote line by line: how many of the order's items the business has. */
+export function quoteCoverage(o: PartnerOrder): { have: number; of: number; missing: string[] } {
+  const of = o.items.length;
+  if (!o.quoteItems || o.quoteItems.length !== of) return { have: of, of, missing: [] };
+  const missing = o.items.filter((_, k) => !o.quoteItems![k]).map(i => (o.kind === 'lab' ? i.name : i.drug) || 'item');
+  return { have: of - missing.length, of, missing };
+}
 /** One line per medicine, as a pharmacist reads it. */
 export const medicineLine = (i: OrderItem) =>
   [i.form, i.drug, i.strength, i.dose, i.route, i.frequency, i.duration && `× ${i.duration}`].filter(Boolean).join(' ');
@@ -262,15 +288,16 @@ export const ordersApi = {
     if (q.pincode) p.set('pincode', q.pincode);
     return api.get<{ requestedTests: string[]; partners: NearbyPartner[] }>(`/portal/partners/nearby?${p.toString()}`);
   },
-  create: (b: { kind: OrderKind; partnerId: number; visitId: string; fulfilment: Fulfilment; address: string; phone: string; note: string }) =>
-    api.post<PartnerOrder>('/portal/orders', b),
+  /** To one business, or up to 3 at once to compare their quotes. */
+  create: (b: { kind: OrderKind; partnerIds: number[]; visitId: string; fulfilment: Fulfilment; address: string; phone: string; note: string }) =>
+    api.post<{ orders: PartnerOrder[] }>('/portal/orders', b),
   mine: () => api.get<PartnerOrder[]>('/portal/orders'),
   confirm: (id: string) => api.post<PartnerOrder>(`/portal/orders/${encodeURIComponent(id)}/confirm`, {}),
   cancel: (id: string) => api.post<PartnerOrder>(`/portal/orders/${encodeURIComponent(id)}/cancel`, {}),
   report: (id: string) => api.get<{ reportDataUrl: string; reportName: string }>(`/portal/orders/${encodeURIComponent(id)}/report`),
   // the pharmacy / lab
   incoming: () => api.get<PartnerOrder[]>('/portal/partner/orders'),
-  respond: (id: string, b: { action: 'quote' | 'decline'; total?: number; note?: string; slot?: string }) =>
+  respond: (id: string, b: { action: 'quote' | 'decline'; total?: number; note?: string; slot?: string; available?: boolean[] }) =>
     api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/respond`, b),
   setStatus: (id: string, status: OrderStatus) => api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/status`, { status }),
   uploadReport: (id: string, dataUrl: string, fileName: string) =>

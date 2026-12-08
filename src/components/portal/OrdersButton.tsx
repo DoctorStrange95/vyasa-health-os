@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Package } from 'lucide-react';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
-import { ORDERS_CHANGED, ORDER_OPEN, ordersApi } from '@/lib/portal';
+import { ORDERS_CHANGED, ORDER_CHOSEN, ORDER_OPEN, groupOrders, ordersApi } from '@/lib/portal';
 
 /**
  * The patient's "Orders" button in the header — the same place on every page,
@@ -17,8 +17,10 @@ export function OrdersButton() {
     let alive = true;
     const load = () => ordersApi.mine().then(r => {
       if (!alive || !Array.isArray(r)) return;
-      setOpen(r.filter(o => ORDER_OPEN.includes(o.status)).length);
-      setWaiting(r.filter(o => o.status === 'quoted').length);
+      // Quotes being compared count as one order.
+      const units = groupOrders(r);
+      setOpen(units.filter(u => u.some(o => ORDER_OPEN.includes(o.status))).length);
+      setWaiting(units.filter(u => u.some(o => o.status === 'quoted') && !u.some(o => ORDER_CHOSEN.includes(o.status))).length);
     }).catch(() => {});
     load();
     const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60_000);

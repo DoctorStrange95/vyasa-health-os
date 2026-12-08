@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Clock, Home, Loader2, LocateFixed, MapPin, Phone } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Home, Loader2, LocateFixed, MapPin, Phone } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
 import {
@@ -8,10 +8,13 @@ import {
   type Fulfilment, type NearbyPartner, type OrderKind, type RecordVisit,
 } from '@/lib/portal';
 
+const MAX = 3;
+
 /**
- * The patient sends a prescription's medicines to a pharmacy, or its tests to
- * a lab: pick a verified one nearby, say how they want it, and send. The
- * pharmacy/lab replies with a price in "My orders".
+ * The patient sends a prescription's medicines to pharmacies, or its tests to
+ * labs: pick up to 3 verified ones nearby, say how they want it, and send.
+ * Each replies with a price (and what it has) in Orders; the patient compares
+ * and confirms one — the others are closed automatically.
  */
 export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
   kind: OrderKind; visit: RecordVisit; defaultPhone: string; onClose: () => void;
@@ -24,13 +27,14 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
-  const [chosen, setChosen] = useState<NearbyPartner | null>(null);
+  const [picked, setPicked] = useState<NearbyPartner[]>([]);
+  const [step, setStep] = useState<'pick' | 'details'>('pick');
   const [fulfilment, setFulfilment] = useState<Fulfilment>(lab ? 'visit' : 'pickup');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState(defaultPhone.replace(/\D/g, '').slice(-10));
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
-  const [sentTo, setSentTo] = useState('');
+  const [sentTo, setSentTo] = useState<string[]>([]);
 
   const search = useCallback(async (q: typeof where) => {
     setLoading(true); setError('');
@@ -66,47 +70,65 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
     setWhere(q); void search(q);
   }
 
-  function choose(p: NearbyPartner) {
-    setChosen(p); setError('');
-    if (!p.homeService) setFulfilment(lab ? 'visit' : 'pickup');
+  const isPicked = (p: NearbyPartner) => picked.some(x => x.id === p.id);
+  function toggle(p: NearbyPartner) {
+    setError('');
+    setPicked(xs => (xs.some(x => x.id === p.id) ? xs.filter(x => x.id !== p.id) : xs.length >= MAX ? xs : [...xs, p]));
   }
+  function next() {
+    // Home delivery / collection only if every chosen one offers it.
+    if (picked.some(p => !p.homeService)) setFulfilment(lab ? 'visit' : 'pickup');
+    setStep('details'); setError('');
+  }
+  const names = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const noHome = picked.filter(p => !p.homeService);
+  const many = lab ? 'labs' : 'pharmacies';
 
   const atHome = fulfilment === 'delivery' || fulfilment === 'home_collection';
   async function send() {
-    if (!chosen) return;
+    if (!picked.length) return;
     if (!/^\d{10}$/.test(phone)) { setError('Enter a 10-digit mobile number'); return; }
     if (atHome && address.trim().length < 8) { setError('Enter the full address, with landmark and pincode'); return; }
     setSending(true); setError('');
     try {
-      await ordersApi.create({ kind, partnerId: chosen.id, visitId: visit.id, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim() });
-      setSentTo(chosen.name);
+      await ordersApi.create({ kind, partnerIds: picked.map(p => p.id), visitId: visit.id, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim() });
+      setSentTo(picked.map(p => p.name));
       window.dispatchEvent(new Event(ORDERS_CHANGED));
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not send'); }
     finally { setSending(false); }
   }
 
-  const title = sentTo ? 'Sent' : lab ? 'Book these tests' : 'Order these medicines';
-  const footer = sentTo
+  const title = sentTo.length ? 'Sent' : lab ? 'Book these tests' : 'Order these medicines';
+  const footer = sentTo.length
     ? <>
         <button type="button" className="btn-secondary" onClick={onClose}>Done</button>
         <Link to="/patient/orders" className="btn-primary" onClick={onClose}>Track in Orders</Link>
       </>
-    : chosen
+    : step === 'details'
       ? <>
-          <button type="button" className="btn-secondary" onClick={() => setChosen(null)}>Back</button>
+          <button type="button" className="btn-secondary" onClick={() => setStep('pick')}>Back</button>
           <button type="button" className="btn-primary" disabled={sending} onClick={send}>
-            {sending && <Loader2 className="w-4 h-4 animate-spin" />} Send to {chosen.name}
+            {sending && <Loader2 className="w-4 h-4 animate-spin" />} {picked.length > 1 ? `Ask ${picked.length} ${many} for quotes` : `Send to ${picked[0]?.name ?? ''}`}
           </button>
         </>
-      : <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>;
+      : <>
+          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-primary" disabled={!picked.length} onClick={next}>
+            {picked.length > 1 ? `Compare ${picked.length} quotes →` : picked.length ? 'Next →' : `Choose ${lab ? 'a lab' : 'a pharmacy'}`}
+          </button>
+        </>;
 
   return (
     <Modal open onClose={onClose} title={title} footer={footer}>
-      {sentTo ? (
+      {sentTo.length ? (
         <div className="text-center py-4 space-y-2">
           <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
-          <p className="font-semibold text-slate-900">Sent to {sentTo}</p>
-          <p className="text-sm text-slate-600">They'll reply with the total price{lab ? ' and a time' : ''}. You'll find it under <b>Orders</b> at the top of every page, and by email.</p>
+          <p className="font-semibold text-slate-900">Sent to {names(sentTo)}</p>
+          <p className="text-sm text-slate-600">
+            {sentTo.length > 1
+              ? <>Each will reply with a price{lab ? ' and a time' : ''} and what they have. Compare them under <b>Orders</b> at the top of every page and choose one — the others are told automatically.</>
+              : <>They'll reply with the total price{lab ? ' and a time' : ''}. You'll find it under <b>Orders</b> at the top of every page, and by email.</>}
+          </p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -118,8 +140,11 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
               : <ul className="space-y-0.5">{visit.drugs.map((d, i) => <li key={i} className="text-slate-800">{medicineLine(d)}</li>)}</ul>}
           </div>
 
-          {!chosen ? (
+          {step === 'pick' ? (
             <>
+              <p className="text-xs text-slate-600 bg-sky-50 border border-sky-100 rounded-lg px-3 py-2">
+                Choose <b>up to {MAX}</b> {many} to compare their prices — you confirm only the one you like.
+              </p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn-secondary btn-sm" onClick={useMyLocation} disabled={locating}>
                   {locating ? <Loader2 className="w-4 h-4 animate-spin" /> : <LocateFixed className="w-4 h-4" />} Near my location
@@ -137,11 +162,18 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
               )}
               {!loading && list && list.length > 0 && (
                 <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-1">
-                  {list.map(p => (
-                    <button key={p.id} type="button" onClick={() => choose(p)}
-                      className="w-full text-left rounded-xl border border-slate-200 hover:border-teal-400 hover:bg-teal-50/40 p-3 transition-colors">
+                  {list.map(p => {
+                    const on = isPicked(p);
+                    const full = !on && picked.length >= MAX;
+                    return (
+                    <button key={p.id} type="button" onClick={() => toggle(p)} aria-pressed={on} disabled={full}
+                      className={cn('w-full text-left rounded-xl border p-3 transition-colors disabled:opacity-50',
+                        on ? 'border-teal-500 bg-teal-50/60 ring-1 ring-teal-400' : 'border-slate-200 hover:border-teal-400 hover:bg-teal-50/40')}>
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
+                        <span className={cn('mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center flex-none', on ? 'bg-teal-600 border-teal-600 text-white' : 'border-slate-300 bg-white')}>
+                          {on && <Check className="w-3.5 h-3.5" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
                           <div className="font-semibold text-slate-900">{p.name}</div>
                           <div className="text-xs text-slate-500 flex items-center gap-1"><MapPin className="w-3 h-3 flex-none" />
                             <span className="truncate">{[p.address, p.city].filter(Boolean).join(', ')}</span></div>
@@ -161,29 +193,38 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
                         </div>
                       )}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
+              {picked.length >= MAX && <p className="text-[11px] text-slate-500">That's {MAX} — untick one to choose another.</p>}
             </>
           ) : (
             <>
-              <div className="rounded-xl border border-teal-300 bg-teal-50/50 p-3">
-                <div className="font-semibold text-slate-900">{chosen.name}</div>
-                <div className="text-xs text-slate-600">{[chosen.address, chosen.city].filter(Boolean).join(', ')}</div>
-                {chosen.phone && <a href={`tel:${chosen.phone}`} className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1 mt-1"><Phone className="w-3 h-3" /> {chosen.phone}</a>}
+              <div className="rounded-xl border border-teal-300 bg-teal-50/50 p-3 space-y-1.5">
+                {picked.length > 1 && <div className="text-xs font-semibold text-teal-800">Asking {picked.length} {many} for quotes</div>}
+                {picked.map(p => (
+                  <div key={p.id} className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900">{p.name}</div>
+                      <div className="text-xs text-slate-600 truncate">{[p.address, p.city].filter(Boolean).join(', ')}</div>
+                    </div>
+                    {p.phone && <a href={`tel:${p.phone}`} className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1 flex-none"><Phone className="w-3 h-3" /> Call</a>}
+                  </div>
+                ))}
               </div>
               <div>
                 <span className="label">How do you want it?</span>
                 <div className="grid grid-cols-2 gap-2">
                   {(lab ? ['visit', 'home_collection'] : ['pickup', 'delivery'] as Fulfilment[]).map(f => {
                     const home = f === 'delivery' || f === 'home_collection';
-                    const off = home && !chosen.homeService;
+                    const off = home && noHome.length > 0;
                     return (
                       <button key={f} type="button" disabled={off} aria-pressed={fulfilment === f} onClick={() => setFulfilment(f as Fulfilment)}
                         className={cn('rounded-xl border p-3 text-sm font-semibold text-left disabled:opacity-40',
                           fulfilment === f ? 'border-teal-500 bg-teal-50 text-teal-900' : 'border-slate-200 text-slate-700')}>
                         {FULFIL_LABEL[f as Fulfilment]}
-                        {off && <span className="block text-[11px] font-normal">Not offered here</span>}
+                        {off && <span className="block text-[11px] font-normal">{picked.length > 1 ? `Not offered by ${names(noHome.map(p => p.name))}` : 'Not offered here'}</span>}
                       </button>
                     );
                   })}
@@ -205,7 +246,7 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
                   <input id="ord-note" className="input" placeholder={lab ? 'e.g. fasting from 8 pm' : 'e.g. generic is fine'} value={note} onChange={e => setNote(e.target.value)} />
                 </div>
               </div>
-              <p className="text-xs text-slate-500">{chosen.name} will see {lab ? 'the tests' : 'this prescription'}, your name, age and phone{atHome ? ' and address' : ''} — nothing else from your records. You pay them directly.</p>
+              <p className="text-xs text-slate-500">{picked.length > 1 ? `These ${picked.length} ${many} each` : picked[0]?.name} will see {lab ? 'the tests' : 'this prescription'}, your name, age and phone{atHome ? ' and address' : ''} — nothing else from your records. You pay {picked.length > 1 ? 'only the one you choose' : 'them'}, directly.</p>
             </>
           )}
           {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}

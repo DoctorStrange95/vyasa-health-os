@@ -9,7 +9,7 @@ import { IssuedPrescription } from './PatientActivity';
 const TABS = [
   { key: 'new', label: 'New', statuses: ['sent'] },
   { key: 'active', label: 'In progress', statuses: ['quoted', 'confirmed', 'ready', 'out_for_delivery', 'sample_collected'] },
-  { key: 'done', label: 'Done', statuses: ['completed', 'declined', 'cancelled'] },
+  { key: 'done', label: 'Done', statuses: ['completed', 'declined', 'cancelled', 'not_chosen'] },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
 
@@ -24,6 +24,7 @@ const PARTNER_STATUS: Record<OrderStatus, [string, string]> = {
   completed: ['Completed', 'bg-slate-100 text-slate-600'],
   declined: ['You declined', 'bg-slate-100 text-slate-500'],
   cancelled: ['Cancelled by the patient', 'bg-slate-100 text-slate-500'],
+  not_chosen: ['Patient chose another quote', 'bg-slate-100 text-slate-500'],
 };
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -74,6 +75,10 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
   const [total, setTotal] = useState(o.quoteTotal != null ? String(o.quoteTotal) : knownTotal ? String(knownTotal) : '');
   const [note, setNote] = useState(o.partnerNote);
   const [slot, setSlot] = useState(o.slot);
+  // What we have, line by line (all by default; untick what's missing).
+  const [have, setHave] = useState<boolean[]>(() => o.items.map((_, k) => o.quoteItems?.[k] ?? true));
+  const quoting = o.status === 'sent' || o.status === 'quoted';
+  const comparing = (o.groupSize ?? 1) > 1;
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [showRx, setShowRx] = useState(false);
@@ -111,7 +116,8 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
   function quote() {
     const n = Number(total);
     if (!total.trim() || !Number.isFinite(n) || n < 0) { setErr('Enter the total price in rupees'); return; }
-    void run('quote', () => ordersApi.respond(o.id, { action: 'quote', total: Math.round(n), note: note.trim(), slot: slot.trim() }));
+    if (!have.some(Boolean)) { setErr('Nothing available? Use “Can’t take it” instead'); return; }
+    void run('quote', () => ordersApi.respond(o.id, { action: 'quote', total: Math.round(n), note: note.trim(), slot: slot.trim(), available: have }));
   }
   function decline() {
     const reason = window.prompt('Why can\'t you take this order? (the patient will see this)', 'Not in stock');
@@ -145,19 +151,47 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
         <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full flex-none text-right', tone)}>{label}</span>
       </div>
 
+      {comparing && quoting && (
+        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-900">
+          The patient is comparing quotes from <b>{o.groupSize} {lab ? 'labs' : 'pharmacies'}</b> — a quick, complete quote has the best chance.
+        </div>
+      )}
+      {o.status === 'quoted' && o.quoteItems && o.quoteItems.some(x => !x) && (
+        <div className="text-xs text-slate-600">Your quote: {o.quoteItems.filter(Boolean).length} of {o.items.length} available.</div>
+      )}
+
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {o.phone && <a href={`tel:${o.phone}`} className="font-semibold text-teal-700 inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5" /> {o.phone}</a>}
         {atHome && o.address && <span className="text-slate-700 inline-flex items-start gap-1"><MapPin className="w-3.5 h-3.5 mt-0.5 flex-none" /> {o.address}</span>}
       </div>
 
       <div className="rounded-lg bg-white border border-slate-200 p-2.5 text-sm">
+        {quoting && <div className="text-[11px] font-semibold text-slate-500 mb-1">Untick anything you can't supply — the patient sees what you have.</div>}
         {lab ? (
           <ul className="space-y-0.5">
             {o.items.map((i, k) => (
-              <li key={k} className="flex justify-between gap-2"><span>{i.name}{i.labTest && i.labTest !== i.name ? <span className="text-xs text-slate-500"> ({i.labTest})</span> : null}</span>
+              <li key={k} className={cn('flex justify-between gap-2', quoting && !have[k] && 'line-through text-slate-400')}>
+                <span className="flex items-center gap-2">
+                  {quoting && <input type="checkbox" className="w-4 h-4" checked={have[k]} aria-label={`Can do ${i.name}`} onChange={e => setHave(h => h.map((x, j) => (j === k ? e.target.checked : x)))} />}
+                  <span>{i.name}{i.labTest && i.labTest !== i.name ? <span className="text-xs text-slate-500"> ({i.labTest})</span> : null}</span>
+                </span>
                 <span className={i.price != null ? 'font-semibold' : 'text-amber-700 text-xs'}>{i.price != null ? `₹${i.price}` : 'not in your list'}</span></li>
             ))}
           </ul>
+        ) : quoting ? (
+          <ul className="space-y-1">{o.items.map((i, k) => {
+            const m = hasStock ? matchStock(i.drug ?? '', stock ?? [])[0] : undefined;
+            return (
+              <li key={k} className="flex items-start gap-2">
+                <input type="checkbox" className="w-4 h-4 mt-0.5 flex-none" checked={have[k]} aria-label={`Have ${i.drug}`} onChange={e => setHave(h => h.map((x, j) => (j === k ? e.target.checked : x)))} />
+                <span className={cn(!have[k] && 'line-through text-slate-400')}>{k + 1}. {medicineLine(i)}{i.instructions ? <span className="text-xs text-slate-500"> — {i.instructions}</span> : null}
+                  {hasStock && (m && m.stock > 0
+                    ? <span className="ml-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">In stock {m.stock}{m.rack ? ` · Rack ${m.rack}` : ''}{m.mrp != null ? ` · ₹${m.mrp}` : ''}</span>
+                    : <span className="ml-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 rounded px-1.5 py-0.5">{m ? `${m.name}: out of stock` : 'not in your stock list'}</span>)}
+                </span>
+              </li>
+            );
+          })}</ul>
         ) : (
           <ol className="list-decimal pl-5 space-y-0.5">{o.items.map((i, k) => {
             const m = hasStock ? matchStock(i.drug ?? '', stock ?? [])[0] : undefined;
