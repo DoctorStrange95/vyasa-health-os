@@ -16,9 +16,19 @@ export interface CrmList {
 }
 export interface CrmDetail {
   person: CrmPerson; stats: { label: string; value: string }[];
+  /** Everything they filled in: registration, qualifications, consults, clinics. Older servers leave it out. */
+  profile?: CrmProfile;
   timeline: { at: string; kind: string; text: string }[];
   notes: { id: number; body: string; at: string; author: string }[];
   followups: { id: number; due: string; note: string; done: boolean; at: string; author: string }[];
+}
+export interface CrmClinic {
+  id: string; name: string; address: string; place: string; phone: string; fee: number | null; pinned: boolean; public: boolean;
+  schedule: { day: number; open: boolean; sessions?: { start: string; end: string }[] }[];
+}
+export interface CrmProfile {
+  sections: { title: string; items: { label: string; value: string; warn?: boolean }[]; text?: string }[];
+  clinics: CrmClinic[]; photoUrl: string; publicUrl: string;
 }
 export interface CrmOverview {
   total: number;

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   Bell, BellRing, CalendarClock, CheckCircle2, FileText, Loader2, LogIn, Mail, MessageCircle,
-  Package, Phone, ShoppingBag, StickyNote, Tag, Trash2, UserPlus, X,
+  ExternalLink, MapPin, Package, Phone, ShoppingBag, StickyNote, Tag, Trash2, UserPlus, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ago, crmApi, ROLE_ONE, STAGE, type CrmDetail, type CrmPerson } from '@/lib/crm';
+import { ago, crmApi, ROLE_ONE, STAGE, type CrmClinic, type CrmDetail, type CrmPerson, type CrmProfile } from '@/lib/crm';
 import { NotifySheet } from './NotifySheet';
 
 const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
@@ -50,6 +50,65 @@ const KIND_ICON: Record<string, typeof LogIn> = {
   visit: FileText, order: Package, bill: ShoppingBag, notify: Bell,
 };
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "Mon–Sat 10:00–13:00, 17:00–20:00 · Sun 10:00–12:00" from a clinic's week. */
+function hoursText(schedule: CrmClinic['schedule']): string {
+  const open = schedule.filter(d => d.open).sort((a, b) => ((a.day + 6) % 7) - ((b.day + 6) % 7));
+  if (!open.length) return '';
+  const times = (d: CrmClinic['schedule'][number]) => (d.sessions ?? []).filter(x => x.start && x.end).map(x => `${x.start}–${x.end}`).join(', ');
+  const groups: { from: number; to: number; t: string }[] = [];
+  for (const d of open) {
+    const t = times(d); const last = groups[groups.length - 1];
+    if (last && last.t === t && (last.to + 1) % 7 === d.day) last.to = d.day; else groups.push({ from: d.day, to: d.day, t });
+  }
+  return groups.map(g => `${DAYS[g.from]}${g.to !== g.from ? `–${DAYS[g.to]}` : ''}${g.t ? ` ${g.t}` : ''}`).join(' · ');
+}
+
+function ProfileDetails({ profile }: { profile: CrmProfile }) {
+  return (
+    <div className="space-y-4">
+      {profile.sections.map(sec => (
+        <section key={sec.title}>
+          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">{sec.title}</h3>
+          <div className="rounded-2xl bg-slate-50 p-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
+            {sec.items.map(it => (
+              <div key={it.label} className="min-w-0">
+                <div className="text-[11px] font-semibold text-slate-500">{it.label}</div>
+                <div className={cn('text-sm font-semibold break-words', it.value ? 'text-slate-900' : it.warn ? 'text-amber-700' : 'text-slate-400')}>{it.value || (it.warn ? 'Not given' : '—')}</div>
+              </div>
+            ))}
+            {sec.text && <p className="col-span-2 text-xs text-slate-600 whitespace-pre-line border-t border-slate-200 pt-2">{sec.text}</p>}
+          </div>
+        </section>
+      ))}
+      {profile.clinics.length > 0 && (
+        <section>
+          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">Clinics · {profile.clinics.length}</h3>
+          <div className="space-y-2">
+            {profile.clinics.map(c => {
+              const hours = hoursText(c.schedule);
+              return (
+                <div key={c.id} className="rounded-2xl border border-slate-200 p-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-slate-900">{c.name || 'Clinic'}</span>
+                    {!c.public && <span className="text-[10px] font-semibold rounded-full bg-slate-100 text-slate-600 px-1.5 py-0.5">Hidden from patients</span>}
+                    {c.fee != null && <span className="text-[11px] text-slate-500">₹{c.fee.toLocaleString('en-IN')}</span>}
+                  </div>
+                  <div className={cn('text-xs mt-0.5 flex items-start gap-1', c.address || c.place ? 'text-slate-600' : 'text-amber-700')}>
+                    <MapPin className="w-3 h-3 mt-0.5 flex-none" /><span>{[c.address, c.place].filter(Boolean).join(', ') || 'No address'}{!c.pinned && <span className="text-amber-700"> · no map pin</span>}</span>
+                  </div>
+                  <div className={cn('text-xs mt-0.5', hours ? 'text-slate-600' : 'text-amber-700')}>🕘 {hours || 'No opening hours — patients can’t book here'}</div>
+                  {c.phone && <div className="text-xs text-slate-500 mt-0.5">📞 {c.phone}</div>}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
 export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const [d, setD] = useState<CrmDetail | null>(null);
   const [error, setError] = useState('');
@@ -83,7 +142,9 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
         ) : p && (
           <div className="p-5 space-y-5">
             <div className="flex items-start gap-3">
-              <div className="w-12 h-12 rounded-full bg-teal-600 text-white flex items-center justify-center font-bold flex-none">{initials(p.name)}</div>
+              {d.profile?.photoUrl
+                ? <img src={d.profile.photoUrl} alt="" className="w-12 h-12 rounded-full object-cover flex-none border border-slate-200" />
+                : <div className="w-12 h-12 rounded-full bg-teal-600 text-white flex items-center justify-center font-bold flex-none">{initials(p.name)}</div>}
               <div className="flex-1 min-w-0">
                 <h2 className="text-lg font-extrabold text-slate-900">{p.name}</h2>
                 <div className="text-sm text-slate-600">{ROLE_ONE[p.group]}{p.group === 'staff' ? ` · ${p.role.replace('_', ' ')}` : ''}{p.business && p.business !== p.name ? ` · ${p.business}` : ''}{p.specialty ? ` · ${p.specialty}` : ''}</div>
@@ -105,6 +166,11 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
               {p.phone && <div>📱 {p.phone}</div>}
               {p.email && <div>✉️ {p.email}</div>}
               {(p.city || p.state) && <div>📍 {[p.city, p.state].filter(Boolean).join(', ')}</div>}
+              {d.profile?.publicUrl && (
+                <a href={d.profile.publicUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:underline">
+                  Public page: {d.profile.publicUrl.replace(/^https:\/\//, '')} <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
 
             {d.stats.length > 0 && (
@@ -114,6 +180,8 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
                 ))}
               </div>
             )}
+
+            {d.profile && <ProfileDetails profile={d.profile} />}
 
             {/* Tags */}
             <section>
