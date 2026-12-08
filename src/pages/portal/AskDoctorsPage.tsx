@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 import { SearchingForDoctor, SendingRequest } from '@/components/portal/SearchingForDoctor';
 import { ComingSoon } from '@/components/portal/ComingSoon';
+import { SearchSelect } from '@/components/ui/SearchSelect';
 import { ApiError } from '@/lib/api';
 
 const istDay = (offset: number) => new Date(Date.now() + 5.5 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
@@ -203,10 +204,8 @@ export default function AskDoctorsPage() {
           </div>
           {!doctorSlug && <div>
             <label className="label">Kind of doctor</label>
-            <select className="input" value={f.specialty} onChange={e => set('specialty', e.target.value)}>
-              <option value="">Any doctor (general physician is fine)</option>
-              {specialties.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
+            <SearchSelect value={f.specialty} onChange={v => set('specialty', v)} options={specialties} ariaLabel="Kind of doctor"
+              anyLabel="Any doctor (general physician is fine)" placeholder="Type e.g. heart, skin, child, Cardiology…" />
           </div>}
           <div>
             <label className="label">Problem</label>

@@ -9,6 +9,7 @@ import { pickActiveProfile } from '@/lib/activeProfile';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 import { ComingSoon } from '@/components/portal/ComingSoon';
+import { SearchSelect } from '@/components/ui/SearchSelect';
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -54,14 +55,10 @@ function FindDoctor({ onPick }: { onPick: (slug: string) => void }) {
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input className="input !pl-9" placeholder="Doctor, speciality or clinic" value={q} onChange={e => setQ(e.target.value)} aria-label="Search doctors" />
         </div>
-        <select className="input" value={specialty} onChange={e => setSpecialty(e.target.value)} aria-label="Speciality">
-          <option value="">All specialities</option>
-          {(data?.filters.specialties ?? []).map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <select className="input" value={city} onChange={e => setCity(e.target.value)} aria-label="City">
-          <option value="">All cities</option>
-          {(data?.filters.cities ?? []).map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+        <SearchSelect className="sm:w-56" value={specialty} onChange={setSpecialty} options={data?.filters.specialties ?? []} ariaLabel="Speciality"
+          anyLabel="All specialities" placeholder="e.g. heart, skin, child…" />
+        <SearchSelect className="sm:w-44" value={city} onChange={setCity} options={data?.filters.cities ?? []} ariaLabel="City"
+          anyLabel="All cities" placeholder="Type a city…" />
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       {!data && !error && <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-teal-500" /></div>}
