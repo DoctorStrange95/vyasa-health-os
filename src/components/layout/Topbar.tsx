@@ -375,7 +375,7 @@ export function Topbar({ title, subtitle }: TopbarProps) {
                     </div>
                     {appNotifs.slice(0, 25).map(n => (
                       <div key={n.id} className={cn('flex items-start border-b border-slate-50 hover:bg-slate-50 transition-colors', !n.read && 'bg-amber-50/40')}>
-                        <Link to={n.link && !/^https?:/.test(n.link) ? n.link : (n.entityType === 'referral' ? '/app/referrals' : n.entityType === 'campaign' ? '#' : '/app/dashboard')}
+                        <Link to={n.link && !/^https?:/.test(n.link) ? n.link : (n.entityType === 'referral' ? '/app/referrals' : (n.entityType === 'campaign' || n.entityType === 'crm') ? '#' : '/app/dashboard')}
                           onClick={e => { setBellOpen(false); if (/^https?:/.test(n.link ?? '')) { e.preventDefault(); window.open(n.link, '_blank', 'noopener'); } }}
                           className="flex-1 min-w-0 block pl-4 pr-1 py-3">
                           <div className="flex items-center justify-between gap-2">

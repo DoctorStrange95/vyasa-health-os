@@ -46,6 +46,8 @@ export const crmApi = {
   setTags: (id: number, tags: string[]) => api.put<{ tags: string[] }>(`/admin/crm/people/${id}/tags`, { tags }),
   addFollowup: (id: number, due: string, note: string) => api.post<CrmDetail['followups'][number]>(`/admin/crm/people/${id}/followups`, { due, note }),
   setFollowupDone: (fid: number, done: boolean) => api.patch<{ ok: true }>(`/admin/crm/followups/${fid}`, { done }),
+  /** A message straight to one person's bell inside Vyasa. */
+  notify: (id: number, m: { title: string; message: string; link: string }) => api.post<{ id: number; at: string }>(`/admin/crm/people/${id}/notify`, m),
   followups: () => api.get<{ id: number; due: string; note: string; userId: number; name: string; role: string; phone: string }[]>('/admin/crm/followups'),
   /** Download the filtered list as a spreadsheet. */
   async exportCsv(f: CrmFilters) {
@@ -137,3 +139,12 @@ export const STARTERS: (CampaignDraft & { key: string; why: string })[] = [
     body: 'Hi {first_name},\n\nIt\'s been a while! Vyasa has new ways to make care simpler. Take a look whenever you\'re ready.',
     ctaLabel: 'Open Vyasa', ctaUrl: 'https://app.vyasaa.com' },
 ];
+
+/** Where a bell message can take each kind of user (pages inside Vyasa). */
+export const NOTIFY_LINKS: Record<RoleGroup, [string, string][]> = {
+  patient: [['/patient/ask', 'Consult a doctor'], ['/patient/book', 'Book a doctor'], ['/patient/records', 'Health records'], ['/patient/orders', 'Orders'], ['/patient', 'Home']],
+  doctor: [['/app/settings?tab=clinics', 'Clinic setup'], ['/app/profile', 'Profile & consults'], ['/app', 'Dashboard']],
+  staff: [['/app', 'Dashboard']],
+  pharmacy: [['/partner/orders', 'Orders'], ['/partner/stock', 'Stock'], ['/partner/billing', 'Billing'], ['/partner/profile', 'Profile'], ['/partner', 'Dashboard']],
+  lab: [['/partner/orders', 'Bookings'], ['/partner/tests', 'Tests & prices'], ['/partner/profile', 'Profile'], ['/partner', 'Dashboard']],
+};

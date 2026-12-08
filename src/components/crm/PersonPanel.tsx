@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react';
 import {
-  BellRing, CalendarClock, CheckCircle2, FileText, Loader2, LogIn, Mail, MessageCircle,
+  Bell, BellRing, CalendarClock, CheckCircle2, FileText, Loader2, LogIn, Mail, MessageCircle,
   Package, Phone, ShoppingBag, StickyNote, Tag, Trash2, UserPlus, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ago, crmApi, ROLE_ONE, STAGE, type CrmDetail, type CrmPerson } from '@/lib/crm';
+import { NotifySheet } from './NotifySheet';
 
 const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const dateLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('') || '?';
 
-export function PersonRow({ p, onOpen }: { p: CrmPerson; onOpen: () => void }) {
+export function PersonRow({ p, onOpen, onNotify }: { p: CrmPerson; onOpen: () => void; onNotify?: () => void }) {
   const [stage, tone] = STAGE[p.stage];
   return (
-    <button type="button" onClick={onOpen} className="w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-slate-50">
+    <div className="flex items-stretch hover:bg-slate-50">
+    <button type="button" onClick={onOpen} className="flex-1 min-w-0 text-left px-4 py-3 flex items-start gap-3">
       <div className="w-9 h-9 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center text-xs font-bold flex-none">{initials(p.name)}</div>
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -33,12 +35,19 @@ export function PersonRow({ p, onOpen }: { p: CrmPerson; onOpen: () => void }) {
         <div>Active {ago(p.lastLogin)}</div>
       </div>
     </button>
+    {onNotify && (
+      <button type="button" onClick={onNotify} title={`Message ${p.name} in the bell`} aria-label={`Notify ${p.name}`}
+        className="self-center mr-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-700 hover:border-teal-300 hover:bg-teal-50">
+        <Bell className="w-3.5 h-3.5" /><span className="hidden md:inline">Notify</span>
+      </button>
+    )}
+    </div>
   );
 }
 
 const KIND_ICON: Record<string, typeof LogIn> = {
   joined: UserPlus, approved: CheckCircle2, login: LogIn, email: Mail, booking: CalendarClock, request: CalendarClock,
-  visit: FileText, order: Package, bill: ShoppingBag,
+  visit: FileText, order: Package, bill: ShoppingBag, notify: Bell,
 };
 
 export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
@@ -48,6 +57,7 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
   const [tagInput, setTagInput] = useState('');
   const [fu, setFu] = useState({ due: todayIst(), note: '' });
   const [busy, setBusy] = useState('');
+  const [notifying, setNotifying] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -85,6 +95,7 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
               <button type="button" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400" onClick={onClose} aria-label="Close"><X className="w-5 h-5" /></button>
             </div>
 
+            <button type="button" className="btn-primary w-full justify-center" onClick={() => setNotifying(true)}><Bell className="w-4 h-4" /> Send a message to their bell</button>
             <div className="grid grid-cols-3 gap-2">
               <a href={phone ? `tel:${phone}` : undefined} className={cn('btn-secondary btn-sm justify-center', !phone && 'opacity-40 pointer-events-none')}><Phone className="w-4 h-4" /> Call</a>
               <a href={wa || undefined} target="_blank" rel="noreferrer" className={cn('btn-secondary btn-sm justify-center', !wa && 'opacity-40 pointer-events-none')}><MessageCircle className="w-4 h-4" /> WhatsApp</a>
@@ -176,6 +187,12 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
           </div>
         )}
       </div>
+      {notifying && p && (
+        <div onClick={e => e.stopPropagation()}>
+          <NotifySheet person={p} onClose={() => setNotifying(false)}
+            onSent={title => setD(x => x && { ...x, timeline: [{ at: new Date().toISOString(), kind: 'notify', text: `Messaged in the bell: ${title}` }, ...x.timeline] })} />
+        </div>
+      )}
     </div>
   );
 }

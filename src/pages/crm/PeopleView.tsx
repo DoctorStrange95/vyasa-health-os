@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BellRing, ChevronLeft, ChevronRight, Download, Loader2, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { crmApi, ROLE_LABEL, STAGE, type CrmFilters, type CrmList, type RoleGroup, type Stage } from '@/lib/crm';
+import { crmApi, ROLE_LABEL, STAGE, type CrmFilters, type CrmList, type CrmPerson, type RoleGroup, type Stage } from '@/lib/crm';
 import { PersonPanel, PersonRow } from '@/components/crm/PersonPanel';
+import { NotifySheet } from '@/components/crm/NotifySheet';
 
 const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const dateLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -22,6 +23,7 @@ export default function PeopleView() {
   const [data, setData] = useState<CrmList | null>(null);
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<number | null>(null);
+  const [notifyFor, setNotifyFor] = useState<CrmPerson | null>(null);
   const [due, setDue] = useState<Awaited<ReturnType<typeof crmApi.followups>>>([]);
   const [exporting, setExporting] = useState(false);
   const [reload, setReload] = useState(0);
@@ -148,7 +150,7 @@ export default function PeopleView() {
               </div>
               {data.people.length === 0 && <p className="text-sm text-slate-500 text-center py-10">Nobody matches.</p>}
               <div className="divide-y divide-slate-100">
-                {data.people.map(p => <PersonRow key={p.id} p={p} onOpen={() => setOpenId(p.id)} />)}
+                {data.people.map(p => <PersonRow key={p.id} p={p} onOpen={() => setOpenId(p.id)} onNotify={() => setNotifyFor(p)} />)}
               </div>
               {pages > 1 && (
                 <div className="px-4 py-2.5 border-t border-slate-100 flex items-center justify-between text-sm">
@@ -163,6 +165,7 @@ export default function PeopleView() {
       </div>
 
       {openId != null && <PersonPanel id={openId} onClose={() => setOpenId(null)} onChanged={() => setReload(n => n + 1)} />}
+      {notifyFor && <NotifySheet person={notifyFor} onClose={() => setNotifyFor(null)} />}
     </div>
   );
 }

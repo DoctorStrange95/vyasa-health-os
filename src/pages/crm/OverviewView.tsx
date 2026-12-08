@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BellRing, CheckCircle2, FlaskConical, Loader2, Pill, Stethoscope, UserRound, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { crmApi, ROLE_LABEL, STAGE, type CrmOverview, type RoleGroup, type Stage } from '@/lib/crm';
+import { crmApi, ROLE_LABEL, STAGE, type CrmOverview, type CrmPerson, type RoleGroup, type Stage } from '@/lib/crm';
 import { DayBars } from '@/components/portal/DayBars';
 import { PersonPanel, PersonRow } from '@/components/crm/PersonPanel';
+import { NotifySheet } from '@/components/crm/NotifySheet';
 
 const ROLE_ICON: Record<RoleGroup, typeof Users> = { patient: UserRound, doctor: Stethoscope, staff: Users, pharmacy: Pill, lab: FlaskConical };
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
@@ -14,6 +15,7 @@ export default function OverviewView() {
   const [d, setD] = useState<CrmOverview | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<number | null>(null);
+  const [notifyFor, setNotifyFor] = useState<CrmPerson | null>(null);
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let alive = true;
@@ -99,11 +101,12 @@ export default function OverviewView() {
           <Link to="/crm/people" className="text-sm font-semibold text-teal-700 inline-flex items-center gap-1">Everyone <ArrowRight className="w-4 h-4" /></Link>
         </div>
         <div className="divide-y divide-slate-100 border-t border-slate-100">
-          {d.latest.map(p => <PersonRow key={p.id} p={p} onOpen={() => setOpen(p.id)} />)}
+          {d.latest.map(p => <PersonRow key={p.id} p={p} onOpen={() => setOpen(p.id)} onNotify={() => setNotifyFor(p)} />)}
         </div>
       </section>
 
       {open != null && <PersonPanel id={open} onClose={() => setOpen(null)} onChanged={() => setReload(n => n + 1)} />}
+      {notifyFor && <NotifySheet person={notifyFor} onClose={() => setNotifyFor(null)} />}
     </div>
   );
 }
