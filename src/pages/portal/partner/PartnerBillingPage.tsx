@@ -6,9 +6,11 @@ import { usePartner } from '@/lib/partnerContext';
 import { itemTitle, stockApi, type StockItem } from '@/lib/stock';
 import { BarcodeScanner } from '@/components/portal/BarcodeScanner';
 import {
-  counterApi, GST_RATES, money, PAY_MODES, previewTotals, printBill,
+  counterApi, GST_RATES, money, PAY_MODES, previewTotals,
   type Bill, type BillSettings, type DraftLine, type PayMode,
 } from '@/lib/counterBill';
+import { printCounterBill } from '@/lib/printCounterBill';
+import { canBluetooth, canSerial, connectBluetooth, connectSerial, savedMethod, saveMethod, type PrintMethod } from '@/lib/directPrinter';
 
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const unexpiredQty = (i: StockItem) => i.batches.filter(b => !b.expiry || b.expiry >= today()).reduce((t, b) => t + b.qty, 0);
@@ -67,7 +69,7 @@ export default function PartnerBillingPage() {
         : <BillsList settings={settings} onChanged={reloadStock} />)}
       {showSettings && settings && (
         <SettingsModal settings={settings} onClose={() => setShowSettings(false)} onSaved={s => { setSettings(s); setShowSettings(false); }}
-          onTestPrint={s => printBill(sampleBill(s), partner, s)} />
+          onTestPrint={s => printCounterBill(sampleBill(s), partner, s)} />
       )}
     </div>
   );
@@ -130,7 +132,7 @@ function NewBill({ stock, settings, onSaved }: { stock: StockItem[]; settings: B
         paymentMode: mode, received: received === '' ? null : Number(received),
       });
       setLast(bill);
-      if (print) printBill(bill, partner, settings);
+      if (print) void printCounterBill(bill, partner, settings).then(msg => { if (msg) setError(msg); });
       setLines([]); setCustomer({ name: '', phone: '', doctor: '' }); setReceived(''); setMode('cash');
       onSaved();
       search.current?.focus();
@@ -151,7 +153,7 @@ function NewBill({ stock, settings, onSaved }: { stock: StockItem[]; settings: B
         {last && (
           <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm text-emerald-900 flex flex-wrap items-center gap-2">
             <CheckCircle2 className="w-4 h-4" /> <b>{last.number}</b> saved · ₹{money(last.total)}
-            <button type="button" className="ml-auto btn-secondary btn-sm" onClick={() => printBill(last, partner, settings)}><Printer className="w-3.5 h-3.5" /> Print again</button>
+            <button type="button" className="ml-auto btn-secondary btn-sm" onClick={() => { void printCounterBill(last, partner, settings).then(msg => { if (msg) setError(msg); }); }}><Printer className="w-3.5 h-3.5" /> Print again</button>
             <button type="button" className="p-1 text-emerald-700" aria-label="Dismiss" onClick={() => setLast(null)}><X className="w-4 h-4" /></button>
           </div>
         )}
@@ -201,7 +203,7 @@ function NewBill({ stock, settings, onSaved }: { stock: StockItem[]; settings: B
         {lines.length === 0 ? (
           <div className="py-10 text-center text-sm text-slate-500">
             <ReceiptText className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-            Scan or search to add medicines. <span className="hidden sm:inline">A USB barcode scanner works straight away.</span>
+            Scan or search to add medicines. <span className="hidden sm:inline">A USB or Bluetooth barcode scanner works straight away.</span>
           </div>
         ) : (
           <div className="divide-y divide-slate-100 -mx-1">
@@ -376,7 +378,7 @@ function BillsList({ settings, onChanged }: { settings: BillSettings; onChanged:
               </div>
             </div>
             <div className="text-sm font-black text-slate-900 tabular-nums">₹{money(b.total)}</div>
-            <button type="button" className="btn-secondary btn-sm" onClick={() => printBill(b, partner, settings)}><Printer className="w-3.5 h-3.5" /> Print</button>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => { void printCounterBill(b, partner, settings).then(msg => { if (msg) setError(msg); }); }}><Printer className="w-3.5 h-3.5" /> Print</button>
             {!b.voidedAt && <button type="button" className="btn-ghost btn-sm text-red-600" onClick={() => { setVoiding(b); setReason(''); }}>Cancel</button>}
           </div>
         ))}
@@ -402,11 +404,28 @@ function BillsList({ settings, onChanged }: { settings: BillSettings; onChanged:
 
 // ─── Settings ────────────────────────────────────────────────────────────────
 function SettingsModal({ settings, onClose, onSaved, onTestPrint }: {
-  settings: BillSettings; onClose: () => void; onSaved: (s: BillSettings) => void; onTestPrint: (s: BillSettings) => void;
+  settings: BillSettings; onClose: () => void; onSaved: (s: BillSettings) => void; onTestPrint: (s: BillSettings) => Promise<string | null>;
 }) {
   const [s, setS] = useState(settings);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // The printer is chosen per device (this counter PC / this phone).
+  const [printer, setPrinter] = useState(savedMethod);
+  const [connecting, setConnecting] = useState(false);
+  const [note, setNote] = useState('');
+  async function choose(m: PrintMethod) {
+    setNote('');
+    if (m === 'dialog') { saveMethod('dialog'); setPrinter({ method: 'dialog', name: '' }); return; }
+    setConnecting(true);
+    try {
+      const name = m === 'bluetooth' ? await connectBluetooth() : await connectSerial();
+      setPrinter({ method: m, name });
+      setNote(`Connected to ${name}. Press “Test print”.`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '';
+      setNote(/cancel|chosen|selected/i.test(msg) ? 'No printer chosen.' : msg || 'Could not connect to the printer');
+    } finally { setConnecting(false); }
+  }
   async function save() {
     setBusy(true); setError('');
     try { onSaved(await counterApi.saveSettings(s)); } catch (e) { setError(e instanceof Error ? e.message : 'Could not save'); }
@@ -415,7 +434,7 @@ function SettingsModal({ settings, onClose, onSaved, onTestPrint }: {
   return (
     <Modal open onClose={onClose} title="Bill settings"
       footer={<>
-        <button type="button" className="btn-secondary mr-auto" onClick={() => onTestPrint(s)}><Printer className="w-4 h-4" /> Test print</button>
+        <button type="button" className="btn-secondary mr-auto" onClick={() => { setNote(''); void onTestPrint(s).then(m => setNote(m ?? (printer.method === 'dialog' ? '' : 'Sent to the printer.'))); }}><Printer className="w-4 h-4" /> Test print</button>
         <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
         <button type="button" className="btn-primary" disabled={busy} onClick={() => { void save(); }}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} Save</button>
       </>}>
@@ -430,7 +449,28 @@ function SettingsModal({ settings, onClose, onSaved, onTestPrint }: {
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-slate-500 mt-1.5">Bills print through this device's print dialog — choose your printer there once (and set its paper size); after that it remembers. Use “Test print” to check.</p>
+        </div>
+        <div>
+          <span className="label">Printer on this device</span>
+          <div className="space-y-1.5">
+            {([
+              ['dialog', 'Print dialog — any printer', 'USB / Wi-Fi printers and printers installed on this computer. Choose it once in the dialog.', true],
+              ['bluetooth', 'Bluetooth receipt printer — direct', 'One tap, no dialog. Chrome on Android or a computer; the printer must support Bluetooth LE.', canBluetooth()],
+              ['serial', 'Receipt printer on this computer — direct', 'USB-serial printers, or a Bluetooth printer already paired in the computer’s settings. Chrome on a computer.', canSerial()],
+            ] as const).filter(([, , , ok]) => ok).map(([k, l, h]) => (
+              <button key={k} type="button" aria-pressed={printer.method === k} disabled={connecting} onClick={() => { void choose(k); }}
+                className={cn('w-full rounded-xl border p-2.5 text-left', printer.method === k ? 'border-teal-500 bg-teal-50' : 'border-slate-200')}>
+                <div className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                  {l}
+                  {printer.method === k && k !== 'dialog' && printer.name && <span className="text-[11px] font-semibold text-teal-700 bg-white rounded-full px-2 py-0.5 border border-teal-200">{printer.name}</span>}
+                </div>
+                <div className="text-[11px] text-slate-500">{h}</div>
+              </button>
+            ))}
+          </div>
+          {connecting && <p className="text-xs text-slate-500 mt-1.5 flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Choose the printer in the window that opened…</p>}
+          {note && <p className="text-xs text-slate-700 bg-slate-50 rounded-lg px-2.5 py-1.5 mt-1.5">{note}</p>}
+          {printer.method !== 'dialog' && <p className="text-[11px] text-slate-500 mt-1">Paper: set 58 mm or 80 mm above to match the roll. If the printer can't be reached, the print dialog opens instead.</p>}
         </div>
         <label className="flex items-center justify-between gap-3 text-sm">Print automatically after saving
           <input type="checkbox" className="w-4 h-4" checked={s.autoPrint} onChange={e => setS(x => ({ ...x, autoPrint: e.target.checked }))} /></label>
