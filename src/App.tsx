@@ -72,6 +72,7 @@ const PartnerProfilePage = lazyPage(() => import('@/pages/portal/partner/Partner
 const PartnerTestsPage = lazyPage(() => import('@/pages/portal/partner/PartnerTestsPage'));
 const PartnerStockPage = lazyPage(() => import('@/pages/portal/partner/PartnerStockPage'));
 const PartnerIndentsPage = lazyPage(() => import('@/pages/portal/partner/PartnerIndentsPage'));
+const PartnerAnalyticsPage = lazyPage(() => import('@/pages/portal/partner/PartnerAnalyticsPage'));
 const BookDoctorPage = lazyPage(() => import('@/pages/portal/BookDoctorPage'));
 const AskDoctorsPage = lazyPage(() => import('@/pages/portal/AskDoctorsPage'));
 
@@ -252,6 +253,7 @@ export default function App() {
             <Route path="stock" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerStockPage /></Suspense>} />
             <Route path="indents" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerIndentsPage /></Suspense>} />
             <Route path="tests" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerTestsPage /></Suspense>} />
+            <Route path="analytics" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerAnalyticsPage /></Suspense>} />
           </Route>
 
           <Route path="/app" element={<StaffOnly><RequireAuth><AppLayout /></RequireAuth></StaffOnly>}>
