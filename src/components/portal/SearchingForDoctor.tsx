@@ -23,6 +23,11 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
   const [maxed, setMaxed] = useState(false);
   const [widenNote, setWidenNote] = useState('');
   const [confirming, setConfirming] = useState(false);
+  // Few doctors nearby: also ask video doctors (a linked request).
+  const [pair, setPair] = useState<CareRequest | null>(null);
+  const [pairConsent, setPairConsent] = useState(false);
+  const [pairBusy, setPairBusy] = useState(false);
+  const [pairError, setPairError] = useState('');
   const open = req.status === 'open';
   // Asked one doctor by name: no automatic widening — the patient chooses to ask others.
   const [direct, setDirect] = useState(!!initial.directDoctor);
@@ -73,6 +78,14 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
     const p = setInterval(refresh, 4000);
     return () => { clearInterval(t); clearInterval(p); };
   }, [open, initial.createdAt, refresh, widen]);
+
+  async function alsoRemote(mode: 'phone' | 'video') {
+    if (!pairConsent) { setPairError('Tick the box to agree to a phone / video consultation'); return; }
+    setPairBusy(true); setPairError('');
+    try { const p = await careApi.alsoRemote(req.id, mode); setPair(p); setReq(r => ({ ...r, pairId: p.id })); }
+    catch (e) { setPairError(e instanceof Error ? e.message : 'Could not ask other doctors'); }
+    finally { setPairBusy(false); }
+  }
 
   // Two taps (Cancel request → Yes, cancel) instead of a browser pop-up, which
   // some phone browsers block silently.
@@ -136,6 +149,17 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
     );
   }
 
+  if (!open && req.pairAccepted && req.pairId) {
+    return (
+      <div className="card p-6 text-center space-y-3">
+        <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+        <h2 className="text-lg font-extrabold text-slate-900">{req.mode === 'phone' || req.mode === 'video' ? 'A doctor near you accepted' : 'A doctor accepted your phone / video request'}</h2>
+        <p className="text-sm text-slate-600">So this request was closed — you only need one doctor.</p>
+        <Link to={`/patient/ask?watch=${req.pairId}`} className="btn-primary inline-flex">See the doctor and time</Link>
+      </div>
+    );
+  }
+
   if (!open) {
     return (
       <div className="card p-6 text-center space-y-3">
@@ -156,6 +180,9 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
   const remote = req.mode === 'phone' || req.mode === 'video';
   const reach = remote ? `who take ${req.mode === 'phone' ? 'phone' : 'video'} consults` : req.byDistance && req.radiusKm ? `within ${req.radiusKm} km` : req.area ? `in ${req.area}` : 'near you';
   const directSaidNo = direct && declined > 0;
+  // Clinic visit with few doctors on Vyasa nearby: offer video doctors as well.
+  const few = !remote && !direct && req.sentTo < 3;
+  const pairId = pair?.id ?? req.pairId ?? null;
   return (
     <div className="card p-6 text-center space-y-5">
       <div className="relative mx-auto h-44 w-44 flex items-center justify-center" aria-hidden="true">
@@ -180,6 +207,36 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
         {!direct && <li className="flex gap-2 text-slate-500"><span className="text-slate-300">●</span>
           <span>{widening ? 'Searching wider…' : maxed ? 'Searched as far as we can — waiting for replies' : `Searching wider in ${Math.floor(nextIn / 60)}:${String(nextIn % 60).padStart(2, '0')}`}</span></li>}
       </ul>
+      {pairId ? (
+        <div className="text-left rounded-xl border border-teal-200 bg-teal-50/60 p-3 text-sm flex items-center gap-3">
+          <Video className="w-5 h-5 text-teal-700 flex-none" />
+          <div className="flex-1 min-w-0">
+            <div className="font-semibold text-slate-900">Also asking {pair?.mode === 'phone' ? 'phone' : pair ? 'video' : 'phone / video'} doctors{pair ? ` · sent to ${pair.sentTo}` : ''}</div>
+            <div className="text-xs text-slate-600">Whoever accepts first — nearby or online — gets it; the other request closes by itself.</div>
+          </div>
+          <Link to={`/patient/ask?watch=${pairId}`} className="text-xs font-semibold text-teal-700 whitespace-nowrap">Live status</Link>
+        </div>
+      ) : few && (
+        <div className="text-left rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm space-y-2">
+          <div className="font-semibold text-amber-900">
+            Only {req.sentTo} doctor{req.sentTo === 1 ? '' : 's'} near you {req.sentTo === 1 ? 'is' : 'are'} on Vyasa so far.
+          </div>
+          <p className="text-xs text-amber-900">Ask doctors across India by phone or video too — whoever accepts first, nearby or online, gets it, and the other request closes by itself.</p>
+          <label className="flex gap-2 items-start text-xs text-slate-700">
+            <input type="checkbox" className="mt-0.5" checked={pairConsent} onChange={e => { setPairConsent(e.target.checked); setPairError(''); }} />
+            <span>I agree to consult by phone or video if such a doctor accepts. The doctor may ask me to visit in person if needed.</span>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn-secondary justify-center" disabled={pairBusy} onClick={() => { void alsoRemote('phone'); }}>
+              {pairBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Phone className="w-4 h-4" />} Phone call
+            </button>
+            <button type="button" className="btn-primary justify-center" disabled={pairBusy} onClick={() => { void alsoRemote('video'); }}>
+              {pairBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Video className="w-4 h-4" />} Video call
+            </button>
+          </div>
+          {pairError && <p className="text-xs text-red-600">{pairError}</p>}
+        </div>
+      )}
       <div className="text-left rounded-xl border border-slate-200 p-3 text-sm">
         <div className="text-xs text-slate-500">Your request</div>
         <div className="font-semibold text-slate-900">{req.complaint}</div>
@@ -201,7 +258,7 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
       {maxed && <Link to="/patient/book" className="btn-secondary w-full justify-center">Choose a doctor yourself</Link>}
       {confirming ? (
         <div className="rounded-xl border border-red-200 bg-red-50 p-3 space-y-2">
-          <p className="text-sm font-semibold text-red-800">Stop searching and withdraw this request?</p>
+          <p className="text-sm font-semibold text-red-800">Stop searching and withdraw this request{pairId ? ' — and the linked phone / video one' : ''}?</p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className="btn-secondary justify-center" disabled={busy} onClick={() => setConfirming(false)}>Keep searching</button>
             <button type="button" className="btn-primary justify-center !bg-red-600 hover:!bg-red-700 !border-red-600" disabled={busy} onClick={() => { void cancel(); }}>

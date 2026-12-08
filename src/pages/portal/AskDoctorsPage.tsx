@@ -139,7 +139,7 @@ export default function AskDoctorsPage() {
     return (
       <div className="min-h-screen bg-slate-50">
         <PortalHeader subtitle="Patient account" />
-        <main className="max-w-md mx-auto px-4 py-6"><SearchingForDoctor initial={sent} /></main>
+        <main className="max-w-md mx-auto px-4 py-6"><SearchingForDoctor key={sent.id} initial={sent} /></main>
       </div>
     );
   }
