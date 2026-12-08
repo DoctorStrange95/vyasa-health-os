@@ -2,6 +2,8 @@ import { useState, useMemo, useEffect } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, UserPlus, Stethoscope, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppStore } from '@/store/useAppStore';
+import { usePatientFileCounts } from '@/hooks/usePatientFileCounts';
+import { FilesBadge } from '@/components/patient/FilesBadge';
 import { ConsultPayment } from '@/components/ConsultPayment';
 import { cn, localDate } from '@/lib/utils';
 import type { AppointmentEntry, AppointmentStatus } from '@/types';
@@ -40,6 +42,8 @@ const STATUS_STYLES: Record<AppointmentStatus, { label: string; chip: string; do
 
 export default function SchedulerPage() {
   const { appointments, updateAppointment, openQuickRegister, showToast, patients, refreshAppointments } = useAppStore();
+  // Reports patients sent before their visit (📎 on each row).
+  const fileCounts = usePatientFileCounts(appointments.map(a => a.patientId));
   const clinics = useClinicLocations();
   const user = useAuthStore(st => st.user);
   const [selectedClinicId, setSelectedClinicId] = useState<string>('all');
@@ -223,6 +227,9 @@ export default function SchedulerPage() {
                             )}
                             {apt.consultationType === 'phone' && <span className="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded">📞 Phone consult</span>}
                             {apt.consultationType === 'video' && <span className="text-[10px] font-bold text-violet-800 bg-violet-100 px-1.5 py-0.5 rounded">🎥 Video consult</span>}
+                            {apt.patientId && fileCounts[apt.patientId] && (
+                              <FilesBadge patientId={apt.patientId} name={apt.patientName} count={fileCounts[apt.patientId].count} fresh={fileCounts[apt.patientId].fresh} />
+                            )}
                           </div>
                           <div className="text-xs text-slate-500 mt-0.5 truncate">{apt.reason}</div>
                           {/* Payment summary */}

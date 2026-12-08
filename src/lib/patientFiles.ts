@@ -50,6 +50,8 @@ export const patientFilesApi = {
   // the doctor
   forPatient: (patientId: string) => api.get<DoctorFile[]>(`/patient-files?patientId=${encodeURIComponent(patientId)}`),
   doctorLink: (id: string) => api.get<{ url: string }>(`/patient-files/${encodeURIComponent(id)}/link`),
+  /** Per patient: how many files, and how many I haven't opened. */
+  counts: (patientIds: string[]) => api.get<Record<string, { count: number; fresh: number }>>(`/patient-files/counts?patientIds=${encodeURIComponent(patientIds.join(','))}`),
 };
 
 /** Open a file in a new tab. The tab opens first (pop-up blockers), then gets the short-lived link. */

@@ -15,6 +15,8 @@ import { cn, localDate } from '@/lib/utils';
 import { api, isApiEnabled } from '@/lib/api';
 import type { AppointmentEntry, QueueEntry } from '@/types';
 import { tempMrn } from '@/lib/mrn';
+import { usePatientFileCounts } from '@/hooks/usePatientFileCounts';
+import { FilesBadge } from '@/components/patient/FilesBadge';
 
 // ─── Today's Clinic Widget ─────────────────────────────────────────────────────
 
@@ -242,6 +244,8 @@ export default function DashboardPage() {
     .filter(a => a.date === todayStr && a.status !== 'cancelled')
     .sort((a, b) => a.time > b.time ? 1 : -1);
   const upcomingCount = appointments.filter(a => a.date >= todayStr && a.status === 'scheduled').length;
+  // Reports patients sent before their visit (📎 on each row).
+  const fileCounts = usePatientFileCounts(todayAppointments.map(a => a.patientId));
 
   // Patient IDs tied to today's appointments (so we don't show them twice in OPD Queue)
   const aptLinkedPatientIds = new Set<string>();
@@ -447,6 +451,9 @@ export default function DashboardPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>{apt.patientName}</span>
                         {apt.patientAge && <span style={{ fontSize: 12, color: '#6b7280' }}>{apt.patientAge}y</span>}
+                        {apt.patientId && fileCounts[apt.patientId] && (
+                          <FilesBadge patientId={apt.patientId} name={apt.patientName} count={fileCounts[apt.patientId].count} fresh={fileCounts[apt.patientId].fresh} />
+                        )}
                         {apt.patientGender && <span style={{ fontSize: 12, color: '#9ca3af' }}>· {apt.patientGender === 'M' ? 'Male' : 'Female'}</span>}
                         {apt.consultationType === 'video' && (
                           <span style={{ background: '#eef2ff', color: '#6366f1', border: '1px solid #c7d2fe', borderRadius: 20, padding: '1px 7px', fontSize: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
