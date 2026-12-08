@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   Eye, EyeOff, Loader2, ShieldCheck, X, Clock, ChevronRight,
@@ -12,30 +12,9 @@ import { useAppStore } from '@/store/useAppStore';
 import { trackEvent } from '@/lib/api';
 import { INDIAN_MEDICAL_COUNCILS } from '@/lib/medicalCouncils';
 import type { Role } from '@/types';
+import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
 
 // ─── Static data ──────────────────────────────────────────────────────────────
-
-const SPECIALTY_GROUPS: { label: string; options: string[] }[] = [
-  { label: 'Allopathy — General & Internal Medicine', options: ['General Medicine','Internal Medicine','Family Medicine / General Practice','Geriatrics','Occupational Medicine','Aviation Medicine','Sports Medicine'] },
-  { label: 'Allopathy — Cardiology & Chest', options: ['Cardiology','Interventional Cardiology','Cardiac Electrophysiology','Cardiothoracic Surgery','Pulmonology / Respiratory Medicine','Sleep Medicine','Thoracic Surgery'] },
-  { label: 'Allopathy — Neurosciences', options: ['Neurology','Neurosurgery','Neuropsychiatry','Epileptology','Stroke Medicine'] },
-  { label: 'Allopathy — Gastroenterology & Liver', options: ['Gastroenterology','Hepatology','Colorectal Surgery','Surgical Gastroenterology'] },
-  { label: 'Allopathy — Kidneys & Urology', options: ['Nephrology','Urology','Andrology','Renal Transplant Surgery'] },
-  { label: 'Allopathy — Oncology', options: ['Medical Oncology','Surgical Oncology','Radiation Oncology','Haematology & BMT','Gynaecological Oncology','Paediatric Oncology'] },
-  { label: 'Allopathy — Endocrine & Metabolism', options: ['Endocrinology & Diabetes','Obesity & Metabolic Medicine','Thyroid Surgery'] },
-  { label: 'Allopathy — Musculoskeletal', options: ['Orthopaedics & Traumatology','Arthroscopy & Sports Medicine','Spine Surgery','Rheumatology','Physical Medicine & Rehabilitation','Hand Surgery'] },
-  { label: 'Allopathy — Obstetrics, Gynaecology', options: ['Obstetrics & Gynaecology','Maternal-Fetal Medicine','Reproductive Medicine & IVF','Urogynaecology','Laparoscopic Gynaecology'] },
-  { label: 'Allopathy — Paediatrics & Neonatology', options: ['Paediatrics','Neonatology','Paediatric Surgery','Paediatric Neurology','Paediatric Cardiology','Developmental Paediatrics'] },
-  { label: 'Allopathy — Surgery', options: ['General Surgery','Laparoscopic & Minimally Invasive Surgery','Vascular Surgery','Plastic & Reconstructive Surgery','Trauma Surgery','Bariatric Surgery'] },
-  { label: 'Allopathy — Critical Care & Emergency', options: ['Critical Care Medicine','Emergency Medicine','Anaesthesiology','Pain Management','Palliative Care & Hospice'] },
-  { label: 'Allopathy — Skin, Eye & ENT', options: ['Dermatology','Dermatosurgery','Ophthalmology','ENT (Otorhinolaryngology)','Head & Neck Surgery'] },
-  { label: 'Allopathy — Mental Health', options: ['Psychiatry','Addiction Medicine','Child & Adolescent Psychiatry'] },
-  { label: 'Allopathy — Diagnostics', options: ['Radiology & Imaging','Interventional Radiology','Nuclear Medicine','Pathology & Lab Medicine','Microbiology','Forensic Medicine','Community Medicine / Public Health'] },
-  { label: 'AYUSH', options: ['Ayurveda','Yoga & Naturopathy','Unani','Siddha','Homeopathy'] },
-  { label: 'Dental', options: ['General Dentistry','Orthodontics','Oral & Maxillofacial Surgery','Paediatric Dentistry','Periodontology','Endodontics','Prosthodontics & Implantology'] },
-  { label: 'Nursing', options: ['General Nursing & Midwifery','Critical Care Nursing','Paediatric Nursing','Psychiatric Nursing','Oncology Nursing','Neonatal Nursing','Cardiac Care Nursing'] },
-  { label: 'Allied Health', options: ['Physiotherapy','Occupational Therapy','Speech & Language Therapy','Dietetics & Clinical Nutrition','Clinical Psychology','Pharmacy / Clinical Pharmacology','Medical Laboratory Technology','Radiography & Imaging Technology'] },
-];
 
 const STATES = [
   'Andhra Pradesh','Assam','Bihar','Chhattisgarh','Delhi','Goa','Gujarat',
@@ -76,51 +55,6 @@ const GOOGLE_SVG = (
 );
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
-
-function SpecialtyCombobox({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
-  const [query, setQuery] = useState('');
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function h(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setQuery(''); }
-    }
-    document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
-  }, []);
-
-  const all = SPECIALTY_GROUPS.flatMap(g => g.options);
-  const filtered = query.trim() ? all.filter(s => s.toLowerCase().includes(query.toLowerCase())) : all;
-  const borderColor = error ? '#f87171' : '#e2e8f0';
-
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <input
-        type="text" autoComplete="off"
-        value={open ? query : value}
-        placeholder={value || 'Type to search specialty…'}
-        onFocus={() => { setOpen(true); setQuery(''); }}
-        onChange={e => { setQuery(e.target.value); onChange(''); }}
-        style={{ width: '100%', border: `1.5px solid ${borderColor}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', color: '#1e293b' }}
-      />
-      {open && (
-        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 200, background: 'white', border: '1.5px solid #e2e8f0', borderRadius: 10, boxShadow: '0 8px 28px rgba(0,0,0,0.13)', maxHeight: 220, overflowY: 'auto', marginTop: 4 }}>
-          {filtered.length === 0
-            ? <div style={{ padding: '12px 14px', fontSize: 13, color: '#94a3b8' }}>No matches</div>
-            : filtered.map(s => (
-              <div key={s}
-                onMouseDown={e => { e.preventDefault(); onChange(s); setOpen(false); setQuery(''); }}
-                style={{ padding: '9px 14px', fontSize: 13, cursor: 'pointer', color: '#1e293b' }}
-                onMouseOver={e => (e.currentTarget.style.background = '#f0fdfa')}
-                onMouseOut={e => (e.currentTarget.style.background = 'white')}
-              >{s}</div>
-            ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function FormField({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
@@ -302,7 +236,7 @@ export default function LoginPage() {
   function validateGReg() {
     const e: Record<string, string> = {};
     if (!gRegForm.name.trim())                                         e.name = 'Required';
-    if (!gRegForm.specialty)                                           e.specialty = 'Required';
+    if (!gRegForm.specialty.trim())                                    e.specialty = 'Required';
     if (!gRegForm.degrees.trim())                                      e.degrees = 'Required';
     if (!gRegForm.phone || gRegForm.phone.replace(/\D/g,'').length < 10) e.phone = 'Enter a valid 10-digit number';
     if (!gRegForm.medicalCouncil)                                      e.medicalCouncil = 'Required';
@@ -326,7 +260,7 @@ export default function LoginPage() {
     try {
       await completeGoogleRegister({
         name: gRegForm.name, email: googleNewUser.email,
-        specialty: gRegForm.specialty, degrees: gRegForm.degrees,
+        specialty: gRegForm.specialty.trim(), degrees: gRegForm.degrees,
         phone: gRegForm.phone,
         medicalCouncil: gRegForm.medicalCouncil === 'other' ? gRegForm.otherCouncil : gRegForm.medicalCouncil,
         licenseNumber: gRegForm.licenseNumber,
@@ -672,7 +606,8 @@ export default function LoginPage() {
               <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px' }}>Professional Details</div>
                 <FormField label="Specialty *" error={gRegErrors.specialty}>
-                  <SpecialtyCombobox value={gRegForm.specialty} onChange={v => gSet('specialty', v)} error={gRegErrors.specialty} />
+                  <SpecialtyCombobox value={gRegForm.specialty} onChange={v => gSet('specialty', v)} error={gRegErrors.specialty}
+                    inputStyle={{ width: '100%', border: `1.5px solid ${gRegErrors.specialty ? '#f87171' : '#e2e8f0'}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', color: '#1e293b' }} />
                 </FormField>
                 <FormField label="Degrees / Qualifications *" error={gRegErrors.degrees}>
                   <input type="text" value={gRegForm.degrees} onChange={e => gSet('degrees', e.target.value)}

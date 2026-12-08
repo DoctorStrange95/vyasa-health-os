@@ -1,103 +1,11 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, ArrowLeft, CheckCircle2, ChevronRight, Stethoscope, Building2, Link2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { INDIAN_MEDICAL_COUNCILS } from '@/lib/medicalCouncils';
+import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
 
 type Mode = 'choose' | 'doctor' | 'hospital';
-
-const SPECIALTY_GROUPS: { label: string; options: string[] }[] = [
-  { label: 'Allopathy — General & Internal Medicine', options: [
-    'General Medicine', 'Internal Medicine', 'Family Medicine / General Practice',
-    'Geriatrics', 'Occupational Medicine', 'Aviation Medicine', 'Sports Medicine',
-  ]},
-  { label: 'Allopathy — Cardiology & Chest', options: [
-    'Cardiology', 'Interventional Cardiology', 'Cardiac Electrophysiology',
-    'Cardiothoracic Surgery', 'Pulmonology / Respiratory Medicine',
-    'Sleep Medicine', 'Thoracic Surgery',
-  ]},
-  { label: 'Allopathy — Neurosciences', options: [
-    'Neurology', 'Neurosurgery', 'Neuropsychiatry', 'Epileptology', 'Stroke Medicine',
-  ]},
-  { label: 'Allopathy — Gastroenterology & Liver', options: [
-    'Gastroenterology', 'Hepatology', 'Colorectal Surgery', 'Surgical Gastroenterology',
-  ]},
-  { label: 'Allopathy — Kidneys & Urology', options: [
-    'Nephrology', 'Urology', 'Andrology', 'Renal Transplant Surgery',
-  ]},
-  { label: 'Allopathy — Oncology', options: [
-    'Medical Oncology', 'Surgical Oncology', 'Radiation Oncology',
-    'Haematology & BMT', 'Gynaecological Oncology', 'Paediatric Oncology',
-  ]},
-  { label: 'Allopathy — Endocrine & Metabolism', options: [
-    'Endocrinology & Diabetes', 'Obesity & Metabolic Medicine', 'Thyroid Surgery',
-  ]},
-  { label: 'Allopathy — Musculoskeletal', options: [
-    'Orthopaedics & Traumatology', 'Arthroscopy & Sports Medicine', 'Spine Surgery',
-    'Rheumatology', 'Physical Medicine & Rehabilitation', 'Hand Surgery',
-  ]},
-  { label: 'Allopathy — Obstetrics, Gynaecology & Reproductive Medicine', options: [
-    'Obstetrics & Gynaecology', 'Maternal-Fetal Medicine', 'Reproductive Medicine & IVF',
-    'Urogynaecology', 'Laparoscopic Gynaecology',
-  ]},
-  { label: 'Allopathy — Paediatrics & Neonatology', options: [
-    'Paediatrics', 'Neonatology', 'Paediatric Surgery', 'Paediatric Neurology',
-    'Paediatric Cardiology', 'Paediatric Haematology-Oncology', 'Developmental Paediatrics',
-  ]},
-  { label: 'Allopathy — Surgery', options: [
-    'General Surgery', 'Laparoscopic & Minimally Invasive Surgery', 'Vascular Surgery',
-    'Plastic & Reconstructive Surgery', 'Burns & Wound Care', 'Transplant Surgery',
-    'Trauma Surgery', 'Bariatric Surgery',
-  ]},
-  { label: 'Allopathy — Critical Care & Emergency', options: [
-    'Critical Care Medicine', 'Emergency Medicine', 'Anaesthesiology',
-    'Pain Management', 'Palliative Care & Hospice',
-  ]},
-  { label: 'Allopathy — Skin, Eye & ENT', options: [
-    'Dermatology', 'Dermatosurgery', 'Venereology & STD',
-    'Ophthalmology', 'Vitreoretinal Surgery',
-    'ENT (Otorhinolaryngology)', 'Head & Neck Surgery',
-  ]},
-  { label: 'Allopathy — Mental Health', options: [
-    'Psychiatry', 'Addiction Medicine', 'Child & Adolescent Psychiatry', 'Liaison Psychiatry',
-  ]},
-  { label: 'Allopathy — Diagnostics & Support', options: [
-    'Radiology & Imaging', 'Interventional Radiology', 'Nuclear Medicine',
-    'Pathology & Lab Medicine', 'Transfusion Medicine', 'Microbiology',
-    'Biochemistry', 'Forensic Medicine', 'Community Medicine / Public Health',
-  ]},
-  { label: 'Allopathy — Other Specialties', options: [
-    'Immunology & Allergy', 'Infectious Diseases & HIV Medicine', 'Haematology',
-    'Transplant Medicine', 'Hyperbaric Medicine',
-  ]},
-  { label: 'AYUSH', options: [
-    'Ayurveda', 'Yoga & Naturopathy', 'Unani', 'Siddha', 'Homeopathy',
-    'Panchakarma (Ayurveda)', 'Ksharasutra (Ayurvedic Surgery)',
-  ]},
-  { label: 'Dental', options: [
-    'General Dentistry', 'Orthodontics & Dentofacial Orthopaedics',
-    'Oral & Maxillofacial Surgery', 'Paediatric Dentistry', 'Periodontology',
-    'Endodontics', 'Prosthodontics & Implantology',
-    'Oral Medicine & Radiology', 'Oral Pathology & Microbiology',
-    'Public Health Dentistry', 'Cosmetic Dentistry',
-  ]},
-  { label: 'Nursing', options: [
-    'General Nursing & Midwifery', 'Critical Care Nursing', 'Paediatric Nursing',
-    'Psychiatric & Mental Health Nursing', 'Community Health Nursing',
-    'Oncology Nursing', 'Neonatal Nursing', 'Cardiac Care Nursing',
-    'Nurse Practitioner / Advanced Practice Nursing',
-  ]},
-  { label: 'Allied Health & Paramedical', options: [
-    'Physiotherapy & Rehabilitation', 'Occupational Therapy',
-    'Speech & Language Therapy', 'Dietetics & Clinical Nutrition',
-    'Clinical Psychology', 'Medical Social Work', 'Audiology & Hearing Sciences',
-    'Optometry & Vision Science', 'Pharmacy / Clinical Pharmacology',
-    'Medical Laboratory Technology', 'Radiography & Imaging Technology',
-    'Operation Theatre Technology', 'Perfusion Technology',
-    'Cardiac Technology', 'Respiratory Therapy',
-    'Prosthetics & Orthotics', 'Health Information Management',
-  ]},
-];
 
 const HOSPITAL_TYPES = [
   'Private Hospital', 'Government Hospital', 'Trust / Charitable Hospital',
@@ -113,54 +21,6 @@ const STATES = [
   'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand',
   'West Bengal',
 ];
-
-function SpecialtyCombobox({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
-  const [query, setQuery] = useState('');
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setQuery(''); }
-    }
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const allOptions = SPECIALTY_GROUPS.flatMap(g => g.options);
-  const filtered = query.trim()
-    ? allOptions.filter(s => s.toLowerCase().includes(query.toLowerCase()))
-    : allOptions;
-
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <input
-        type="text"
-        autoComplete="off"
-        className={cn('input', error && 'border-red-400')}
-        value={open ? query : value}
-        placeholder={value || 'Type to search specialty…'}
-        onFocus={() => { setOpen(true); setQuery(''); }}
-        onChange={e => { setQuery(e.target.value); onChange(''); }}
-      />
-      {open && (
-        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 200, background: 'white', border: '1.5px solid #e2e8f0', borderRadius: 10, boxShadow: '0 8px 28px rgba(0,0,0,0.13)', maxHeight: 240, overflowY: 'auto', marginTop: 4 }}>
-          {filtered.length === 0
-            ? <div style={{ padding: '12px 14px', fontSize: 13, color: '#94a3b8' }}>No matches</div>
-            : filtered.map(s => (
-              <div key={s}
-                onMouseDown={e => { e.preventDefault(); onChange(s); setOpen(false); setQuery(''); }}
-                style={{ padding: '9px 14px', fontSize: 13, cursor: 'pointer', color: '#1e293b', background: s === value ? '#f0fdfa' : 'white' }}
-                onMouseOver={e => (e.currentTarget.style.background = '#f0fdfa')}
-                onMouseOut={e => (e.currentTarget.style.background = s === value ? '#f0fdfa' : 'white')}
-              >{s}</div>
-            ))
-          }
-        </div>
-      )}
-    </div>
-  );
-}
 
 export default function RegisterPage() {
   const [mode, setMode] = useState<Mode>('doctor');
@@ -310,7 +170,7 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailClean)) e.email = 'Enter a valid email address';
     if (phoneDigits.length < 10)                         e.phone = 'Enter a valid 10-digit number';
     else if (phoneDigits.length > 15)                    e.phone = 'Phone number too long';
-    if (!form.specialty)                                 e.specialty = 'Required';
+    if (!form.specialty.trim())                          e.specialty = 'Required';
     if (!form.degrees.trim())                            e.degrees = 'Required';
     else if (form.degrees.trim().length > 200)           e.degrees = 'Too long (max 200 chars)';
     if (!form.medicalCouncil)                            e.medicalCouncil = 'Required';
@@ -338,7 +198,7 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
         name: form.name.trim(),
         email: form.email.trim().toLowerCase(),
         phone: form.phone.replace(/\D/g, '').slice(0, 15),
-        specialty: form.specialty,
+        specialty: form.specialty.trim(),
         degrees: form.degrees.trim(),
         password: form.password,
         medicalCouncil: form.medicalCouncil === 'other' ? form.otherCouncil.trim() : form.medicalCouncil,
@@ -404,7 +264,7 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
         <div className="card p-4 space-y-4">
           <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Professional Details</h3>
           <Field label="Specialty *" error={errors.specialty}>
-            <SpecialtyCombobox value={form.specialty} onChange={v => set('specialty', v)} error={errors.specialty} />
+            <SpecialtyCombobox inputClassName="input" value={form.specialty} onChange={v => set('specialty', v)} error={errors.specialty} />
           </Field>
           <Field label="Degrees / Qualifications *" error={errors.degrees}>
             <input className={cn('input', errors.degrees && 'border-red-400')} placeholder="e.g. MBBS, MD" value={form.degrees} onChange={e => set('degrees', e.target.value)} />
