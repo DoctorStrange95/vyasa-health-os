@@ -13,6 +13,7 @@ import { FeedbackTab } from './FeedbackTab';
 import { PartnerApplicationsTab } from './PartnerApplicationsTab';
 import { DataHealthTab } from './DataHealthTab';
 import { ClinicalInsightsTab } from './ClinicalInsightsTab';
+import { ClinicNudgeCard } from './ClinicNudgeCard';
 
 interface AdminUser {
   id: number; name: string; email: string; role: string;
@@ -1810,6 +1811,9 @@ export default function SuperAdminPage() {
       {/* ── DOCTORS STATS TAB ── */}
       {mainTab === 'doctors' && (
         <>
+          {/* Doctors nearby patients can't find yet — remind them once */}
+          <ClinicNudgeCard />
+
           {/* Summary bar */}
           {realDoctors.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
