@@ -8,6 +8,7 @@ import {
 import { pickActiveProfile } from '@/lib/activeProfile';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
+import { ComingSoon } from '@/components/portal/ComingSoon';
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -64,7 +65,13 @@ function FindDoctor({ onPick }: { onPick: (slug: string) => void }) {
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       {!data && !error && <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-teal-500" /></div>}
-      {data && data.doctors.length === 0 && <p className="text-sm text-slate-500 text-center py-8">No doctors match. Try another speciality or city.</p>}
+      {data && data.doctors.length === 0 && (
+        <ComingSoon what={`${specialty ? `${specialty} ` : ''}doctors${q.trim() ? ` matching “${q.trim()}”` : ''}`} place={city} inviteUrl="https://app.vyasaa.com/register">
+          <p className="font-semibold text-slate-800">Meanwhile, you can:</p>
+          <Link to="/patient/ask?mode=video" className="btn-primary w-full justify-center">Consult by video — doctors across India</Link>
+          {(q || city || specialty) && <button type="button" className="btn-secondary w-full justify-center" onClick={() => { setQ(''); setCity(''); setSpecialty(''); }}>Show all doctors</button>}
+        </ComingSoon>
+      )}
       <div className="space-y-2">
         {data?.doctors.map(d => (
           <button key={d.id} type="button" onClick={() => onPick(d.profileSlug)} disabled={!d.bookingOpen}

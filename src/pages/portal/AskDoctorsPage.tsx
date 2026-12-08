@@ -9,6 +9,8 @@ import { pickActiveProfile } from '@/lib/activeProfile';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 import { SearchingForDoctor, SendingRequest } from '@/components/portal/SearchingForDoctor';
+import { ComingSoon } from '@/components/portal/ComingSoon';
+import { ApiError } from '@/lib/api';
 
 const istDay = (offset: number) => new Date(Date.now() + 5.5 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -24,6 +26,8 @@ export default function AskDoctorsPage() {
   const [place, setPlace] = useState<{ label: string; at: string; accuracy: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // No doctor on Vyasa matched: "coming soon" with other ways to get care.
+  const [none, setNone] = useState(false);
   const [sent, setSent] = useState<CareRequest | null>(null);
   const [chosenMode, setMode] = useState<CareMode>(() => (['phone', 'video'].includes(new URLSearchParams(location.search).get('mode') ?? '') ? new URLSearchParams(location.search).get('mode') as CareMode : 'clinic'));
   const [consent, setConsent] = useState(false);
@@ -107,7 +111,7 @@ export default function AskDoctorsPage() {
     if (remote && !consent) { setError('Please tick the consent for a phone / video consultation'); return; }
     if (f.window === 'now' && f.date !== istDay(0)) { setError('"Now" is for today — choose Today, or another time'); return; }
     // Straight to the searching screen; back to the form only if it fails.
-    setError(''); setBusy(true); window.scrollTo({ top: 0 });
+    setError(''); setNone(false); setBusy(true); window.scrollTo({ top: 0 });
     try {
       setSent(await careApi.create({
         mode, teleConsent: remote ? consent : undefined, doctorSlug: doctorSlug || undefined,
@@ -116,7 +120,8 @@ export default function AskDoctorsPage() {
         radiusKm: f.radiusKm, maxFee: f.maxFee === '' ? null : Number(f.maxFee),
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not send the request');
+      if (e instanceof ApiError && e.status === 404 && !doctorSlug) setNone(true);
+      else setError(e instanceof Error ? e.message : 'Could not send the request');
       setTimeout(() => document.getElementById('ask-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
     } finally { setBusy(false); }
   }
@@ -280,6 +285,26 @@ export default function AskDoctorsPage() {
         )}
 
         {error && <p id="ask-error" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+        {none && (
+          <div id="ask-error">
+            <ComingSoon what={`${f.specialty ? `${f.specialty} ` : ''}doctors${remote ? ` taking ${mode} consults` : ''}`}
+              place={remote ? '' : f.city.trim() || f.pincode || place?.label || ''}
+              inviteUrl="https://app.vyasaa.com/register">
+              <p className="font-semibold text-slate-800">Meanwhile, you can:</p>
+              {!remote && (
+                <button type="button" className="btn-primary w-full justify-center" onClick={() => { setMode('video'); setNone(false); if (f.window === 'any' && f.date === istDay(0)) set('window', 'now'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+                  <Video className="w-4 h-4" /> Consult by video — doctors across India
+                </button>
+              )}
+              {f.specialty && (
+                <button type="button" className="btn-secondary w-full justify-center" onClick={() => { set('specialty', ''); setNone(false); }}>
+                  Ask any doctor instead of a {f.specialty}
+                </button>
+              )}
+              {!remote && <p>Or try a larger distance under “Within”.</p>}
+            </ComingSoon>
+          </div>
+        )}
         <button type="button" className="btn-primary w-full justify-center" disabled={busy || directUnavailable || (!!doctorSlug && !doctor)} onClick={send}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {doctorSlug ? `Send to ${drName} — ${mode === 'phone' ? 'phone' : 'video'} call` : remote ? `Find a doctor for a ${mode === 'phone' ? 'phone' : 'video'} call` : 'Send to nearby doctors'}
         </button>

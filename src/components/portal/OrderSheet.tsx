@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, CheckCircle2, Clock, Home, Loader2, LocateFixed, MapPin, Phone } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
+import { ComingSoon } from './ComingSoon';
 import { cn } from '@/lib/utils';
 import {
   FULFIL_LABEL, ORDERS_CHANGED, medicineLine, ordersApi,
@@ -24,6 +25,7 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
   const [cityInput, setCityInput] = useState('');
   const [list, setList] = useState<NearbyPartner[] | null>(null);
   const [tests, setTests] = useState<string[]>([]);
+  const [place, setPlace] = useState('');
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
@@ -40,7 +42,7 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
     setLoading(true); setError('');
     try {
       const r = await ordersApi.nearby({ kind, visitId: visit.id, ...q });
-      setList(r.partners); setTests(r.requestedTests);
+      setList(r.partners); setTests(r.requestedTests); setPlace(r.place ?? '');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not search'); setList([]); }
     finally { setLoading(false); }
   }, [kind, visit.id]);
@@ -49,7 +51,7 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
   useEffect(() => {
     let alive = true;
     ordersApi.nearby({ kind, visitId: visit.id })
-      .then(r => { if (alive) { setList(r.partners); setTests(r.requestedTests); } })
+      .then(r => { if (alive) { setList(r.partners); setTests(r.requestedTests); setPlace(r.place ?? ''); } })
       .catch(e => { if (alive) { setError(e instanceof Error ? e.message : 'Could not search'); setList([]); } });
     return () => { alive = false; };
   }, [kind, visit.id]);
@@ -111,7 +113,9 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
             {sending && <Loader2 className="w-4 h-4 animate-spin" />} {picked.length > 1 ? `Ask ${picked.length} ${many} for quotes` : `Send to ${picked[0]?.name ?? ''}`}
           </button>
         </>
-      : <>
+      : list && list.length === 0
+        ? <button type="button" className="btn-secondary" onClick={onClose}>Close</button>
+        : <>
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
           <button type="button" className="btn-primary" disabled={!picked.length} onClick={next}>
             {picked.length > 1 ? `Compare ${picked.length} quotes →` : picked.length ? 'Next →' : `Choose ${lab ? 'a lab' : 'a pharmacy'}`}
@@ -156,9 +160,12 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
               </div>
               {(loading || list === null) && <div className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
               {!loading && list && list.length === 0 && (
-                <p className="text-sm text-slate-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  No verified {lab ? 'labs' : 'pharmacies'} found {where.lat != null ? 'near your location' : where.city || where.pincode ? `for “${where.city || where.pincode}”` : 'in your city'} yet. Try another city or pincode.
-                </p>
+                <ComingSoon what={many} place={where.lat != null ? '' : where.city || where.pincode || place}
+                  onNotify={() => ordersApi.notifyMe({ kind, ...where })}
+                  inviteUrl={`https://app.vyasaa.com/signup/${kind}`}>
+                  <p><b>Meanwhile:</b> close this and tap <b>View</b> on the prescription — show it on your phone or print it at any {lab ? 'lab' : 'pharmacy'}.</p>
+                  <p>Or search another city or pincode above.</p>
+                </ComingSoon>
               )}
               {!loading && list && list.length > 0 && (
                 <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-1">

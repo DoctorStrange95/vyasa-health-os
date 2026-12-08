@@ -286,12 +286,14 @@ export const ordersApi = {
     if (q.lat != null && q.lng != null) { p.set('lat', String(q.lat)); p.set('lng', String(q.lng)); }
     if (q.city) p.set('city', q.city);
     if (q.pincode) p.set('pincode', q.pincode);
-    return api.get<{ requestedTests: string[]; partners: NearbyPartner[] }>(`/portal/partners/nearby?${p.toString()}`);
+    return api.get<{ requestedTests: string[]; partners: NearbyPartner[]; place?: string }>(`/portal/partners/nearby?${p.toString()}`);
   },
   /** To one business, or up to 3 at once to compare their quotes. */
   create: (b: { kind: OrderKind; partnerIds: number[]; visitId: string; fulfilment: Fulfilment; address: string; phone: string; note: string }) =>
     api.post<{ orders: PartnerOrder[] }>('/portal/orders', b),
   mine: () => api.get<PartnerOrder[]>('/portal/orders'),
+  /** None near me yet — email me when one joins. */
+  notifyMe: (b: { kind: OrderKind; lat?: number; lng?: number; city?: string; pincode?: string }) => api.post<{ ok: true }>('/portal/waitlist', b),
   confirm: (id: string) => api.post<PartnerOrder>(`/portal/orders/${encodeURIComponent(id)}/confirm`, {}),
   cancel: (id: string) => api.post<PartnerOrder>(`/portal/orders/${encodeURIComponent(id)}/cancel`, {}),
   report: (id: string) => api.get<{ reportDataUrl: string; reportName: string }>(`/portal/orders/${encodeURIComponent(id)}/report`),
