@@ -1,9 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Users, UserCheck, Clock, ShieldCheck, Search, RefreshCw,
-  Loader2, CheckCircle2, XCircle, CalendarClock, Activity, ClipboardList, X, Trash2,
-  Stethoscope, TrendingUp, CalendarCheck, BarChart2, ChevronDown, ChevronRight,
-  Mail, Send, Eye, Plus, Edit2, FileText, Ban, Building2, MessageSquare,
+  Users, UserCheck, Clock, ShieldCheck, Search, RefreshCw, Loader2, CheckCircle2, XCircle, CalendarClock, Activity, ClipboardList, X, Trash2, Stethoscope, TrendingUp, CalendarCheck, BarChart2, ChevronDown, ChevronRight, Mail, Send, Eye, Plus, Edit2, FileText, Ban, Building2, MessageSquare, UserPlus
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -14,6 +11,7 @@ import { PartnerApplicationsTab } from './PartnerApplicationsTab';
 import { DataHealthTab } from './DataHealthTab';
 import { ClinicalInsightsTab } from './ClinicalInsightsTab';
 import { ClinicNudgeCard } from './ClinicNudgeCard';
+import { PatientEnrolmentTab } from './PatientEnrolmentTab';
 
 interface AdminUser {
   id: number; name: string; email: string; role: string;
@@ -120,7 +118,7 @@ interface ClinicOverview {
 }
 
 type Filter = 'pending' | 'all' | 'approved' | 'rejected';
-type MainTab = 'health' | 'clinical' | 'insights' | 'feedback' | 'partners' | 'users' | 'doctors' | 'staff' | 'templates' | 'activity';
+type MainTab = 'health' | 'clinical' | 'insights' | 'feedback' | 'partners' | 'patients' | 'users' | 'doctors' | 'staff' | 'templates' | 'activity';
 type DoctorFilter = 'all' | 'active' | 'inactive' | 'dormant';
 
 // Clinic / polyclinic staff & invitees — everyone who is NOT a solo doctor,
@@ -1573,6 +1571,13 @@ export default function SuperAdminPage() {
             <MessageSquare className="w-4 h-4" /> Feedback
           </button>
           <button
+            onClick={() => setMainTab('patients')}
+            className={cn('py-2 px-5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2',
+              mainTab === 'patients' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700')}
+          >
+            <UserPlus className="w-4 h-4" /> Patients
+          </button>
+          <button
             onClick={() => setMainTab('partners')}
             className={cn('py-2 px-5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2',
               mainTab === 'partners' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700')}
@@ -1640,6 +1645,7 @@ export default function SuperAdminPage() {
       {mainTab === 'health' && <DataHealthTab />}
       {mainTab === 'clinical' && <ClinicalInsightsTab />}
       {mainTab === 'feedback' && <FeedbackTab />}
+      {mainTab === 'patients' && <PatientEnrolmentTab />}
 
       {/* ── PARTNER APPLICATIONS TAB ── */}
       {mainTab === 'partners' && <PartnerApplicationsTab />}
