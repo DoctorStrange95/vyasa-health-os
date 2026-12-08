@@ -7,10 +7,12 @@ function barPath(x: number, y: number, w: number, h: number) {
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
 }
 /** 0, a round middle, a round top that covers the max. */
-function ticks(max: number): number[] {
+function ticks(max: number, whole: boolean): number[] {
   if (max <= 0) return [0, 1];
-  const raw = max / 2;
+  const raw = whole ? Math.max(1, Math.ceil(max / 2)) : max / 2;
   const p = 10 ** Math.floor(Math.log10(raw));
+  // Small counts: the exact whole step (0 · 3 · 6), not a jump to 0 · 5 · 10.
+  if (whole && raw <= 10) return [0, raw, raw * 2];
   const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw) ?? raw;
   return [0, step, step * 2];
 }
@@ -39,7 +41,7 @@ export function DayBars({ data, format = String, axisFormat, unit, unitOne, heig
   const left = 44, bottom = 22, top = 8;
   const plotW = width - left - 4, plotH = height - top - bottom;
   const max = Math.max(...data.map(d => d.value), 0);
-  const tk = ticks(max);
+  const tk = ticks(max, data.every(d => Number.isInteger(d.value)));
   const yMax = tk[tk.length - 1] || 1;
   const step = plotW / Math.max(1, data.length);
   const barW = Math.max(2, Math.min(28, step - 2)); // ≥2px surface gap between bars

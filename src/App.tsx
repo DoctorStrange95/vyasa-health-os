@@ -31,6 +31,11 @@ const VitalsPage = lazyPage(() => import('@/pages/nurse/VitalsPage'));
 const PharmacyPage = lazyPage(() => import('@/pages/pharmacy/PharmacyPage'));
 const BedsPage = lazyPage(() => import('@/pages/admin/BedsPage'));
 const SuperAdminPage = lazyPage(() => import('@/pages/admin/SuperAdminPage'));
+const CrmShell = lazyPage(() => import('@/pages/crm/CrmShell'));
+const CrmOverview = lazyPage(() => import('@/pages/crm/OverviewView'));
+const CrmPeople = lazyPage(() => import('@/pages/crm/PeopleView'));
+const CrmFollowups = lazyPage(() => import('@/pages/crm/FollowupsView'));
+const CrmSignups = lazyPage(() => import('@/pages/crm/SignupsView'));
 const StaffPage = lazyPage(() => import('@/pages/admin/StaffPage'));
 const BillingPage = lazyPage(() => import('@/pages/billing/BillingPage'));
 const PlaceholderPage = lazyPage(() => import('@/pages/shared/PlaceholderPage'));
@@ -204,6 +209,7 @@ function RoleIndex() {
   if (user?.role === 'pharmacist')   return <Navigate to="/app/pharmacy" replace />;
   if (user?.role === 'billing')      return <Navigate to="/app/billing" replace />;
   if (user?.role === 'admin')        return <Navigate to="/app/staff" replace />;
+  if (user?.role === 'superadmin')   return <Navigate to="/crm" replace />;
   return <Navigate to="/app/dashboard" replace />;
 }
 
@@ -256,6 +262,14 @@ export default function App() {
             <Route path="tests" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerTestsPage /></Suspense>} />
             <Route path="billing" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerBillingPage /></Suspense>} />
             <Route path="analytics" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerAnalyticsPage /></Suspense>} />
+          </Route>
+
+          {/* Super admin's own workspace (CRM) — its own layout, outside the clinic app. */}
+          <Route path="/crm" element={<StaffOnly><RequireAuth><SuperAdminOnly><Suspense fallback={<Spinner />}><CrmShell /></Suspense></SuperAdminOnly></RequireAuth></StaffOnly>}>
+            <Route index element={<Suspense fallback={<Spinner />}><CrmOverview /></Suspense>} />
+            <Route path="people" element={<Suspense fallback={<Spinner />}><CrmPeople /></Suspense>} />
+            <Route path="followups" element={<Suspense fallback={<Spinner />}><CrmFollowups /></Suspense>} />
+            <Route path="signups" element={<Suspense fallback={<Spinner />}><CrmSignups /></Suspense>} />
           </Route>
 
           <Route path="/app" element={<StaffOnly><RequireAuth><AppLayout /></RequireAuth></StaffOnly>}>

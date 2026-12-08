@@ -4,13 +4,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Users, UserPlus, Pill, FlaskConical,
-  Bell, LogOut, FileText, ListOrdered, Network, User,
-  Activity, ClipboardList, Package, TestTube,
-  DollarSign, Receipt, UserCheck, BedDouble,
-  BarChart3, ScrollText, Settings2, CalendarDays,
-  ClipboardCheck, ShieldCheck, MessageSquare, Building2,
-  HelpCircle, ChevronDown, Menu, X, ArrowRightLeft, Zap,
+  LayoutDashboard, Users, UserPlus, Pill, FlaskConical, Bell, LogOut, FileText, ListOrdered, Network, User, Activity, ClipboardList, Package, TestTube, DollarSign, Receipt, UserCheck, BedDouble, BarChart3, ScrollText, Settings2, CalendarDays, ClipboardCheck, ShieldCheck, MessageSquare, Building2, HelpCircle, ChevronDown, Menu, X, ArrowRightLeft, Zap, Contact,
 } from 'lucide-react';
 import type { Role } from '@/types';
 import { PaywallModal } from '@/components/PaywallModal';
@@ -158,6 +152,7 @@ const SUPERADMIN_GROUPS: NavGroup[] = [
     label: 'Admin',
     items: [
       { icon: ShieldCheck,     label: 'Approvals & Users', to: '/app/admin' },
+      { icon: Contact,         label: 'CRM',               to: '/crm' },
       { icon: LayoutDashboard, label: 'Dashboard',          to: '/app/dashboard' },
     ],
   },

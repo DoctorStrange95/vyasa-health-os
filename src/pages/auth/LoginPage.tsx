@@ -252,6 +252,7 @@ export default function LoginPage() {
       : role === 'billing'     ? '/app/billing'
       : role === 'labtech'     ? '/app/lab'
       : role === 'nurse'       ? '/app/dashboard'
+      : role === 'superadmin'  ? '/crm'
       : '/app/dashboard';
     navigate(dest);
   }
