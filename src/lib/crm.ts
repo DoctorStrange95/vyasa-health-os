@@ -79,3 +79,61 @@ export function ago(d: string | null): string {
   const days = Math.round(h / 24);
   return days < 60 ? `${days} day${days === 1 ? '' : 's'} ago` : new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+// ─── Campaigns ───────────────────────────────────────────────────────────────
+export type Channel = 'email' | 'inapp' | 'both';
+export interface Audience { segment?: string; role?: RoleGroup | ''; tag?: string; city?: string; stage?: Stage | '' }
+export interface Campaign {
+  id: number; name: string; channel: Channel; subject: string; body: string; ctaLabel: string; ctaUrl: string; audience: Audience;
+  status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled'; scheduledAt: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null;
+  stats: { recipients: number; sent: number; failed: number; queued: number; opened: number; clicked: number; unsubscribed: number };
+}
+export interface CampaignDetail extends Campaign {
+  recipients: { userId: number; name: string; email: string; role: string; status: string; error: string; sentAt: string | null; openedAt: string | null; clickedAt: string | null }[];
+}
+export type CampaignDraft = Pick<Campaign, 'name' | 'channel' | 'subject' | 'body' | 'ctaLabel' | 'ctaUrl' | 'audience'>;
+
+export const campaignApi = {
+  list: () => api.get<{ campaigns: Campaign[]; dailyCap: number; sentToday: number; unsubscribed: number }>('/admin/crm/campaigns'),
+  get: (id: number) => api.get<CampaignDetail>(`/admin/crm/campaigns/${id}`),
+  create: (d: CampaignDraft) => api.post<Campaign>('/admin/crm/campaigns', d),
+  update: (id: number, d: CampaignDraft) => api.put<Campaign>(`/admin/crm/campaigns/${id}`, d),
+  remove: (id: number) => api.del<{ ok: true }>(`/admin/crm/campaigns/${id}`),
+  audience: (audience: Audience, channel: Channel) =>
+    api.post<{ count: number; skippedOptOut: number; skippedNoEmail: number; sample: { id: number; name: string; role: string; city: string }[] }>('/admin/crm/campaigns/audience', { audience, channel }),
+  test: (id: number) => api.post<{ ok: true; to: string }>(`/admin/crm/campaigns/${id}/test`, {}),
+  send: (id: number, scheduledAt?: string) => api.post<Campaign>(`/admin/crm/campaigns/${id}/send`, scheduledAt ? { scheduledAt } : {}),
+  cancel: (id: number) => api.post<Campaign>(`/admin/crm/campaigns/${id}/cancel`, {}),
+};
+
+export const CAMPAIGN_STATUS: Record<Campaign['status'], [string, string]> = {
+  draft: ['Draft', 'bg-slate-100 text-slate-600'],
+  scheduled: ['Scheduled', 'bg-sky-100 text-sky-800'],
+  sending: ['Sending', 'bg-amber-100 text-amber-800'],
+  sent: ['Sent', 'bg-emerald-50 text-emerald-700'],
+  cancelled: ['Cancelled', 'bg-red-50 text-red-700'],
+};
+
+/** Ready-made campaigns for the usual moments — pick one, adjust, send. */
+export const STARTERS: (CampaignDraft & { key: string; why: string })[] = [
+  { key: 'welcome', why: 'New patients, first week', name: 'Welcome new patients', channel: 'both', audience: { segment: 'new7', role: 'patient' },
+    subject: 'Welcome to Vyasa, {first_name}',
+    body: 'Hi {first_name},\n\nWelcome to Vyasa! You can now see a doctor in a few taps — at the clinic, on a call or on video — and keep your family\'s prescriptions and reports in one place.\n\nWhenever you need a doctor, we\'re here.',
+    ctaLabel: 'See a doctor', ctaUrl: 'https://app.vyasaa.com/patient/ask' },
+  { key: 'first_booking', why: 'Signed up, never booked', name: 'Help patients book their first visit', channel: 'both', audience: { segment: 'patients_no_booking' },
+    subject: '{first_name}, see a doctor in a few taps',
+    body: 'Hi {first_name},\n\nNot feeling well, or due for a check-up? Choose a clinic visit, a phone call or a video consult — a doctor confirms a time with you, and your prescription arrives on your phone.',
+    ctaLabel: 'Book now', ctaUrl: 'https://app.vyasaa.com/patient/ask' },
+  { key: 'clinic_setup', why: 'Doctors without clinic hours', name: 'Doctors: add your clinic hours', channel: 'both', audience: { segment: 'doctors_no_clinic' },
+    subject: 'Patients near you are looking for a doctor',
+    body: 'Dear Dr. {first_name},\n\nAdd your clinic address and opening days so patients nearby can find and book you. It takes a minute — “Use GPS” fills in the address.',
+    ctaLabel: 'Set up my clinic', ctaUrl: 'https://app.vyasaa.com/app/settings?tab=clinics' },
+  { key: 'pharmacy_stock', why: 'Pharmacies without a stock list', name: 'Pharmacies: set up stock & billing', channel: 'both', audience: { segment: 'pharmacy_no_stock' },
+    subject: 'Run your counter on Vyasa',
+    body: 'Hello {first_name},\n\nScan your medicines once and Vyasa keeps your stock, expiry and GST bills in order — and shows what to re-order.',
+    ctaLabel: 'Open stock', ctaUrl: 'https://app.vyasaa.com/partner/stock' },
+  { key: 'winback', why: 'Inactive for 30+ days', name: 'We miss you', channel: 'email', audience: { segment: 'inactive30' },
+    subject: '{first_name}, here\'s what\'s new on Vyasa',
+    body: 'Hi {first_name},\n\nIt\'s been a while! Vyasa has new ways to make care simpler. Take a look whenever you\'re ready.',
+    ctaLabel: 'Open Vyasa', ctaUrl: 'https://app.vyasaa.com' },
+];

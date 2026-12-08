@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PortalBell } from '@/components/portal/PortalBell';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, LogOut, MailCheck } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -40,6 +41,7 @@ export function PortalHeader({ subtitle, wide = false }: { subtitle: string; wid
         </Link>
         <div className="flex items-center gap-2 flex-none">
           {patient && <OrdersButton />}
+          <PortalBell />
           <button type="button" className="btn-secondary btn-sm flex-none" onClick={() => { logout(); navigate('/login'); }} aria-label="Sign out">
             <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Sign out</span>
           </button>

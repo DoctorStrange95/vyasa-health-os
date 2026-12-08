@@ -165,6 +165,7 @@ export function Topbar({ title, subtitle }: TopbarProps) {
     type === 'patient_files' ? <Paperclip className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
     : type === 'booking_request' ? <Calendar className="w-3.5 h-3.5 text-teal-600 flex-shrink-0" />
     : type === 'payment_reported' ? <IndianRupee className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+    : type === 'campaign' ? <Bell className="w-3.5 h-3.5 text-teal-600 flex-shrink-0" />
     : <ArrowRightLeft className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />;
   const notifWhen = (d: string) => {
     const t = new Date(d);
@@ -374,8 +375,9 @@ export function Topbar({ title, subtitle }: TopbarProps) {
                     </div>
                     {appNotifs.slice(0, 25).map(n => (
                       <div key={n.id} className={cn('flex items-start border-b border-slate-50 hover:bg-slate-50 transition-colors', !n.read && 'bg-amber-50/40')}>
-                        <Link to={n.link || (n.entityType === 'referral' ? '/app/referrals' : '/app/dashboard')}
-                          onClick={() => setBellOpen(false)} className="flex-1 min-w-0 block pl-4 pr-1 py-3">
+                        <Link to={n.link && !/^https?:/.test(n.link) ? n.link : (n.entityType === 'referral' ? '/app/referrals' : n.entityType === 'campaign' ? '#' : '/app/dashboard')}
+                          onClick={e => { setBellOpen(false); if (/^https?:/.test(n.link ?? '')) { e.preventDefault(); window.open(n.link, '_blank', 'noopener'); } }}
+                          className="flex-1 min-w-0 block pl-4 pr-1 py-3">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               {notifIcon(n.type)}

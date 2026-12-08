@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BellRing, LayoutGrid, LogOut, Search, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { BellRing, LayoutGrid, LogOut, Megaphone, Search, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -8,6 +8,7 @@ const NAV = [
   { to: '/crm', label: 'Overview', Icon: LayoutGrid, end: true },
   { to: '/crm/people', label: 'People', Icon: Users },
   { to: '/crm/followups', label: 'Follow-ups', Icon: BellRing },
+  { to: '/crm/campaigns', label: 'Campaigns', Icon: Megaphone },
   { to: '/crm/signups', label: 'Patient sign-ups', Icon: UserPlus },
 ];
 
