@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { BarChart3, BellRing, Boxes, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, Store, X } from 'lucide-react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { BarChart3, BellRing, Boxes, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
@@ -37,6 +37,8 @@ function chime() {
 export default function PartnerLayout() {
   const role = useAuthStore(s => s.user?.role);
   const navigate = useNavigate();
+  const here = useLocation();
+  const [moreOpen, setMoreOpen] = useState(false);
   const [account, setAccount] = useState<PortalAccount | null>(null);
   const [partner, setPartner] = useState<PartnerInfo | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -102,10 +104,14 @@ export default function PartnerLayout() {
   const nav = [
     { to: '/partner', label: 'Dashboard', Icon: LayoutDashboard, end: true },
     { to: '/partner/orders', label: 'Orders', Icon: Inbox, badge: waiting },
-    ...(lab ? [{ to: '/partner/tests', label: 'Tests & prices', Icon: FlaskConical }] : [{ to: '/partner/stock', label: 'Stock', Icon: Boxes }, { to: '/partner/indents', label: 'Indent', Icon: ClipboardList }]),
+    ...(lab ? [{ to: '/partner/tests', label: 'Tests & prices', Icon: FlaskConical }]
+      : [{ to: '/partner/billing', label: 'Billing', Icon: ReceiptText }, { to: '/partner/stock', label: 'Stock', Icon: Boxes }, { to: '/partner/indents', label: 'Indent', Icon: ClipboardList }]),
     { to: '/partner/analytics', label: 'Analytics', Icon: BarChart3 },
     { to: '/partner/profile', label: 'Profile', Icon: Store },
   ];
+
+  const phoneMain = nav.length > 5 ? nav.slice(0, 4) : nav;
+  const phoneMore = nav.length > 5 ? nav.slice(4) : [];
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -130,16 +136,34 @@ export default function PartnerLayout() {
             <main className="flex-1 min-w-0 pb-24 md:pb-6"><Outlet /></main>
           </div>
 
-          {/* Phone: bottom tabs */}
-          <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid" style={{ gridTemplateColumns: `repeat(${nav.length}, 1fr)` }} aria-label="Main">
-            {nav.map(({ to, label, Icon, end, badge }) => (
+          {/* Phone: bottom tabs — at most 5; the rest under "More" */}
+          <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid" style={{ gridTemplateColumns: `repeat(${phoneMain.length + (phoneMore.length ? 1 : 0)}, 1fr)` }} aria-label="Main">
+            {phoneMain.map(({ to, label, Icon, end, badge }) => (
               <NavLink key={to} to={to} end={end}
                 className={({ isActive }) => cn('relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', isActive ? 'text-teal-700' : 'text-slate-500')}>
                 <Icon className="w-5 h-5" /> {label}
                 {!!badge && <span className="absolute top-1 left-1/2 ml-2 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">{badge}</span>}
               </NavLink>
             ))}
+            {phoneMore.length > 0 && (
+              <button type="button" onClick={() => setMoreOpen(o => !o)} aria-expanded={moreOpen}
+                className={cn('flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', moreOpen || phoneMore.some(n => here.pathname.startsWith(n.to)) ? 'text-teal-700' : 'text-slate-500')}>
+                <MoreHorizontal className="w-5 h-5" /> More
+              </button>
+            )}
           </nav>
+          {moreOpen && (
+            <div className="md:hidden fixed inset-0 z-20" onClick={() => setMoreOpen(false)}>
+              <div className="absolute right-2 bottom-16 w-48 rounded-2xl bg-white shadow-2xl border border-slate-200 py-1" onClick={e => e.stopPropagation()}>
+                {phoneMore.map(({ to, label, Icon }) => (
+                  <NavLink key={to} to={to} onClick={() => setMoreOpen(false)}
+                    className={({ isActive }) => cn('flex items-center gap-2.5 px-4 py-2.5 text-sm font-semibold', isActive ? 'text-teal-700 bg-teal-50' : 'text-slate-700')}>
+                    <Icon className="w-4 h-4" /> {label}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* New order pop-ups */}
           {alerts.length > 0 && (

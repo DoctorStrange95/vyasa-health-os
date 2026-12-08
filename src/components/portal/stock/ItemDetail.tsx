@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { daysLeft, expiryLabel, expiryTone, itemTitle, stockApi, type StockBatch, type StockItem, type StockMove } from '@/lib/stock';
 
 const REASONS: [string, string][] = [['adjust', 'Counted — correct the number'], ['expired', 'Expired — remove'], ['damaged', 'Damaged / broken'], ['return', 'Returned to supplier']];
-const MOVE_LABEL: Record<string, string> = { receive: 'Received', adjust: 'Count corrected', order: 'Given for an order', expired: 'Expired', damaged: 'Damaged', return: 'Returned' };
+const MOVE_LABEL: Record<string, string> = { receive: 'Received', adjust: 'Count corrected', order: 'Given for an order', expired: 'Expired', damaged: 'Damaged', return: 'Returned', sale: 'Sold at the counter', sale_cancel: 'Bill cancelled — back in stock' };
 
 
 /** One medicine: its batches (adjust each), details, and what happened to its stock. */
