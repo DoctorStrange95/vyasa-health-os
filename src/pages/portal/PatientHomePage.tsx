@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CalendarPlus, ChevronRight, FolderHeart, Loader2, MapPin, Pencil, Plus, Video } from 'lucide-react';
+import { AlertCircle, CalendarPlus, ChevronRight, FolderHeart, Gift, Loader2, MapPin, Pencil, Plus, Video } from 'lucide-react';
 import { portalApi, type PatientProfile, type PortalMe } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
@@ -125,6 +125,16 @@ export default function PatientHomePage() {
             <RecentRecords data={records} profiles={profiles} profileId={active.id} />
           </>
         )}
+
+        {/* Invite family & friends */}
+        <Link to="/patient/invite" className="flex items-center gap-3 rounded-2xl border border-teal-100 bg-gradient-to-r from-teal-50 to-white p-4 hover:border-teal-300">
+          <span className="w-10 h-10 rounded-2xl bg-teal-600 text-white flex items-center justify-center flex-none"><Gift className="w-5 h-5" /></span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-bold text-slate-900">Invite family & friends</span>
+            <span className="block text-xs text-slate-500">Share Vyasa on WhatsApp — doctors, records and medicines in one place</span>
+          </span>
+          <ChevronRight className="w-5 h-5 text-slate-400" />
+        </Link>
       </main>
       {editing && <ProfileModal profile={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={saved} />}
     </div>

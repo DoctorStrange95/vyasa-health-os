@@ -24,6 +24,7 @@ export function PersonRow({ p, onOpen, onNotify }: { p: CrmPerson; onOpen: () =>
           <span className={cn('text-[11px] font-semibold rounded-full px-2 py-0.5', tone)}>{stage}</span>
           {p.dueFollowups > 0 && <span className="text-[11px] font-bold text-amber-800 bg-amber-100 rounded-full px-2 py-0.5">Follow-up due</span>}
           {p.tags.map(t => <span key={t} className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 rounded-full px-1.5 py-0.5">#{t}</span>)}
+          {(p.invited ?? 0) > 0 && <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 rounded-full px-2 py-0.5">🎁 Brought {p.invited}</span>}
         </div>
         <div className="text-xs text-slate-500 truncate">
           {[p.business && p.business !== p.name ? p.business : '', p.specialty, p.city].filter(Boolean).join(' · ') || '—'}
@@ -152,6 +153,12 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
                   <span className={cn('text-[11px] font-semibold rounded-full px-2 py-0.5', STAGE[p.stage][1])}>{STAGE[p.stage][0]}</span>
                   <span className="text-[11px] text-slate-500">Joined {ago(p.joinedAt)} · active {ago(p.lastLogin)} · {p.logins} sign-ins</span>
                 </div>
+                {(p.invitedBy || (p.invited ?? 0) > 0) && (
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    {p.invitedBy && <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 rounded-full px-2 py-0.5">Invited by {p.invitedBy.name}</span>}
+                    {(p.invited ?? 0) > 0 && <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 rounded-full px-2 py-0.5">🎁 Brought {p.invited} {p.invited === 1 ? 'person' : 'people'} to Vyasa</span>}
+                  </div>
+                )}
               </div>
               <button type="button" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400" onClick={onClose} aria-label="Close"><X className="w-5 h-5" /></button>
             </div>

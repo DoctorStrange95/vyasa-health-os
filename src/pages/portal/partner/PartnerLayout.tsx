@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, BellRing, Boxes, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
+import { BarChart3, BellRing, Boxes, Gift, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
@@ -108,6 +108,7 @@ export default function PartnerLayout() {
       : [{ to: '/partner/billing', label: 'Billing', Icon: ReceiptText }, { to: '/partner/stock', label: 'Stock', Icon: Boxes }, { to: '/partner/indents', label: 'Indent', Icon: ClipboardList }]),
     { to: '/partner/analytics', label: 'Analytics', Icon: BarChart3 },
     { to: '/partner/profile', label: 'Profile', Icon: Store },
+    { to: '/partner/invite', label: 'Invite', Icon: Gift },
   ];
 
   const phoneMain = nav.length > 5 ? nav.slice(0, 4) : nav;

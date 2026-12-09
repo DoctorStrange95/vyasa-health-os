@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Users, UserPlus, Pill, FlaskConical, Bell, LogOut, FileText, ListOrdered, Network, User, Activity, ClipboardList, Package, TestTube, DollarSign, Receipt, UserCheck, BedDouble, BarChart3, ScrollText, Settings2, CalendarDays, ClipboardCheck, ShieldCheck, MessageSquare, Building2, HelpCircle, ChevronDown, Menu, X, ArrowRightLeft, Zap, Contact,
+  LayoutDashboard, Users, UserPlus, Pill, FlaskConical, Bell, LogOut, FileText, ListOrdered, Network, User, Activity, ClipboardList, Package, TestTube, DollarSign, Receipt, UserCheck, BedDouble, BarChart3, ScrollText, Settings2, CalendarDays, ClipboardCheck, ShieldCheck, MessageSquare, Building2, HelpCircle, ChevronDown, Menu, X, ArrowRightLeft, Zap, Contact, Gift,
 } from 'lucide-react';
 import type { Role } from '@/types';
 import { PaywallModal } from '@/components/PaywallModal';
@@ -166,7 +166,13 @@ const SUPERADMIN_GROUPS: NavGroup[] = [
   },
 ];
 
+/** Everyone except the super admin can invite people to Vyasa. */
+const INVITE_GROUP: NavGroup = { label: 'Grow', items: [{ icon: Gift, label: 'Invite & share', to: '/app/invite' }] };
 function getNavGroups(role: Role): NavGroup[] {
+  const groups = navGroupsFor(role);
+  return role === 'superadmin' || groups.length === 0 ? groups : [...groups, INVITE_GROUP];
+}
+function navGroupsFor(role: Role): NavGroup[] {
   switch (role) {
     case 'clinic_admin':    return CLINIC_ADMIN_GROUPS;
     case 'clinic_manager':  return CLINIC_MANAGER_GROUPS;

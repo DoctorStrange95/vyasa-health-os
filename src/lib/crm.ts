@@ -7,6 +7,8 @@ export interface CrmPerson {
   business: string; status: string; joinedAt: string; approvedAt: string | null; lastLogin: string | null; logins: number;
   stage: Stage; activity: number; activityLabel: string;
   tags: string[]; openFollowups: number; dueFollowups: number; notes: number;
+  /** Invite & Recommend (older servers leave these out). */
+  invitedBy?: { id: number; name: string } | null; invited?: number;
 }
 export interface CrmList {
   total: number; page: number; pageSize: number; people: CrmPerson[];

@@ -39,6 +39,10 @@ const CrmSignups = lazyPage(() => import('@/pages/crm/SignupsView'));
 const CrmCampaigns = lazyPage(() => import('@/pages/crm/CampaignsView'));
 const CrmCampaign = lazyPage(() => import('@/pages/crm/CampaignView'));
 const CrmApprovals = lazyPage(() => import('@/pages/crm/ApprovalsView'));
+const InviteLandingPage = lazyPage(() => import('@/pages/public/InviteLandingPage'));
+const InvitePage = lazyPage(() => import('@/pages/shared/InvitePage'));
+const PatientInvitePage = lazyPage(() => import('@/pages/portal/PatientInvitePage'));
+const PartnerInvitePage = lazyPage(() => import('@/pages/portal/partner/PartnerInvitePage'));
 const StaffPage = lazyPage(() => import('@/pages/admin/StaffPage'));
 const BillingPage = lazyPage(() => import('@/pages/billing/BillingPage'));
 const PlaceholderPage = lazyPage(() => import('@/pages/shared/PlaceholderPage'));
@@ -241,6 +245,7 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/pending-approval" element={<Suspense fallback={null}><PendingApprovalPage /></Suspense>} />
           <Route path="/join" element={<JoinPage />} />
+          <Route path="/r/:code" element={<Suspense fallback={<Spinner />}><InviteLandingPage /></Suspense>} />
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/book/:clinicId" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PublicBookingPage /></Suspense>} />
           <Route path="/org-register" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><OrgRegisterPage /></Suspense>} />
@@ -256,6 +261,7 @@ export default function App() {
           <Route path="/patient/orders" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientOrdersPage /></Suspense></PortalOnly>} />
           <Route path="/patient/ask" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><AskDoctorsPage /></Suspense></PortalOnly>} />
           <Route path="/patient/book" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><BookDoctorPage /></Suspense></PortalOnly>} />
+          <Route path="/patient/invite" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientInvitePage /></Suspense></PortalOnly>} />
           <Route path="/partner" element={<PortalOnly roles={['pharmacy', 'lab']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerLayout /></Suspense></PortalOnly>}>
             <Route index element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerDashboard /></Suspense>} />
             <Route path="orders" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerOrdersPage /></Suspense>} />
@@ -264,6 +270,7 @@ export default function App() {
             <Route path="indents" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerIndentsPage /></Suspense>} />
             <Route path="tests" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerTestsPage /></Suspense>} />
             <Route path="billing" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerBillingPage /></Suspense>} />
+            <Route path="invite" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerInvitePage /></Suspense>} />
             <Route path="analytics" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerAnalyticsPage /></Suspense>} />
           </Route>
 
@@ -306,6 +313,7 @@ export default function App() {
             <Route path="discharge" element={<Suspense fallback={<Spinner />}><DischargePage /></Suspense>} />
             <Route path="network" element={<Suspense fallback={<Spinner />}><NetworkPage /></Suspense>} />
             <Route path="referrals" element={<Suspense fallback={<Spinner />}><ReferralsPage /></Suspense>} />
+            <Route path="invite" element={<Suspense fallback={<Spinner />}><InvitePage /></Suspense>} />
             <Route path="analytics" element={<Suspense fallback={<Spinner />}><AnalyticsPage /></Suspense>} />
             <Route path="profile" element={<Suspense fallback={<Spinner />}><ProfilePage /></Suspense>} />
             <Route path="feedback" element={<Suspense fallback={<Spinner />}><FeedbackPage /></Suspense>} />

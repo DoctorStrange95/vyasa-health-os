@@ -3,6 +3,7 @@ import { isPortalRole } from '@/lib/portal';
 import { persist } from 'zustand/middleware';
 import type { StaffUser, Role } from '@/types';
 import { api, setTokens, clearTokens, setAuthLostHandler, getAccessToken } from '@/lib/api';
+import { clearRef, pendingRef } from '@/lib/invites';
 
 export interface RecentAccount {
   name: string;
@@ -173,7 +174,8 @@ export const useAuthStore = create<AuthState>()(
 
       // ─── Real backend register ─────────────────────────────────────────────
       register: async (payload) => {
-        const data = await api.post<BackendAuthResponse>('/auth/register', payload);
+        const data = await api.post<BackendAuthResponse>('/auth/register', { ...payload, refCode: pendingRef() });
+        clearRef();
         resetPaywallDismissal();
         setTokens(data.accessToken, data.refreshToken);
         set({
@@ -236,7 +238,9 @@ export const useAuthStore = create<AuthState>()(
           password: `google_${Date.now()}_${Math.random().toString(36).slice(2)}`,
           role: payload.role ?? 'clinic_admin',
           googleId: payload.googleId,
+          refCode: pendingRef(),
         });
+        clearRef();
         setTokens(data.accessToken, data.refreshToken);
         set({
           user: toStaffUser(data.user),

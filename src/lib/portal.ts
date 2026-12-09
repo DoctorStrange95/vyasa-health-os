@@ -2,6 +2,7 @@
 import { api } from '@/lib/api';
 import type { Role } from '@/types';
 import type { OrgInfo } from '@/store/usePadStore';
+import { clearRef, pendingRef } from './invites';
 
 export const PORTAL_ROLES: Role[] = ['patient', 'pharmacy', 'lab'];
 export const isPortalRole = (r?: string | null) => !!r && (PORTAL_ROLES as string[]).includes(r);
@@ -50,7 +51,12 @@ export interface AuthResponse {
 
 export const portalApi = {
   sendCode: (email: string, purpose: 'signup' | 'reset') => api.post<{ ok: true }>('/portal/email-code', { email, purpose }),
-  signup: (body: Record<string, unknown>) => api.post<AuthResponse>('/portal/signup', body),
+  /** Sends the invite this visitor came from (if any); the server decides the credit. */
+  signup: async (body: Record<string, unknown>) => {
+    const r = await api.post<AuthResponse>('/portal/signup', { ...body, refCode: pendingRef() });
+    clearRef();
+    return r;
+  },
   resetPassword: (email: string, code: string, password: string) => api.post<{ ok: true }>('/portal/reset-password', { email, code, password }),
   me: () => api.get<PortalMe>('/portal/me'),
   addProfile: (p: Partial<PatientProfile>) => api.post<PatientProfile>('/portal/profiles', p),

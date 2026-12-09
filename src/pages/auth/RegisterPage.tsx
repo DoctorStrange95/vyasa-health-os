@@ -4,6 +4,7 @@ import { Eye, EyeOff, Loader2, ArrowLeft, CheckCircle2, ChevronRight, Stethoscop
 import { cn } from '@/lib/utils';
 import { INDIAN_MEDICAL_COUNCILS } from '@/lib/medicalCouncils';
 import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
+import { clearRef, pendingRef } from '@/lib/invites';
 
 type Mode = 'choose' | 'doctor' | 'hospital';
 
@@ -208,7 +209,9 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
         city: form.city?.trim(),
         clinicName: form.hospital?.trim(),
         role: 'clinic_admin',
+        refCode: pendingRef(),
       });
+      clearRef();
       setDone(true);
       setTimeout(onSuccess, 2000);
     } catch (err) {
