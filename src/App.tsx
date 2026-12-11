@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PWAUpdateBanner } from '@/components/PWAUpdateBanner';
 import { PaywallModal } from '@/components/PaywallModal';
-import { proApi } from '@/lib/pro';
+import { proApi, PRO_PAYMENTS_ENABLED } from '@/lib/pro';
 import { installAnalytics, trackPageView } from '@/lib/analytics';
 import { Loader2 } from 'lucide-react';
 import { isPortalRole, portalHome } from '@/lib/portal';
@@ -119,7 +119,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   // The reminder waits for that answer, so people who paid never see it flash up.
   const [proChecked, setProChecked] = useState(false);
   useEffect(() => {
-    if (!user || isDemo) return;
+    if (!user || isDemo || !PRO_PAYMENTS_ENABLED) return;
     let alive = true;
     proApi.status()
       .then(r => { if (alive) setProUntil(r.proUntil); })
@@ -129,7 +129,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   }, [user?.id, isDemo, setProUntil]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Show the Pro reminder to signed-in users who haven't paid
-  const needsPaywall = !!user && user.role !== 'superadmin' && (isDemo || proChecked) && !subscriptionActive && !paywallDismissed;
+  const needsPaywall = !!user && user.role !== 'superadmin' && (isDemo || proChecked || !PRO_PAYMENTS_ENABLED) && !subscriptionActive && !paywallDismissed;
 
   useEffect(() => {
     if (!user) return;

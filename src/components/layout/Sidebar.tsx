@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { Role } from '@/types';
 import { PaywallModal } from '@/components/PaywallModal';
+import { PRO_PAYMENTS_ENABLED } from '@/lib/pro';
 
 interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
@@ -357,8 +358,8 @@ export function Sidebar() {
 
         {showPaywall && <PaywallModal onClose={() => setShowPaywall(false)} />}
 
-        {/* ── Upgrade CTA ── */}
-        {!subscriptionActive && (
+        {/* ── Upgrade CTA (hidden in prelaunch: everything is free until 31 December) ── */}
+        {PRO_PAYMENTS_ENABLED && !subscriptionActive && (
           <div className={cn('px-3 pb-3', sidebarCollapsed && 'lg:px-2')}>
             <button
               onClick={() => { setShowPaywall(true); closeMobileSidebar(); }}
