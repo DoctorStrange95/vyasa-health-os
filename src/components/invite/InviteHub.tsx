@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, Loader2, Mail, QrCode, Send, Share2, Stethoscope, UserPlus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { inviteApi, shareText, type MyInvites } from '@/lib/invites';
+import { aboutDoctor, cardImage, inviteApi, shareText, type MyInvites } from '@/lib/invites';
 
 type Variant = 'doctor' | 'staff' | 'patient' | 'partner';
 
@@ -49,6 +49,26 @@ function ShareLink({ url, message, label }: { url: string; message: string; labe
             <Share2 className="w-4 h-4" /> More
           </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** What the link looks like when it lands in a WhatsApp chat. */
+function WhatsAppPreview({ src, title, host }: { src: string; title: string; host: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <div>
+      <div className="text-xs font-semibold text-slate-500 mb-1.5">How it looks on WhatsApp</div>
+      <div className="max-w-sm rounded-2xl bg-[#d9fdd3] p-1.5 shadow-sm">
+        <div className="rounded-xl overflow-hidden bg-white/70">
+          <img src={src} alt="" className="w-full aspect-[1200/630] object-cover bg-slate-200" loading="lazy" onError={() => setFailed(true)} />
+          <div className="px-2.5 py-2">
+            <div className="text-[13px] font-semibold text-slate-900 leading-snug line-clamp-2">{title}</div>
+            <div className="text-[11px] text-slate-500">{host}</div>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -138,6 +158,7 @@ export function InviteHub({ variant, name }: { variant: Variant; name: string })
             </div>
           </div>
           <ShareLink url={d.joinUrl} label="invite link" message={shareText.colleague(d.joinUrl)} />
+          <WhatsAppPreview src={cardImage.invite(d.code)} title={`${name} invited you to Vyasa`} host="app.vyasaa.com" />
           {d.canEmail && <EmailInvite left={d.emailsLeft} onSent={left => setD(x => x && { ...x, emailsLeft: left })} />}
         </section>
       )}
@@ -151,7 +172,8 @@ export function InviteHub({ variant, name }: { variant: Variant; name: string })
               <p className="text-sm text-slate-500">{d.bookingUrl ? 'Your booking page — patients can book you, see your clinic hours, and keep their prescriptions on their phone.' : 'Your booking page appears once your account is approved and your public profile is on.'}</p>
             </div>
           </div>
-          {d.bookingUrl && <ShareLink url={d.bookingUrl} label="booking page" message={shareText.booking(d.bookingUrl, name)} />}
+          {d.bookingUrl && <ShareLink url={d.bookingUrl} label="booking page" message={shareText.booking(d.bookingUrl, name, aboutDoctor(d.me))} />}
+          {d.bookingUrl && <WhatsAppPreview src={cardImage.doctor(d.bookingUrl)} title={`${name}${aboutDoctor(d.me) ? ` (${aboutDoctor(d.me)})` : ''} — book an appointment`} host="vyasaa.com" />}
           <Link to="/app/profile" className="inline-flex items-center gap-2 text-sm font-semibold text-teal-700 hover:underline"><QrCode className="w-4 h-4" /> Booking QR poster for your clinic</Link>
         </section>
       )}
@@ -171,6 +193,7 @@ export function InviteHub({ variant, name }: { variant: Variant; name: string })
             </div>
           </div>
           <ShareLink url={d.joinUrl} label="invite link" message={variant === 'partner' ? shareText.partner(d.joinUrl, name) : shareText.friend(d.joinUrl)} />
+          <WhatsAppPreview src={cardImage.invite(d.code)} title={`${variant === 'partner' ? name : (name.split(/\s+/)[0] || 'A friend')} invited you to Vyasa`} host="app.vyasaa.com" />
         </section>
       )}
 

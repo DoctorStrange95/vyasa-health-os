@@ -71,11 +71,24 @@ function buildKeywords(d) {
   return esc(parts.join(', '));
 }
 
+// A short fingerprint of what's on the card, so WhatsApp re-reads it after a profile change.
+function fingerprint(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+/** The doctor's share picture: photo, name, degrees, specialty (drawn by the backend, cached at the edge). */
+function cardUrl(d, pageUrl) {
+  const slug = pageUrl.split('/dr/')[1] || '';
+  const v = fingerprint([d.name, d.degrees, d.qualification, d.specialty, d.profilePhotoUrl, d.clinics?.[0]?.city].join('|'));
+  return `https://app.vyasaa.com/card/doctor/${slug}.png?v=${v}`;
+}
+
 function injectMeta(html, d, pageUrl) {
   const clinic = d.clinics?.[0];
   const city = clinic?.city || '';
   const title = esc(
-    `Dr. ${d.name} — ${d.specialty || 'Doctor'}${city ? ` in ${city}` : ''} | Book Appointment | Vyasa Health`
+    `Dr. ${d.name}${(d.degrees || d.qualification) ? ` (${d.degrees || d.qualification})` : ''} — ${d.specialty || 'Doctor'}${city ? ` in ${city}` : ''} | Book Appointment | Vyasa Health`
   );
   const desc = esc(buildDescription(d));
 
@@ -87,7 +100,10 @@ function injectMeta(html, d, pageUrl) {
     .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${esc(pageUrl)}$2`)
     .replace(/(<meta property="og:type" content=")[^"]*(")/, '$1profile$2')
     .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${title}$2`)
-    .replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${desc}$2`);
+    .replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${desc}$2`)
+    // The default Vyasa logo tags go: the doctor's own card replaces them (the first og:image wins).
+    .replace(/<meta property="og:image(?::width|:height|:type)?"[^>]*>\s*/g, '')
+    .replace(/<meta name="twitter:(card|image)"[^>]*>\s*/g, '');
 
   const extra =
     `<link rel="canonical" href="${esc(pageUrl)}" />\n` +
@@ -95,11 +111,13 @@ function injectMeta(html, d, pageUrl) {
     `    <meta name="keywords" content="${buildKeywords(d)}" />\n` +
     `    <meta name="geo.region" content="IN" />\n` +
     `    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />\n` +
-    (d.profilePhotoUrl
-      ? `    <meta property="og:image" content="${esc(d.profilePhotoUrl)}" />\n` +
-        `    <meta name="twitter:image" content="${esc(d.profilePhotoUrl)}" />\n` +
-        `    <meta name="twitter:card" content="summary_large_image" />\n`
-      : '') +
+    `    <meta property="og:image" content="${esc(cardUrl(d, pageUrl))}" />\n` +
+    `    <meta property="og:image:width" content="1200" />\n` +
+    `    <meta property="og:image:height" content="630" />\n` +
+    `    <meta property="og:image:type" content="image/png" />\n` +
+    `    <meta property="og:image:alt" content="${title}" />\n` +
+    `    <meta name="twitter:image" content="${esc(cardUrl(d, pageUrl))}" />\n` +
+    `    <meta name="twitter:card" content="summary_large_image" />\n` +
     `    <script type="application/ld+json">${buildJsonLd(d, pageUrl)}</script>\n  `;
   return html.replace('</head>', `${extra}</head>`);
 }

@@ -43,6 +43,8 @@ export interface MyInvites {
   stats: { opens: number; joined: number; patientsJoined: number; patientsBooked: number; colleaguesJoined: number; colleaguesApproved: number };
   colleagues: { name: string; role: string; status: string; joinedAt: string }[];
   canEmail: boolean; emailsLeft: number;
+  /** For the ready-made messages (older servers leave it out). */
+  me?: { name: string; degrees: string; specialty: string; city: string };
 }
 
 export const inviteApi = {
@@ -56,6 +58,16 @@ export const inviteApi = {
 export const shareText = {
   colleague: (link: string) => `I use Vyasa for prescriptions, patient records and online bookings — it's free for doctors. Join here: ${link}`,
   friend: (link: string) => `I use Vyasa to see doctors, keep my family's health records and order medicines. Try it: ${link}`,
-  booking: (link: string, name: string) => `You can now book an appointment with ${name} online: ${link}`,
+  booking: (link: string, name: string, about = '') => `You can now book an appointment with ${name}${about ? ` (${about})` : ''} online: ${link}`,
   partner: (link: string, name: string) => `Order from ${name} on Vyasa — send your prescription and get a quote: ${link}`,
+};
+
+/** "MBBS, MD · Family Medicine" — what goes in brackets after a doctor's name. */
+export const aboutDoctor = (me?: MyInvites['me']) => [me?.degrees, me?.specialty].map(v => (v ?? '').trim()).filter(Boolean).join(' · ');
+
+const API = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
+/** The picture WhatsApp shows under a shared link. */
+export const cardImage = {
+  invite: (code: string) => `${API}/public/card/invite/${encodeURIComponent(code)}.png`,
+  doctor: (bookingUrl: string) => `${API}/public/card/doctor/${encodeURIComponent(bookingUrl.split('/dr/')[1] ?? '')}.png`,
 };
