@@ -17,6 +17,8 @@ import { IncomingCareRequest } from '@/components/doctor/IncomingCareRequest';
 import { PaymentAlerts } from '@/components/doctor/PaymentAlerts';
 import { cn } from '@/lib/utils';
 import { PushPrompt } from '@/components/PushPrompt';
+import { armRinger, ringUntilSeen } from '@/lib/ringer';
+import { onRealtime } from '@/lib/socket';
 
 export function AppLayout() {
   const { sidebarCollapsed, mobileSidebarOpen, closeMobileSidebar, quickRegisterOpen, quickRxModalOpen } = useAppStore();
@@ -62,6 +64,15 @@ export function AppLayout() {
       disconnectSocket();
     };
   }, [user?.id, isDemo]);
+
+  // Loud ring for a new booking while Vyasa is open (sound unlocks on the first tap).
+  useEffect(() => {
+    if (!user || isDemo || !['doctor', 'clinic_admin', 'receptionist'].includes(user.role)) return;
+    armRinger();
+    return onRealtime<{ type?: string }>('notification', d => {
+      if (d?.type === 'booking_request') ringUntilSeen('booking', 'New booking request', 30);
+    });
+  }, [user?.id, user?.role, isDemo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Roles that get a mobile bottom nav
   const hasMobileBottomNav = user && ['doctor', 'clinic_admin', 'nurse'].includes(user.role);

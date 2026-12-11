@@ -8,6 +8,7 @@ import { FULFIL_LABEL, ordersApi, portalApi, type PartnerInfo, type PartnerOrder
 import { PartnerContext, type PartnerCtx } from '@/lib/partnerContext';
 import { PortalHeader } from '../PortalParts';
 import { PushPrompt } from '@/components/PushPrompt';
+import { armRinger, ringUntilSeen } from '@/lib/ringer';
 
 /** Orders already announced on this page, per signed-in account — each new one pops up once. */
 const announced = new Map<number, Set<string>>();
@@ -86,7 +87,8 @@ export default function PartnerLayout() {
     const run = () => { if (alive) void reloadOrders(); };
     run();
     const t = setInterval(() => { if (document.visibilityState === 'visible') run(); }, 30_000);
-    const off = onRealtime('partner_order', run);
+    armRinger();
+    const off = onRealtime('partner_order', () => { ringUntilSeen('order', 'New order', 45); run(); });
     return () => { alive = false; clearInterval(t); off(); };
   }, [approved, reloadOrders]);
 

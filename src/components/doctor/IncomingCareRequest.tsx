@@ -6,6 +6,7 @@ import { time12 } from '@/lib/portal';
 import { onRealtime } from '@/lib/socket';
 import { JitsiHostHint } from '@/components/JitsiHostHint';
 import { cn } from '@/lib/utils';
+import { startRinging, stopRinging } from '@/lib/ringer';
 
 interface NearbyRequest {
   id: number; mode?: 'clinic' | 'phone' | 'video'; age: number | null; sex: string; specialty: string; complaint: string; date: string; window: string; windowLabel: string;
@@ -40,23 +41,6 @@ function suggestTime(r: NearbyRequest): string {
 const minutesLeft = (iso: string) => Math.max(0, Math.round((new Date(iso).getTime() - Date.now()) / 60_000));
 
 /** Two short tones — like a ride request — so a doctor notices it. */
-function chime() {
-  try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    [0, 0.25].forEach((t, i) => {
-      const o = ctx.createOscillator(); const g = ctx.createGain();
-      o.frequency.value = i ? 1046 : 784; o.type = 'sine';
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.22);
-      o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.25);
-    });
-    navigator.vibrate?.([120, 80, 120]);
-  } catch { /* sound is a nicety */ }
-}
-
 const readLater = (): number[] => { try { return JSON.parse(sessionStorage.getItem(LATER_KEY) ?? '[]'); } catch { return []; } };
 
 /**
@@ -78,7 +62,8 @@ export function IncomingCareRequest() {
       .then(r => {
         if (!alive) return;
         // Sound only for requests that arrived after the app was opened.
-        if (known.current && r.requests.some(x => !known.current!.has(x.id))) chime();
+        // Ring (Zomato-style) only for requests that arrived after the app was opened.
+        if (known.current && r.requests.some(x => !known.current!.has(x.id))) startRinging('care', 'A patient needs a doctor');
         known.current = new Set(r.requests.map(x => x.id));
         setList(r.requests); setClinics(r.clinics);
       })
@@ -94,6 +79,10 @@ export function IncomingCareRequest() {
   }, []);
 
   const current = list.find(r => !later.includes(r.id));
+  // Stop ringing once nothing is waiting for an answer (accepted, declined, later, or taken by another doctor).
+  const waiting = !!current && !result;
+  useEffect(() => { if (!waiting) stopRinging('care'); }, [waiting]);
+  useEffect(() => () => stopRinging('care'), []);
   if (!current && !result) return null;
 
   function remindLater(id: number) {
