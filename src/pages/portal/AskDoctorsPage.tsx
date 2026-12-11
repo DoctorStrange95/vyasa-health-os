@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Crosshair, Loader2, MapPin, Phone, Send, Stethoscope, Video } from 'lucide-react';
 import {
   bareDoctorName, bookingApi, careApi, portalApi, CARE_MODES, CARE_WINDOWS, RELATION_LABEL,
@@ -53,6 +53,7 @@ export default function AskDoctorsPage() {
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }));
 
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const watch = Number(params.get('watch')) || 0;
   useEffect(() => {
     if (!watch) return;
@@ -140,7 +141,14 @@ export default function AskDoctorsPage() {
     return (
       <div className="min-h-screen bg-slate-50">
         <PortalHeader subtitle="Patient account" />
-        <main className="max-w-md mx-auto px-4 py-6"><SearchingForDoctor key={sent.id} initial={sent} /></main>
+        <main className="max-w-md mx-auto px-4 py-6">
+          <SearchingForDoctor key={sent.id} initial={sent} onAskAgain={() => {
+            // Back to the form with their details kept — they can widen the distance or change the time.
+            setSent(null); setNone(false); setError('');
+            if (watch) navigate('/patient/ask', { replace: true });
+            window.scrollTo({ top: 0 });
+          }} />
+        </main>
       </div>
     );
   }

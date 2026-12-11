@@ -85,7 +85,11 @@ export default function ApprovalsView() {
     setBusy(ids?.length === 1 ? ids[0] : 'bulk');
     try {
       const r = await approvalsApi.requestProof(ids);
-      setToast({ text: r.sent ? `Asked ${r.sent} doctor${r.sent === 1 ? '' : 's'} for their certificate — replies come to support@vyasaa.com${r.failed.length ? ` · ${r.failed.length} failed` : ''}` : 'Nobody to ask right now', bad: !r.sent && r.failed.length > 0 });
+      setToast(r.sent
+        ? { text: `Asked ${r.sent} doctor${r.sent === 1 ? '' : 's'} for their certificate — replies come to support@vyasaa.com${r.failed.length ? ` · couldn't email ${r.failed.join(', ')}` : ''}` }
+        : r.failed.length
+          ? { text: `Couldn't email ${r.failed.join(', ')} — the email service refused it. See Health for the reason.`, bad: true }
+          : { text: 'Nobody to ask — they may have uploaded a certificate already, or are no longer waiting.' });
       setReload(n => n + 1);
     } catch (e) { setToast({ text: e instanceof Error ? e.message : 'Could not send', bad: true }); }
     finally { setBusy(null); }

@@ -13,7 +13,11 @@ const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en
  */
 const WIDEN_EVERY = 120_000;
 
-export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
+/**
+ * `onAskAgain`: back to the request form (details kept). A plain link to
+ * /patient/ask did nothing here — it's the page the patient is already on.
+ */
+export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareRequest; onAskAgain?: () => void }) {
   const [req, setReq] = useState(initial);
   const [secs, setSecs] = useState(0);
   const [nextIn, setNextIn] = useState(WIDEN_EVERY / 1000);
@@ -167,7 +171,9 @@ export function SearchingForDoctor({ initial }: { initial: CareRequest }) {
         <h2 className="text-lg font-extrabold text-slate-900">{req.status === 'cancelled' ? 'Request withdrawn' : 'No doctor accepted in time'}</h2>
         {req.status === 'expired' && <p className="text-sm text-slate-600">Try a larger distance or another time — or choose a doctor yourself.</p>}
         <div className="flex flex-wrap gap-2 justify-center">
-          <Link to="/patient/ask" className="btn-primary">Ask again</Link>
+          {onAskAgain
+            ? <button type="button" onClick={onAskAgain} className="btn-primary">Ask again</button>
+            : <Link to="/patient/ask" className="btn-primary">Ask again</Link>}
           <Link to="/patient/book" className="btn-secondary">Choose a doctor</Link>
         </div>
         <Link to="/patient" className="inline-block text-sm font-semibold text-slate-600 hover:text-slate-900">Back to home</Link>
