@@ -21,8 +21,8 @@ interface AuthState {
   approvalStatus: 'pending' | 'approved' | 'rejected' | 'suspended' | null;
   consentGivenAt: string | null;
   recentAccount: RecentAccount | null;
-  subscriptionPaidAt: string | null;   // ISO timestamp of last successful payment
-  subscriptionPaymentId: string | null; // Razorpay payment ID
+  /** Vyasa Pro is paid up to this time — from the server (/pro/status), never set by the browser alone. */
+  proUntil: string | null;
   login: (email: string, password: string, geo?: { lat: number; lng: number; locationLabel?: string }) => Promise<void>;
   register: (data: RegisterPayload) => Promise<void>;
   loginWithGoogle: (credential: string, geo?: { lat: number; lng: number }) => Promise<GoogleResult>;
@@ -31,7 +31,7 @@ interface AuthState {
   logout: () => void;
   portalSignIn: (data: BackendAuthResponse) => void;
   recordConsent: () => Promise<void>;
-  setSubscriptionPaid: (paymentId: string) => void;
+  setProUntil: (until: string | null) => void;
 }
 
 export interface RegisterPayload {
@@ -65,12 +65,11 @@ export interface GoogleRegisterPayload {
   googleId?: string;
 }
 
-// A subscription counts as active for 31 days after the last payment.
+// Pro is active until the date the server recorded after a verified payment.
 // Shared so the paywall gate and the sidebar's Upgrade button can never
 // disagree about whether a user has paid.
-export function subscriptionIsActive(paidAt: string | null): boolean {
-  if (!paidAt) return false;
-  return Date.now() - new Date(paidAt).getTime() < 31 * 24 * 60 * 60 * 1000;
+export function subscriptionIsActive(proUntil: string | null): boolean {
+  return !!proUntil && new Date(proUntil).getTime() > Date.now();
 }
 
 // "Remind me later" on the paywall is remembered per browser tab. Clearing it on
@@ -129,8 +128,7 @@ export const useAuthStore = create<AuthState>()(
       approvalStatus: null,
       consentGivenAt: null,
       recentAccount: null,
-      subscriptionPaidAt: null,
-      subscriptionPaymentId: null,
+      proUntil: null,
 
       // ─── Real backend login ────────────────────────────────────────────────
       login: async (email, password, geo) => {
@@ -276,7 +274,7 @@ export const useAuthStore = create<AuthState>()(
         clearTokens();
         import('./useAppStore').then(({ useAppStore }) => useAppStore.getState().resetStore());
         // recentAccount intentionally kept — used for quick re-login on the login page
-        set(s => ({ user: null, token: null, isDemo: false, sessionExpired: false, approvalStatus: null, recentAccount: s.recentAccount, subscriptionPaidAt: null, subscriptionPaymentId: null }));
+        set(s => ({ user: null, token: null, isDemo: false, sessionExpired: false, approvalStatus: null, recentAccount: s.recentAccount, proUntil: null }));
       },
 
       // ─── Record consent (Privacy Policy + Terms) ─────────────────────────
@@ -290,25 +288,19 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      // ─── Mark subscription as paid ────────────────────────────────────────
-      setSubscriptionPaid: (paymentId: string) => {
-        set({ subscriptionPaidAt: new Date().toISOString(), subscriptionPaymentId: paymentId });
-        // Best-effort: tell backend about the payment
-        api.post('/subscriptions/record', { paymentId, plan: 'monthly_999' }).catch(() => {});
-      },
+      // ─── Vyasa Pro status, as the server reports it ───────────────────────
+      setProUntil: (until) => set({ proUntil: until }),
     }),
     {
       name: 'vyasa-auth',
       version: 2,  // bump forces migration for existing sessions
       migrate: (persisted: unknown) => {
-        // Existing sessions won't have subscriptionPaidAt — explicitly set null
-        // so the paywall fires for everyone who hasn't paid yet
+        // Older saved sessions don't have proUntil — the server is asked again after loading.
         const s = (persisted ?? {}) as Record<string, unknown>;
-        if (!('subscriptionPaidAt' in s)) s.subscriptionPaidAt = null;
-        if (!('subscriptionPaymentId' in s)) s.subscriptionPaymentId = null;
+        if (!('proUntil' in s)) s.proUntil = null;
         return s;
       },
-      partialize: (s) => ({ user: s.user, token: s.token, isDemo: s.isDemo, sessionExpired: s.sessionExpired, approvalStatus: s.approvalStatus, consentGivenAt: s.consentGivenAt, recentAccount: s.recentAccount, subscriptionPaidAt: s.subscriptionPaidAt, subscriptionPaymentId: s.subscriptionPaymentId }),
+      partialize: (s) => ({ user: s.user, token: s.token, isDemo: s.isDemo, sessionExpired: s.sessionExpired, approvalStatus: s.approvalStatus, consentGivenAt: s.consentGivenAt, recentAccount: s.recentAccount, proUntil: s.proUntil }),
     }
   )
 );

@@ -202,9 +202,9 @@ function roleSubtitle(role: Role, specialty?: string): string {
 }
 
 export function Sidebar() {
-  const { user, logout, subscriptionPaidAt } = useAuthStore();
+  const { user, logout, proUntil } = useAuthStore();
   const [showPaywall, setShowPaywall] = useState(false);
-  const subscriptionActive = subscriptionIsActive(subscriptionPaidAt);
+  const subscriptionActive = subscriptionIsActive(proUntil);
   const { alerts, openQuickRegister, mobileSidebarOpen, closeMobileSidebar, sidebarCollapsed, toggleSidebar } = useAppStore();
   const location = useLocation();
   const navigate = useNavigate();

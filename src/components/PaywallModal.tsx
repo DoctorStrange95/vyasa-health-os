@@ -5,6 +5,7 @@ import {
   Activity, FlaskConical, MessageCircle, Lock, Star,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { proApi, type RazorpayResult } from '@/lib/pro';
 
 // ─── Razorpay types ───────────────────────────────────────────────────────────
 declare global {
@@ -14,17 +15,18 @@ declare global {
 }
 interface RazorpayOptions {
   key: string;
+  order_id: string;
   amount: number;
   currency: string;
   name: string;
   description: string;
   image?: string;
-  prefill?: { name?: string; email?: string };
+  prefill?: { name?: string; email?: string; contact?: string };
   theme?: { color?: string };
-  handler: (response: { razorpay_payment_id: string }) => void;
+  handler: (response: RazorpayResult) => void;
   modal?: { ondismiss?: () => void };
 }
-interface RazorpayInstance { open(): void; }
+interface RazorpayInstance { open(): void; on?(event: string, cb: (r: { error?: { description?: string } }) => void): void }
 
 const FEATURES = [
   { icon: FileText,      label: 'Smart prescription builder',   sub: 'Drug autocomplete, favourites, ready-mix' },
@@ -44,13 +46,16 @@ interface Props {
 }
 
 export function PaywallModal({ onClose, autoCloseMs }: Props) {
-  const { user, setSubscriptionPaid } = useAuthStore();
+  const { isDemo, setProUntil } = useAuthStore();
+  const [paidUntil, setPaidUntil] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const scriptLoaded = useRef(false);
   // Counting down to closing by itself; any tap or hover inside keeps it open.
   const [counting, setCounting] = useState(!!autoCloseMs && !!onClose);
   const stay = () => setCounting(false);
+  // After paying, the account becomes Pro as the popup closes (doing it earlier would close it before the thank-you).
+  const close = () => { if (paidUntil) setProUntil(paidUntil); onClose?.(); };
   const [left, setLeft] = useState(Math.round((autoCloseMs ?? 0) / 1000));
   useEffect(() => {
     if (!counting || !autoCloseMs || !onClose) return;
@@ -69,29 +74,38 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
     document.head.appendChild(s);
   }, []);
 
-  function openRazorpay() {
-    if (!window.Razorpay) {
-      setError('Payment gateway is loading, please try again in a moment.');
-      return;
-    }
+  /** The server makes the order (fixed price), Razorpay takes the money, the server checks it and adds 30 days. */
+  async function openRazorpay() {
+    if (isDemo) { setError('This is the demo — create your free account to get Pro.'); return; }
+    if (!window.Razorpay) { setError('Payment is loading — please try again in a moment.'); return; }
     setLoading(true);
     setError('');
-    const rzp = new window.Razorpay({
-      key: 'rzp_test_Td6PjTDt1lP7Pd',
-      amount: 99900,
-      currency: 'INR',
-      name: 'Vyasa Health OS',
-      description: 'Monthly Subscription — ₹999/month',
-      image: `${window.location.origin}/logos/vyasa-logo.svg`,
-      prefill: { name: user?.name ?? '', email: user?.email ?? '' },
-      theme: { color: '#0d9488' },
-      handler: (response) => {
-        setSubscriptionPaid(response.razorpay_payment_id);
-        setLoading(false);
-      },
-      modal: { ondismiss: () => setLoading(false) },
-    });
-    rzp.open();
+    try {
+      const o = await proApi.order();
+      const rzp = new window.Razorpay({
+        key: o.keyId,
+        order_id: o.orderId,
+        amount: o.amount,
+        currency: o.currency,
+        name: 'Vyasa Health OS',
+        description: `Vyasa Pro — ${o.days} days`,
+        image: `${window.location.origin}/logos/vyasa-logo.svg`,
+        prefill: o.prefill,
+        theme: { color: '#0d9488' },
+        handler: (r) => {
+          proApi.verify(r)
+            .then(v => setPaidUntil(v.proUntil ?? new Date(Date.now() + o.days * 86_400_000).toISOString()))
+            .catch(e => setError(e instanceof Error ? e.message : 'We could not confirm the payment yet. If money was taken, Pro will be added automatically.'))
+            .finally(() => setLoading(false));
+        },
+        modal: { ondismiss: () => setLoading(false) },
+      });
+      rzp.on?.('payment.failed', r => setError(r.error?.description || 'The payment did not go through. No money was taken — please try again.'));
+      rzp.open();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not start the payment — please try again.');
+      setLoading(false);
+    }
   }
 
   // Portalled to <body>: the modal is opened from places that sit inside a
@@ -99,7 +113,7 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
   // transform makes that ancestor the containing block for position:fixed —
   // which squeezed the full-screen paywall into the 288px sidebar.
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm" onClick={() => onClose?.()}>
+    <div className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm" onClick={close}>
       <div
         className="relative bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={e => e.stopPropagation()}
@@ -129,10 +143,10 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-1">
               <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-              <span className="text-xs font-bold text-amber-700">₹999<span className="font-medium text-amber-600">/mo</span></span>
+              <span className="text-xs font-bold text-amber-700">₹999<span className="font-medium text-amber-600"> / 30 days</span></span>
             </div>
             {onClose && (
-              <button type="button" onClick={onClose} aria-label="Close"
+              <button type="button" onClick={close} aria-label="Close"
                 className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors">
                 <X className="w-4 h-4" /> Close
               </button>
@@ -140,6 +154,14 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
           </div>
         </div>
 
+        {paidUntil ? (
+          <div className="px-6 py-10 text-center space-y-3">
+            <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+            <h2 className="text-lg font-extrabold text-slate-900">You're on Vyasa Pro</h2>
+            <p className="text-sm text-slate-600">Paid until <b>{new Date(paidUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</b>. Razorpay emails you the receipt.</p>
+            <button type="button" className="btn-primary mx-auto" onClick={close}>Continue</button>
+          </div>
+        ) : (<>
         {/* ── Body (scrollable) ── */}
         <div className="overflow-y-auto flex-1 px-5 py-4 space-y-4">
 
@@ -163,7 +185,7 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
 
           {/* Trust badges */}
           <div className="flex flex-wrap gap-2 pt-1">
-            {['Cancel anytime', 'Instant activation', 'Secure payment', 'No setup fees'].map(b => (
+            {['No auto-debit', 'Instant activation', 'UPI, cards & netbanking', 'Secure payment'].map(b => (
               <div key={b} className="flex items-center gap-1.5 text-xs font-medium text-teal-700 bg-teal-50 rounded-full px-3 py-1 border border-teal-100">
                 <CheckCircle2 className="w-3 h-3 text-teal-500" />
                 {b}
@@ -185,18 +207,19 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
             className="btn-primary w-full py-3 text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Lock className="w-4 h-4" />
-            {loading ? 'Opening payment…' : 'Subscribe for ₹999/month'}
+            {loading ? 'Opening payment…' : 'Get Pro — ₹999 for 30 days'}
           </button>
           {onClose && (
-            <button type="button" onClick={onClose} className="w-full py-2 text-sm font-semibold text-slate-500 hover:text-slate-800">
+            <button type="button" onClick={close} className="w-full py-2 text-sm font-semibold text-slate-500 hover:text-slate-800">
               Maybe later{counting && left > 0 ? ` · closes in ${left}s` : ''}
             </button>
           )}
           <p className="text-center text-xs text-slate-400">
-            Powered by <strong className="text-slate-500">Razorpay</strong> · 256-bit SSL · Auto-renews monthly
+            Paid securely through <strong className="text-slate-500">Razorpay</strong> · one payment for 30 days · renew whenever you like
           </p>
         </div>
 
+        </>)}
       </div>
     </div>
   , document.body);

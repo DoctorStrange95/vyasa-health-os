@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PWAUpdateBanner } from '@/components/PWAUpdateBanner';
 import { PaywallModal } from '@/components/PaywallModal';
+import { proApi } from '@/lib/pro';
 import { installAnalytics, trackPageView } from '@/lib/analytics';
 import { Loader2 } from 'lucide-react';
 import { isPortalRole, portalHome } from '@/lib/portal';
@@ -98,7 +99,7 @@ function Spinner() {
 }
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { user, isDemo, subscriptionPaidAt } = useAuthStore();
+  const { user, isDemo, proUntil, setProUntil } = useAuthStore();
   const { patients, loadDemo } = useAppStore();
   // Remembered for the browsing session, not just this component. It used to
   // be plain state here, so any remount or page refresh re-showed the modal —
@@ -112,10 +113,23 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     setPaywallDismissed(true);
   };
 
-  const subscriptionActive = subscriptionIsActive(subscriptionPaidAt);
+  const subscriptionActive = subscriptionIsActive(proUntil);
 
-  // Show paywall for ALL logged-in users (demo + real) who haven't subscribed
-  const needsPaywall = !!user && !subscriptionActive && !paywallDismissed;
+  // Ask the server whether this account is on Pro (it records verified payments).
+  // The reminder waits for that answer, so people who paid never see it flash up.
+  const [proChecked, setProChecked] = useState(false);
+  useEffect(() => {
+    if (!user || isDemo) return;
+    let alive = true;
+    proApi.status()
+      .then(r => { if (alive) setProUntil(r.proUntil); })
+      .catch(() => { /* offline or old server: use what we last knew */ })
+      .finally(() => { if (alive) setProChecked(true); });
+    return () => { alive = false; };
+  }, [user?.id, isDemo, setProUntil]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Show the Pro reminder to signed-in users who haven't paid
+  const needsPaywall = !!user && user.role !== 'superadmin' && (isDemo || proChecked) && !subscriptionActive && !paywallDismissed;
 
   useEffect(() => {
     if (!user) return;
