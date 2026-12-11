@@ -45,6 +45,8 @@ export interface MyInvites {
   canEmail: boolean; emailsLeft: number;
   /** For the ready-made messages (older servers leave it out). */
   me?: { name: string; degrees: string; specialty: string; city: string };
+  /** The doctor's clinics patients can see: for the "book me" message. */
+  clinics?: { name: string; address: string; area: string; phone: string; hours: string; directions: string }[];
 }
 
 export const inviteApi = {
@@ -58,7 +60,16 @@ export const inviteApi = {
 export const shareText = {
   colleague: (link: string) => `I use Vyasa for prescriptions, patient records and online bookings — it's free for doctors. Join here: ${link}`,
   friend: (link: string) => `I use Vyasa to see doctors, keep my family's health records and order medicines. Try it: ${link}`,
-  booking: (link: string, name: string, about = '') => `You can now book an appointment with ${name}${about ? ` (${about})` : ''} online: ${link}`,
+  /** The booking link stays first, so WhatsApp's preview card is the doctor's. Then each clinic. */
+  booking: (link: string, name: string, about = '', clinics: NonNullable<MyInvites['clinics']> = []) => [
+    `You can now book an appointment with ${name}${about ? ` (${about})` : ''} online:\n${link}`,
+    ...clinics.map(c => [
+      `📍 ${c.name}${c.address ? `\n${c.address}` : ''}`,
+      c.hours && `🕘 ${c.hours}`,
+      c.phone && `📞 ${c.phone}`,
+      c.directions && `🧭 Directions: ${c.directions}`,
+    ].filter(Boolean).join('\n')),
+  ].join('\n\n'),
   partner: (link: string, name: string) => `Order from ${name} on Vyasa — send your prescription and get a quote: ${link}`,
 };
 

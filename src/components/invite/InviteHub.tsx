@@ -172,7 +172,14 @@ export function InviteHub({ variant, name }: { variant: Variant; name: string })
               <p className="text-sm text-slate-500">{d.bookingUrl ? 'Your booking page — patients can book you, see your clinic hours, and keep their prescriptions on their phone.' : 'Your booking page appears once your account is approved and your public profile is on.'}</p>
             </div>
           </div>
-          {d.bookingUrl && <ShareLink url={d.bookingUrl} label="booking page" message={shareText.booking(d.bookingUrl, name, aboutDoctor(d.me))} />}
+          {d.bookingUrl && <ShareLink url={d.bookingUrl} label="booking page" message={shareText.booking(d.bookingUrl, name, aboutDoctor(d.me), d.clinics)} />}
+          {d.bookingUrl && (
+            <details className="group">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-700">See the message patients get</summary>
+              <pre className="mt-2 whitespace-pre-wrap break-words rounded-2xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 font-sans">{shareText.booking(d.bookingUrl, name, aboutDoctor(d.me), d.clinics)}</pre>
+              {(d.clinics?.length ?? 0) === 0 && <p className="mt-1 text-xs text-amber-700">Add your clinic's address and hours in Settings → Clinics, and they'll be included.</p>}
+            </details>
+          )}
           {d.bookingUrl && <WhatsAppPreview src={cardImage.doctor(d.bookingUrl)} title={`${name}${aboutDoctor(d.me) ? ` (${aboutDoctor(d.me)})` : ''} — book an appointment`} host="vyasaa.com" />}
           <Link to="/app/profile" className="inline-flex items-center gap-2 text-sm font-semibold text-teal-700 hover:underline"><QrCode className="w-4 h-4" /> Booking QR poster for your clinic</Link>
         </section>
