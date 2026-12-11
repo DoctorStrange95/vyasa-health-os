@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import type { VaccineEntry, ProcedureEntry } from '@/types';
 import { buildExamSummary } from '@/lib/examModel';
 import { showMrn } from '@/lib/mrn';
+import QRCode from 'qrcode';
 
 const THEME_COLORS: Record<string, string> = {
   teal: '#0d9488', navy: '#0a1628', maroon: '#7f1d1d', dark: '#1e293b',
@@ -237,7 +238,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     const qrBlock = qrSrc
       ? `<div style="text-align:center;flex-shrink:0;">
            <img src="${esc(qrSrc)}" width="60" height="60" alt="QR" style="border-radius:4px;border:1px solid #e2e8f0;display:block;" />
-           <div style="font-size:8px;color:#94a3b8;margin-top:2px;">Know your doctor</div>
+           <div style="font-size:8px;line-height:1.2;color:#475569;margin-top:2px;font-weight:600;">Scan to book<br/>your next visit</div>
          </div>`
       : '';
 
@@ -626,20 +627,28 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
   const [bookingUrl, setBookingUrl] = useState('');
   useEffect(() => {
     if (issuer) return; // the issuing doctor's link comes with the prescription
-    api.get<{ profile_slug?: string }>('/auth/me/public-profile').then(p => {
+    api.get<{ profile_slug?: string; ref_code?: string }>('/auth/me/public-profile').then(p => {
       const slug = p?.profile_slug
         ?? (user?.name ?? '').toLowerCase().replace(/^dr\.?\s+/i, '').replace(/[^a-z0-9\s]/g, '').trim().replace(/\s+/g, '-');
       if (!slug) return;
       const base = window.location.hostname === 'localhost'
         ? `${window.location.protocol}//${window.location.host}`
         : 'https://vyasaa.com';
-      setBookingUrl(`${base}/dr/${slug}`);
+      // ?r=…&src=rx: patients who scan and sign up are credited to this doctor.
+      setBookingUrl(`${base}/dr/${slug}${p?.ref_code ? `?r=${encodeURIComponent(p.ref_code)}&src=rx` : ''}`);
     }).catch(() => {});
   }, [user?.name, issuer]);
   const qrUrl = issuer ? issuer.bookingUrl : bookingUrl;
-  const qrSrc = qrUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(qrUrl)}&bgcolor=ffffff&color=0a1628&margin=2`
-    : '';
+  // Drawn here (not by an outside website), so it's always on the print — even offline.
+  const [qr, setQr] = useState<{ url: string; img: string } | null>(null);
+  useEffect(() => {
+    if (!qrUrl) return;
+    let alive = true;
+    QRCode.toDataURL(qrUrl, { margin: 1, width: 200, errorCorrectionLevel: 'M', color: { dark: '#0a1628', light: '#ffffff' } })
+      .then(img => { if (alive) setQr({ url: qrUrl, img }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [qrUrl]);
+  const qrSrc = qr && qr.url === qrUrl ? qr.img : '';
 
   // The paper itself — the same element the print and the Rx Pad Settings preview use.
   const paper = (
@@ -667,7 +676,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
         {qrSrc && (
           <div style={{ textAlign: 'center', flexShrink: 0 }}>
             <img src={qrSrc} width={56} height={56} alt="QR" style={{ borderRadius: 4, border: '1px solid #e2e8f0', display: 'block' }} />
-            <div style={{ fontSize: 8, color: '#94a3b8', marginTop: 2 }}>Know your doctor</div>
+            <div style={{ fontSize: 8, lineHeight: 1.2, color: '#475569', marginTop: 2, fontWeight: 600 }}>Scan to book<br />your next visit</div>
           </div>
         )}
       </div>

@@ -172,7 +172,7 @@ export function InviteHub({ variant, name }: { variant: Variant; name: string })
           <Stat value={s.opens} label="Opened your link" />
           <Stat value={s.colleaguesJoined} label="Colleagues joined" />
           <Stat value={s.colleaguesApproved} label="Colleagues approved" />
-          <Stat value={s.patientsJoined} label="Patients joined" />
+          <Stat value={s.patientsJoined} label={s.patientsFromPrescriptions ? `Patients joined · ${s.patientsFromPrescriptions} from your prescriptions` : 'Patients joined'} />
         </div>
       ) : (
         <div className="grid grid-cols-3 gap-3">

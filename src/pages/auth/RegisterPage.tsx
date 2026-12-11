@@ -4,7 +4,7 @@ import { Eye, EyeOff, Loader2, ArrowLeft, CheckCircle2, ChevronRight, Stethoscop
 import { cn } from '@/lib/utils';
 import { INDIAN_MEDICAL_COUNCILS } from '@/lib/medicalCouncils';
 import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
-import { clearRef, pendingRef } from '@/lib/invites';
+import { clearRef, pendingRef, pendingRefSource } from '@/lib/invites';
 import { CertificateUpload, type CertificateFile } from '@/components/auth/CertificateUpload';
 import { useAppSettings } from '@/hooks/useAppSettings';
 
@@ -216,7 +216,7 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
         city: form.city?.trim(),
         clinicName: form.hospital?.trim(),
         role: 'clinic_admin',
-        refCode: pendingRef(),
+        refCode: pendingRef(), refSource: pendingRefSource(),
         regCertificate: certificate ? { name: certificate.name, data: certificate.data } : undefined,
       });
       clearRef();

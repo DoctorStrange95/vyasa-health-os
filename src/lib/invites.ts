@@ -7,14 +7,21 @@ import { api } from './api';
 const KEY = 'vyasa_ref';
 const DAYS_30 = 30 * 86_400_000;
 
-/** Remember the invite this visitor came from — the first one wins. */
-export function rememberRef(code: string) {
+/** Remember the invite this visitor came from — the first one wins. `source` 'rx' = the QR on a prescription. */
+export function rememberRef(code: string, source?: 'rx') {
   try {
     const now = Date.now();
     const cur = JSON.parse(localStorage.getItem(KEY) || 'null') as { code: string; at: number } | null;
     if (cur && now - cur.at < DAYS_30) return;
-    localStorage.setItem(KEY, JSON.stringify({ code, at: now }));
+    localStorage.setItem(KEY, JSON.stringify({ code, at: now, source }));
   } catch { /* private mode: no credit, nothing breaks */ }
+}
+/** Where the remembered invite came from ('rx' for a prescription QR). */
+export function pendingRefSource(): string | undefined {
+  try {
+    const cur = JSON.parse(localStorage.getItem(KEY) || 'null') as { code: string; at: number; source?: string } | null;
+    return cur && Date.now() - cur.at < DAYS_30 ? cur.source : undefined;
+  } catch { return undefined; }
 }
 /** The invite code to send with a sign-up, if any. */
 export function pendingRef(): string | undefined {
@@ -40,7 +47,7 @@ export interface Inviter {
 }
 export interface MyInvites {
   code: string; joinUrl: string; bookingUrl: string;
-  stats: { opens: number; joined: number; patientsJoined: number; patientsBooked: number; colleaguesJoined: number; colleaguesApproved: number };
+  stats: { opens: number; joined: number; patientsJoined: number; patientsBooked: number; colleaguesJoined: number; colleaguesApproved: number; patientsFromPrescriptions?: number };
   colleagues: { name: string; role: string; status: string; joinedAt: string }[];
   canEmail: boolean; emailsLeft: number;
   /** For the ready-made messages (older servers leave it out). */

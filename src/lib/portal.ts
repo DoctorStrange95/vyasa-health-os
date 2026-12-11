@@ -2,7 +2,7 @@
 import { api } from '@/lib/api';
 import type { Role } from '@/types';
 import type { OrgInfo } from '@/store/usePadStore';
-import { clearRef, pendingRef } from './invites';
+import { clearRef, pendingRef, pendingRefSource } from './invites';
 
 export const PORTAL_ROLES: Role[] = ['patient', 'pharmacy', 'lab'];
 export const isPortalRole = (r?: string | null) => !!r && (PORTAL_ROLES as string[]).includes(r);
@@ -53,7 +53,7 @@ export const portalApi = {
   sendCode: (email: string, purpose: 'signup' | 'reset') => api.post<{ ok: true }>('/portal/email-code', { email, purpose }),
   /** Sends the invite this visitor came from (if any); the server decides the credit. */
   signup: async (body: Record<string, unknown>) => {
-    const r = await api.post<AuthResponse>('/portal/signup', { ...body, refCode: pendingRef() });
+    const r = await api.post<AuthResponse>('/portal/signup', { ...body, refCode: pendingRef(), refSource: pendingRefSource() });
     clearRef();
     return r;
   },

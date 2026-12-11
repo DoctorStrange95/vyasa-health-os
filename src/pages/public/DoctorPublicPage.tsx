@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { bareDoctorName } from '@/lib/portal';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   CheckCircle, Clock, MapPin, Phone, Mail, Globe,
   Copy, MessageCircle, Loader2, ChevronRight, ChevronLeft,
   Star, Shield, Calendar, Award, BookOpen, Stethoscope, Users, Video
 } from 'lucide-react';
+import { firstOpen, inviteApi, rememberRef } from '@/lib/invites';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
 
@@ -230,6 +231,15 @@ function TimeDrumPicker({ slots, date, error, onBack, onSelect }: {
 
 export default function DoctorPublicPage() {
   const { slug } = useParams<{ slug: string }>();
+  // Arrived from the QR on this doctor's prescription (or their shared link with ?r=CODE):
+  // remember it, so if the patient signs up the doctor gets the credit.
+  const [params] = useSearchParams();
+  useEffect(() => {
+    const code = (params.get('r') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length < 4) return;
+    rememberRef(code, params.get('src') === 'rx' ? 'rx' : undefined);
+    if (firstOpen(code)) void inviteApi.opened(code).catch(() => {});
+  }, [params]);
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
   const [slotDays, setSlotDays] = useState<SlotDay[]>([]);
   const [loadingProfile, setLoadingProfile] = useState(true);
