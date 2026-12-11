@@ -224,7 +224,7 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
             <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 text-xs text-amber-900 text-center leading-relaxed">
               <Star className="inline w-3.5 h-3.5 fill-amber-400 text-amber-400 -mt-0.5 mr-1" />
               <b>Prelaunch offer:</b> everything is free until {FREE_UNTIL_LABEL}.<br />
-              From 1 January, Vyasa Pro at a launch price of <s className="text-amber-700/70">₹{listPrice ?? 999}</s> <b>₹{price} a month</b>.
+              Vyasa Pro is coming soon — we'll tell you before anything changes.
             </div>
             <button type="button" onClick={close} className="btn-primary w-full py-3 text-sm font-bold flex items-center justify-center gap-2">
               Got it — start using Vyasa{counting && left > 0 ? ` · ${left}s` : ''}
