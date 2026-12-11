@@ -48,6 +48,7 @@ const CLINIC_ADMIN_GROUPS: NavGroup[] = [
       { icon: DollarSign,      label: 'Billing',          to: '/app/billing' },
       { icon: BarChart3,       label: 'Analytics',        to: '/app/analytics' },
       { icon: UserCheck,       label: 'My Staff',         to: '/app/settings?tab=staff' },
+      { icon: Building2,       label: 'Pharmacy & Lab',   to: '/app/clinic-partners' },
       { icon: Settings2,       label: 'Settings',         to: '/app/settings' },
     ],
   },
@@ -67,6 +68,7 @@ const CLINIC_MANAGER_GROUPS: NavGroup[] = [
     label: 'Operations',
     items: [
       { icon: UserCheck,       label: 'Staff',            to: '/app/org/staff' },
+      { icon: Building2,       label: 'Pharmacy & Lab',   to: '/app/clinic-partners' },
       { icon: BedDouble,       label: 'Beds & Wards',     to: '/app/beds' },
       { icon: DollarSign,      label: 'Billing',          to: '/app/billing' },
     ],
@@ -105,6 +107,7 @@ const DOCTOR_GROUPS: NavGroup[] = [
       { icon: Network,   label: 'Dr. Network',    to: '/app/network' },
       { icon: DollarSign, label: 'Billing',       to: '/app/billing' },
       { icon: BarChart3, label: 'Analytics',      to: '/app/analytics' },
+      { icon: Building2, label: 'Pharmacy & Lab', to: '/app/clinic-partners' },
       { icon: Settings2, label: 'Rx Pad Settings', to: '/app/pad-settings' },
     ],
   },
@@ -182,8 +185,8 @@ function navGroupsFor(role: Role): NavGroup[] {
     case 'nurse':           return NURSE_GROUPS;
     case 'receptionist':    return RECEPTIONIST_GROUPS;
     case 'superadmin':      return SUPERADMIN_GROUPS;
-    case 'pharmacist':      return [{ label: 'Main', items: [{ icon: Pill, label: 'Prescriptions', to: '/app/pharmacy' }, { icon: Package, label: 'Inventory', to: '/app/inventory' }] }];
-    case 'labtech':         return [{ label: 'Main', items: [{ icon: TestTube, label: 'Lab Orders', to: '/app/labtech' }, { icon: ClipboardList, label: 'Results', to: '/app/results' }] }];
+    case 'pharmacist':      return [{ label: 'Main', items: [{ icon: Pill, label: 'Prescriptions', to: '/app/pharmacy' }, { icon: Package, label: 'Clinic Pharmacy', to: '/app/clinic-partners' }] }];
+    case 'labtech':         return [{ label: 'Main', items: [{ icon: TestTube, label: 'Clinic Lab', to: '/app/clinic-partners' }] }];
     case 'billing':         return [{ label: 'Main', items: [{ icon: DollarSign, label: 'Billing', to: '/app/billing' }, { icon: Users, label: 'Patients', to: '/app/patients' }] }];
     case 'admin':           return [{ label: 'Main', items: [{ icon: Users, label: 'Staff', to: '/app/staff' }, { icon: BedDouble, label: 'Beds & Wards', to: '/app/beds' }, { icon: BarChart3, label: 'Analytics', to: '/app/analytics' }] }];
     default:                return [];

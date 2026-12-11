@@ -176,8 +176,21 @@ export interface Applicant {
   sameRegAs: { id: number; name: string }[];
   /** When their registration certificate was uploaded (older servers leave it out). */
   certificateAt?: string | null;
-  partner: { kind: 'pharmacy' | 'lab'; name: string; contact: string; address: string; pincode: string; gstin: string; nabl: string; licence: string } | null;
+  partner: {
+    kind: 'pharmacy' | 'lab'; name: string; contact: string; address: string; pincode: string; gstin: string; nabl: string; licence: string;
+    /** Set when a doctor opened it as their clinic's own pharmacy / lab. */
+    clinic?: ClinicLink | null;
+  } | null;
+  /** A doctor's clinic pharmacy / lab (older servers leave it out). */
+  clinicPartners?: { id: number; kind: 'pharmacy' | 'lab'; name: string; status: string }[];
 }
+export interface ClinicLink {
+  id: string; name: string; address: string;
+  owner: { id: number; name: string; status: string; reg: string; council: string } | null;
+  addedBy: { id: number; name: string; role: string } | null;
+}
+/** Clinic pharmacy / lab accounts have no inbox: their placeholder address is never shown or emailed. */
+export const isPlaceholderEmail = (e: string) => /\.invalid$/i.test(e);
 export interface LoginSession { logged_in_at: string; ip_address: string | null; user_agent: string | null; location_label: string | null }
 
 export const approvalsApi = {

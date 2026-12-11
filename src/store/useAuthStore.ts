@@ -98,7 +98,7 @@ const DEMO_STAFF: Record<Role, StaffUser> = {
   superadmin:      { id: 0,  name: 'Super Admin',       role: 'superadmin',      email: 'admin@vyasa.health' },
 };
 
-interface BackendAuthResponse {
+export interface BackendAuthResponse {
   accessToken: string;
   refreshToken: string;
   googlePicture?: string;
@@ -271,6 +271,8 @@ export const useAuthStore = create<AuthState>()(
 
       logout: () => {
         resetPaywallDismissal();
+        // Signed out inside a clinic pharmacy / lab: also end the account it was opened from.
+        void import('@/lib/clinicPartners').then(m => m.dropReturnSession());
         const rt = localStorage.getItem('vyasa_refresh_token');
         if (rt) api.post('/auth/logout', { refreshToken: rt }).catch(() => {});
         clearTokens();

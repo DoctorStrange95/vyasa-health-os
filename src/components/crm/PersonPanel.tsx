@@ -4,7 +4,7 @@ import {
   ExternalLink, MapPin, Package, Phone, ShoppingBag, StickyNote, Tag, Trash2, UserPlus, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ago, crmApi, ROLE_ONE, STAGE, type CrmClinic, type CrmDetail, type CrmPerson, type CrmProfile } from '@/lib/crm';
+import { ago, crmApi, isPlaceholderEmail, ROLE_ONE, STAGE, type CrmClinic, type CrmDetail, type CrmPerson, type CrmProfile } from '@/lib/crm';
 import { NotifySheet } from './NotifySheet';
 
 const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
@@ -131,6 +131,7 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
     finally { setBusy(''); }
   }
   const p = d?.person;
+  const mail = p?.email && !isPlaceholderEmail(p.email) ? p.email : '';
   const phone = (p?.phone ?? '').replace(/\D/g, '');
   const wa = phone ? `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}` : '';
   const saveTags = (tags: string[]) => run('tags', async () => { const r = await crmApi.setTags(id, tags); setD(x => x && { ...x, person: { ...x.person, tags: r.tags } }); });
@@ -167,11 +168,11 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
             <div className="grid grid-cols-3 gap-2">
               <a href={phone ? `tel:${phone}` : undefined} className={cn('btn-secondary btn-sm justify-center', !phone && 'opacity-40 pointer-events-none')}><Phone className="w-4 h-4" /> Call</a>
               <a href={wa || undefined} target="_blank" rel="noreferrer" className={cn('btn-secondary btn-sm justify-center', !wa && 'opacity-40 pointer-events-none')}><MessageCircle className="w-4 h-4" /> WhatsApp</a>
-              <a href={p.email ? `mailto:${p.email}` : undefined} className={cn('btn-secondary btn-sm justify-center', !p.email && 'opacity-40 pointer-events-none')}><Mail className="w-4 h-4" /> Email</a>
+              <a href={mail ? `mailto:${mail}` : undefined} className={cn('btn-secondary btn-sm justify-center', !mail && 'opacity-40 pointer-events-none')}><Mail className="w-4 h-4" /> Email</a>
             </div>
             <div className="text-xs text-slate-500 space-y-0.5">
               {p.phone && <div>📱 {p.phone}</div>}
-              {p.email && <div>✉️ {p.email}</div>}
+              {mail && <div>✉️ {mail}</div>}
               {(p.city || p.state) && <div>📍 {[p.city, p.state].filter(Boolean).join(', ')}</div>}
               {d.profile?.publicUrl && (
                 <a href={d.profile.publicUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:underline">

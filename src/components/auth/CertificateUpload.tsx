@@ -13,10 +13,14 @@ const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB
  * The doctor's medical registration certificate: PDF or a photo, up to 5 MB.
  * On a phone, "Upload" also offers the camera.
  */
-export function CertificateUpload({ value, onChange, error }: {
+export function CertificateUpload({ value, onChange, error, label = 'Upload your registration certificate', what = 'certificate' }: {
   value: CertificateFile | null;
   onChange: (f: CertificateFile | null) => void;
   error?: string;
+  /** Button text, e.g. "Upload the drug licence". */
+  label?: string;
+  /** One word used in messages, e.g. "licence". */
+  what?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState('');
@@ -34,7 +38,7 @@ export function CertificateUpload({ value, onChange, error }: {
       // A picture must be big enough to read (an accidental tiny screenshot isn't).
       const img = new Image();
       img.onload = () => {
-        if (Math.min(img.naturalWidth, img.naturalHeight) < MIN_SIDE) setProblem('This picture is too small to read — upload a clear photo or scan of the whole certificate');
+        if (Math.min(img.naturalWidth, img.naturalHeight) < MIN_SIDE) setProblem(`This picture is too small to read — upload a clear photo or scan of the whole ${what}`);
         else done();
       };
       img.onerror = () => setProblem('Could not open that picture — please try another');
@@ -48,7 +52,7 @@ export function CertificateUpload({ value, onChange, error }: {
   return (
     <div>
       <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png" className="hidden"
-        onChange={e => { pick(e.target.files?.[0]); e.target.value = ''; }} aria-label="Medical registration certificate" />
+        onChange={e => { pick(e.target.files?.[0]); e.target.value = ''; }} aria-label={label} />
       {value ? (
         <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-2.5">
           {value.preview
@@ -59,7 +63,7 @@ export function CertificateUpload({ value, onChange, error }: {
             <div className="text-xs text-slate-500">{kb(value.size)} · attached</div>
           </div>
           <button type="button" onClick={() => input.current?.click()} className="text-xs font-semibold text-teal-700 hover:underline">Change</button>
-          <button type="button" onClick={() => onChange(null)} className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white" aria-label="Remove certificate"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={() => onChange(null)} className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white" aria-label={`Remove ${what}`}><X className="w-4 h-4" /></button>
         </div>
       ) : (
         <button type="button" onClick={() => input.current?.click()}
@@ -67,7 +71,7 @@ export function CertificateUpload({ value, onChange, error }: {
             shown ? 'border-red-300 bg-red-50/40' : 'border-slate-300 hover:border-teal-400 hover:bg-teal-50/40')}>
           <span className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center flex-none"><Upload className="w-5 h-5" /></span>
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-slate-800">Upload your registration certificate</span>
+            <span className="block text-sm font-semibold text-slate-800">{label}</span>
             <span className="block text-xs text-slate-500">PDF or a clear photo · up to 5 MB</span>
           </span>
         </button>

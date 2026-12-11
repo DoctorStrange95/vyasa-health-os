@@ -285,6 +285,13 @@ function patientSnapshot(get: StoreGet, patientId: string) {
   return p ? { id: p.id, name: p.name, age: p.age, gender: p.gender, mrn: p.mrn, phone: p.phone } : undefined;
 }
 
+/** Signed in as a pharmacy / lab / patient (e.g. a doctor who switched into their clinic pharmacy). */
+async function inPartnerWorkspace(): Promise<boolean> {
+  const { useAuthStore } = await import('@/store/useAuthStore');
+  const { isPortalRole } = await import('@/lib/portal');
+  return isPortalRole(useAuthStore.getState().user?.role);
+}
+
 /** Fingerprint of the server lists this tab last pulled in full ('' = pull next time). */
 let lastStamp = '';
 
@@ -704,6 +711,7 @@ export const useAppStore = create<AppState>()(
   flushOutbox: async () => {
     const { isApiEnabled, api } = await import('@/lib/api');
     if (!isApiEnabled()) return;
+    if (await inPartnerWorkspace()) return; // never send this device's clinic work as the pharmacy / lab
     const queue = get().outbox;
     if (!queue.length) return;
 
@@ -766,6 +774,7 @@ export const useAppStore = create<AppState>()(
   syncFromBackend: async (opts) => {
     const { isApiEnabled, api } = await import('@/lib/api');
     if (!isApiEnabled()) return;
+    if (await inPartnerWorkspace()) return; // the clinic's lists stay as they are until "Back to my account"
 
     // Ask the server for a short fingerprint of the lists first, and pull them
     // only when it has changed. Pulling everything every 30 s used up the

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, BellRing, Boxes, Gift, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
+import { ArrowLeft, BarChart3, BellRing, Boxes, Gift, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
@@ -9,6 +9,7 @@ import { PartnerContext, type PartnerCtx } from '@/lib/partnerContext';
 import { PortalHeader } from '../PortalParts';
 import { PushPrompt } from '@/components/PushPrompt';
 import { armRinger, ringUntilSeen } from '@/lib/ringer';
+import { backToMyAccount, returnSession } from '@/lib/clinicPartners';
 
 /** Orders already announced on this page, per signed-in account — each new one pops up once. */
 const announced = new Map<number, Set<string>>();
@@ -114,12 +115,25 @@ export default function PartnerLayout() {
     { to: '/partner/invite', label: 'Invite', Icon: Gift },
   ];
 
+  // Opened from a doctor's / staff account as the clinic's own pharmacy or lab.
+  const [cameFrom] = useState(returnSession);
+
   const phoneMain = nav.length > 5 ? nav.slice(0, 4) : nav;
   const phoneMore = nav.length > 5 ? nav.slice(4) : [];
 
   return (
     <div className="min-h-screen bg-slate-50">
       <PortalHeader wide subtitle={lab ? 'Lab account' : 'Pharmacy account'} />
+      {cameFrom && (
+        <div className="bg-indigo-600 text-white">
+          <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span className="flex-1 min-w-0">You're working in your clinic's {lab ? 'lab' : 'pharmacy'}{cameFrom.name ? ` · signed in as ${cameFrom.name}` : ''}</span>
+            <button type="button" onClick={backToMyAccount} className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1 font-semibold">
+              <ArrowLeft className="w-4 h-4" /> Back to my account
+            </button>
+          </div>
+        </div>
+      )}
       {loadError && <p className="max-w-6xl mx-auto px-4 py-6 text-sm text-red-600">{loadError}</p>}
       {!ctx && !loadError && <div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}
       {ctx && (
@@ -137,7 +151,7 @@ export default function PartnerLayout() {
                 ))}
               </div>
             </nav>
-            <main className="flex-1 min-w-0 pb-24 md:pb-6"><PushPrompt audience="partner" className="mb-4" /><Outlet /></main>
+            <main className="flex-1 min-w-0 pb-24 md:pb-6">{!cameFrom && <PushPrompt audience="partner" className="mb-4" />}<Outlet /></main>
           </div>
 
           {/* Phone: bottom tabs — at most 5; the rest under "More" */}

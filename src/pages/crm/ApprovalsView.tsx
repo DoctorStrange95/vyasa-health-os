@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, Ban, CheckCircle2, ExternalLink, FileBadge, History, Loader2, Mail, MessageCircle,
+  AlertTriangle, Ban, Building2, CheckCircle2, ExternalLink, FileBadge, History, Loader2, Mail, MessageCircle,
   Phone, Search, Send, ShieldCheck, UserRound, X, XCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  ago, approvalsApi, REJECT_REASONS, ROLE_ONE,
+  ago, approvalsApi, isPlaceholderEmail, REJECT_REASONS, ROLE_ONE,
   type Applicant, type ApprovalStatus, type LoginSession, type RoleGroup,
 } from '@/lib/crm';
 import { PersonPanel } from '@/components/crm/PersonPanel';
@@ -145,12 +145,13 @@ export default function ApprovalsView() {
       <div className="space-y-3">
         {shown.map(a => (
           <ApplicantCard key={a.id} a={a} busy={busy === a.id} confirmingBlock={confirmBlock === a.id}
-            onApprove={() => { void act(a.id, () => approvalsApi.approve(a.id), { status: 'approved', approvedAt: new Date().toISOString() }, `${shownName(a)} approved — they've been emailed`); }}
+            onApprove={() => { void act(a.id, () => approvalsApi.approve(a.id), { status: 'approved', approvedAt: new Date().toISOString() }, `${shownName(a)} approved — ${a.partner?.clinic ? 'the clinic doctor has been told' : "they've been emailed"}`); }}
             onReject={() => setRejecting(a)}
             onAskProof={() => { void askProof([a.id]); }}
             onEmail={() => setEmailing(a)}
             onHistory={() => setHistory(a)}
             onProfile={() => setProfile(a.id)}
+            onOpenPerson={id => setProfile(id)}
             onBlock={() => (confirmBlock === a.id
               ? void act(a.id, () => approvalsApi.block(a.id), { status: 'suspended' }, `${shownName(a)} blocked — they can't sign in`)
               : setConfirmBlock(a.id))}
@@ -185,9 +186,10 @@ function Detail({ label, value, warn }: { label: string; value: string; warn?: b
   );
 }
 
-function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskProof, onEmail, onHistory, onProfile, onBlock, onCancelBlock, onUnblock, onCertificate }: {
+function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskProof, onEmail, onHistory, onProfile, onOpenPerson, onBlock, onCancelBlock, onUnblock, onCertificate }: {
   a: Applicant; busy: boolean; confirmingBlock: boolean;
   onApprove: () => void; onReject: () => void; onAskProof: () => void; onEmail: () => void; onHistory: () => void; onProfile: () => void;
+  onOpenPerson: (id: number) => void;
   onBlock: () => void; onCancelBlock: () => void; onUnblock: () => void; onCertificate: () => void;
 }) {
   const [label, tone] = STATUS_TONE[a.status] ?? STATUS_TONE.pending;
@@ -195,6 +197,8 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
   const wa = phone ? `https://wa.me/${phone.length === 10 ? `91${phone}` : phone.replace(/^0/, '91')}` : '';
   const isDoctor = a.group === 'doctor';
   const p = a.partner;
+  const link = p?.clinic ?? null;
+  const email = isPlaceholderEmail(a.email) ? '' : a.email;
 
   return (
     <article className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5">
@@ -214,7 +218,7 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
           </div>
 
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {a.email && <a className="text-slate-700 hover:text-teal-700 inline-flex items-center gap-1.5 min-w-0" href={`mailto:${a.email}`}><Mail className="w-3.5 h-3.5 text-slate-400 flex-none" /><span className="truncate">{a.email}</span></a>}
+            {email && <a className="text-slate-700 hover:text-teal-700 inline-flex items-center gap-1.5 min-w-0" href={`mailto:${email}`}><Mail className="w-3.5 h-3.5 text-slate-400 flex-none" /><span className="truncate">{email}</span></a>}
             {phone && <a className="text-slate-700 hover:text-teal-700 inline-flex items-center gap-1.5" href={`tel:${phone}`}><Phone className="w-3.5 h-3.5 text-slate-400" />{a.phone}</a>}
             {wa && <a className="text-emerald-700 hover:underline inline-flex items-center gap-1.5" href={wa} target="_blank" rel="noreferrer"><MessageCircle className="w-3.5 h-3.5" />WhatsApp</a>}
           </div>
@@ -240,6 +244,60 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
             </div>
           ) : null}
 
+          {link && (
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3 text-sm">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-indigo-800">
+                <Building2 className="w-3.5 h-3.5" /> {p?.kind === 'lab' ? 'Clinic lab' : 'Clinic pharmacy'} — belongs to a clinic
+              </div>
+              <div className="mt-1.5 grid sm:grid-cols-2 gap-x-4 gap-y-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] text-slate-500">Clinic</div>
+                  <div className="font-semibold text-slate-900 truncate">{link.name || '—'}</div>
+                  {link.address && <div className="text-xs text-slate-600">{link.address}</div>}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] text-slate-500">Clinic owner</div>
+                  {link.owner ? (
+                    <>
+                      <button type="button" className="font-semibold text-teal-800 hover:underline text-left" onClick={() => onOpenPerson(link.owner!.id)}>{link.owner.name}</button>
+                      <span className={cn('ml-1.5 text-[10px] font-semibold rounded-full px-1.5 py-0.5', (STATUS_TONE[link.owner.status as ApprovalStatus] ?? STATUS_TONE.pending)[1])}>
+                        {(STATUS_TONE[link.owner.status as ApprovalStatus] ?? STATUS_TONE.pending)[0]}
+                      </span>
+                      <div className={cn('text-xs', link.owner.reg ? 'text-slate-600' : 'text-red-600 font-semibold')}>
+                        {link.owner.reg ? `Reg. ${link.owner.reg}${link.owner.council ? ` · ${link.owner.council}` : ''}` : 'No registration number'}
+                      </div>
+                    </>
+                  ) : <div className="text-slate-500">—</div>}
+                </div>
+                {link.addedBy && (
+                  <div className="sm:col-span-2 text-xs text-slate-600">
+                    Added by{' '}
+                    <button type="button" className="font-semibold text-teal-800 hover:underline" onClick={() => onOpenPerson(link.addedBy!.id)}>{link.addedBy.name}</button>
+                    {' '}({link.addedBy.role.replace('_', ' ')}){link.owner && link.addedBy.id !== link.owner.id ? ' — not the owner' : ''}
+                  </div>
+                )}
+              </div>
+              {link.owner && link.owner.status !== 'approved' && (
+                <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-100 rounded-full px-2 py-0.5">
+                  <AlertTriangle className="w-3 h-3" /> The clinic's doctor isn't approved yet
+                </div>
+              )}
+            </div>
+          )}
+
+          {isDoctor && (a.clinicPartners?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="font-semibold text-slate-600">Clinic pharmacy / lab:</span>
+              {a.clinicPartners!.map(c => (
+                <button key={c.id} type="button" onClick={() => onOpenPerson(c.id)}
+                  className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-800 hover:bg-indigo-100">
+                  {c.kind === 'lab' ? 'Lab' : 'Pharmacy'} · {c.name}
+                  <span className="font-normal text-slate-500">· {(STATUS_TONE[c.status as ApprovalStatus] ?? STATUS_TONE.pending)[0]}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-1.5">
             {a.sameRegAs.length > 0 && (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-100 rounded-full px-2 py-0.5">
@@ -253,6 +311,9 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
               <span className="text-[11px] font-semibold text-red-700 bg-red-50 rounded-full px-2 py-0.5">Rejected {a.rejectedAt ? ago(a.rejectedAt) : ''}: {a.rejectionReason}</span>
             )}
             {a.status === 'approved' && a.approvedAt && <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5">Approved {ago(a.approvedAt)}</span>}
+            {link && !a.certificateAt && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5"><FileBadge className="w-3 h-3" /> No licence uploaded</span>
+            )}
             {isDoctor && !a.certificateAt && (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5"><FileBadge className="w-3 h-3" /> No certificate uploaded</span>
             )}
@@ -281,7 +342,7 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
           </div>
           {a.certificateAt && (
             <button type="button" className="btn-secondary btn-sm w-full justify-center !text-teal-800 !border-teal-200 !bg-teal-50" onClick={onCertificate}>
-              <FileBadge className="w-3.5 h-3.5" /> View certificate <span className="text-[10px] font-normal text-slate-500">· {ago(a.certificateAt)}</span>
+              <FileBadge className="w-3.5 h-3.5" /> {p ? 'View licence' : 'View certificate'} <span className="text-[10px] font-normal text-slate-500">· {ago(a.certificateAt)}</span>
             </button>
           )}
           {a.status === 'pending' && isDoctor && a.email && !a.certificateAt && (
@@ -290,7 +351,7 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
             </button>
           )}
           <div className="grid grid-cols-2 gap-1.5">
-            <button type="button" className="btn-secondary btn-sm justify-center" disabled={busy || !a.email} onClick={onEmail}><Mail className="w-3.5 h-3.5" /> Email</button>
+            <button type="button" className="btn-secondary btn-sm justify-center" disabled={busy || !email} onClick={onEmail}><Mail className="w-3.5 h-3.5" /> Email</button>
             <button type="button" className="btn-secondary btn-sm justify-center" onClick={onProfile}><UserRound className="w-3.5 h-3.5" /> Profile</button>
             <button type="button" className="btn-secondary btn-sm justify-center" onClick={onHistory}><History className="w-3.5 h-3.5" /> Sign-ins</button>
             {a.status !== 'suspended' && !confirmingBlock && (
