@@ -10,6 +10,7 @@ import { MyAppointments, MyCareRequests, PaymentsDue } from '@/components/portal
 import { RecentRecords } from '@/components/portal/HealthRecords';
 import { ProfileModal } from '@/components/portal/ProfileModal';
 import { ProfileCard } from '@/components/portal/ProfileCard';
+import { PushPrompt } from '@/components/PushPrompt';
 
 const first = (name: string) => name.split(' ')[0];
 
@@ -66,6 +67,7 @@ export default function PatientHomePage() {
     <div className="min-h-screen bg-slate-50">
       <PortalHeader subtitle="Patient account" />
       <main className="max-w-4xl mx-auto px-4 py-6 space-y-5">
+        <PushPrompt audience="patient" />
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900">Hello{self ? `, ${first(self.name)}` : ''}</h1>
           <p className="text-sm text-slate-500">{forSelf ? 'What would you like to do?' : `You're looking after ${first(active!.name)}.`}</p>

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { FULFIL_LABEL, ordersApi, portalApi, type PartnerInfo, type PartnerOrder, type PortalAccount } from '@/lib/portal';
 import { PartnerContext, type PartnerCtx } from '@/lib/partnerContext';
 import { PortalHeader } from '../PortalParts';
+import { PushPrompt } from '@/components/PushPrompt';
 
 /** Orders already announced on this page, per signed-in account — each new one pops up once. */
 const announced = new Map<number, Set<string>>();
@@ -134,7 +135,7 @@ export default function PartnerLayout() {
                 ))}
               </div>
             </nav>
-            <main className="flex-1 min-w-0 pb-24 md:pb-6"><Outlet /></main>
+            <main className="flex-1 min-w-0 pb-24 md:pb-6"><PushPrompt audience="partner" className="mb-4" /><Outlet /></main>
           </div>
 
           {/* Phone: bottom tabs — at most 5; the rest under "More" */}
