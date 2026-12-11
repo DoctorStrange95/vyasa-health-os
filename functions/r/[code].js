@@ -14,7 +14,7 @@ function inject(html, inv, pageUrl, origin) {
         ? 'Send your prescription from your phone and get a quote — join Vyasa in a minute.'
         : 'See a doctor, keep your family’s health records and order medicines and tests — join Vyasa in a minute.'
   );
-  const image = esc(`${origin}/card/invite/${encodeURIComponent(inv.code)}.png?v=${encodeURIComponent(inv.v || '')}`);
+  const image = esc(`${origin}/card/invite/${encodeURIComponent(inv.code)}.jpg?v=${encodeURIComponent(inv.v || '')}`);
   // Replace the app's default tags (never add a second og:image — the first one wins).
   html = html
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
@@ -28,7 +28,7 @@ function inject(html, inv, pageUrl, origin) {
     `    <meta property="og:image" content="${image}" />\n` +
     `    <meta property="og:image:width" content="1200" />\n` +
     `    <meta property="og:image:height" content="630" />\n` +
-    `    <meta property="og:image:type" content="image/png" />\n` +
+    `    <meta property="og:image:type" content="image/jpeg" />\n` +
     `    <meta name="twitter:card" content="summary_large_image" />\n` +
     `    <meta name="twitter:title" content="${title}" />\n` +
     `    <meta name="twitter:description" content="${desc}" />\n` +
@@ -47,7 +47,7 @@ export async function onRequestGet({ request, env, params, waitUntil }) {
       const inv = await r.json();
       html = inject(html, inv, `${url.origin}/r/${encodeURIComponent(params.code)}`, url.origin);
       // Warm the picture so the preview appears straight away.
-      waitUntil(fetch(`${url.origin}/card/invite/${encodeURIComponent(inv.code)}.png?v=${encodeURIComponent(inv.v || '')}`).catch(() => {}));
+      waitUntil(fetch(`${url.origin}/card/invite/${encodeURIComponent(inv.code)}.jpg?v=${encodeURIComponent(inv.v || '')}`).catch(() => {}));
     }
   } catch { /* backend unreachable: plain page */ }
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });

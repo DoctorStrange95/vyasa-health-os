@@ -81,7 +81,7 @@ function fingerprint(str) {
 function cardUrl(d, pageUrl) {
   const slug = pageUrl.split('/dr/')[1] || '';
   const v = fingerprint([d.name, d.degrees, d.qualification, d.specialty, d.profilePhotoUrl, d.clinics?.[0]?.city].join('|'));
-  return `https://app.vyasaa.com/card/doctor/${slug}.png?v=${v}`;
+  return `https://app.vyasaa.com/card/doctor/${slug}.jpg?v=${v}`;
 }
 
 function injectMeta(html, d, pageUrl) {
@@ -114,7 +114,7 @@ function injectMeta(html, d, pageUrl) {
     `    <meta property="og:image" content="${esc(cardUrl(d, pageUrl))}" />\n` +
     `    <meta property="og:image:width" content="1200" />\n` +
     `    <meta property="og:image:height" content="630" />\n` +
-    `    <meta property="og:image:type" content="image/png" />\n` +
+    `    <meta property="og:image:type" content="image/jpeg" />\n` +
     `    <meta property="og:image:alt" content="${title}" />\n` +
     `    <meta name="twitter:image" content="${esc(cardUrl(d, pageUrl))}" />\n` +
     `    <meta name="twitter:card" content="summary_large_image" />\n` +

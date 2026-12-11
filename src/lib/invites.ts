@@ -79,6 +79,6 @@ export const aboutDoctor = (me?: MyInvites['me']) => [me?.degrees, me?.specialty
 const API = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
 /** The picture WhatsApp shows under a shared link. */
 export const cardImage = {
-  invite: (code: string) => `${API}/public/card/invite/${encodeURIComponent(code)}.png`,
-  doctor: (bookingUrl: string) => `${API}/public/card/doctor/${encodeURIComponent(bookingUrl.split('/dr/')[1] ?? '')}.png`,
+  invite: (code: string) => `${API}/public/card/invite/${encodeURIComponent(code)}.jpg`,
+  doctor: (bookingUrl: string) => `${API}/public/card/doctor/${encodeURIComponent(bookingUrl.split('/dr/')[1] ?? '')}.jpg`,
 };
