@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, CheckCircle2, Loader2, Send, X } from 'lucide-react';
 import { crmApi, NOTIFY_LINKS, type RoleGroup } from '@/lib/crm';
 
@@ -19,12 +19,19 @@ export function NotifySheet({ person, onClose, onSent }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const [devices, setDevices] = useState<number | null>(null);
+  const [push, setPush] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    crmApi.alerts(person.id).then(r => { if (alive) setDevices(r.devices); }).catch(() => { if (alive) setDevices(0); });
+    return () => { alive = false; };
+  }, [person.id]);
   const ready = title.trim().length >= 2 && message.trim().length >= 2;
 
   async function send() {
     setBusy(true); setError('');
     try {
-      await crmApi.notify(person.id, { title: title.trim(), message: message.trim(), link });
+      await crmApi.notify(person.id, { title: title.trim(), message: message.trim(), link, push: push && !!devices });
       setSent(true);
       onSent?.(title.trim());
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not send'); }
@@ -47,7 +54,7 @@ export function NotifySheet({ person, onClose, onSent }: {
         {sent ? (
           <div className="text-center py-6 space-y-3">
             <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-            <p className="font-semibold text-slate-900">Sent to {callName}'s bell</p>
+            <p className="font-semibold text-slate-900">Sent to {callName}'s bell{push && devices ? ' and phone' : ''}</p>
             <p className="text-xs text-slate-500">It stays there until they clear it.</p>
             <button type="button" className="btn-secondary btn-sm" onClick={onClose}>Done</button>
           </div>
@@ -63,6 +70,13 @@ export function NotifySheet({ person, onClose, onSent }: {
                 {links.map(([u, l]) => <option key={u} value={u}>{l}</option>)}
               </select></label>
 
+            <label className={`flex items-start gap-2.5 rounded-xl border px-3 py-2 ${devices ? 'border-slate-200 cursor-pointer' : 'border-slate-100 bg-slate-50'}`}>
+              <input type="checkbox" className="mt-0.5" checked={push && !!devices} disabled={!devices} onChange={e => setPush(e.target.checked)} />
+              <span className="text-xs">
+                <span className="block font-semibold text-slate-800">Also alert their phone</span>
+                <span className="block text-slate-500">{devices == null ? 'Checking…' : devices ? `Alerts are on for ${devices} of their device${devices === 1 ? '' : 's'}` : "They haven't switched phone alerts on — it will wait in their bell"}</span>
+              </span>
+            </label>
             <div>
               <div className="text-[11px] font-semibold text-slate-500 mb-1.5">How it looks</div>
               <div className="rounded-xl border border-slate-200 px-3 py-2.5">

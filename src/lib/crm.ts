@@ -59,7 +59,9 @@ export const crmApi = {
   addFollowup: (id: number, due: string, note: string) => api.post<CrmDetail['followups'][number]>(`/admin/crm/people/${id}/followups`, { due, note }),
   setFollowupDone: (fid: number, done: boolean) => api.patch<{ ok: true }>(`/admin/crm/followups/${fid}`, { done }),
   /** A message straight to one person's bell inside Vyasa. */
-  notify: (id: number, m: { title: string; message: string; link: string }) => api.post<{ id: number; at: string }>(`/admin/crm/people/${id}/notify`, m),
+  notify: (id: number, m: { title: string; message: string; link: string; push?: boolean }) => api.post<{ id: number; at: string; alerted?: number }>(`/admin/crm/people/${id}/notify`, m),
+  /** How many of this person's devices have phone alerts on. */
+  alerts: (id: number) => api.get<{ devices: number }>(`/admin/crm/people/${id}/alerts`),
   followups: () => api.get<{ id: number; due: string; note: string; userId: number; name: string; role: string; phone: string }[]>('/admin/crm/followups'),
   /** Download the filtered list as a spreadsheet. */
   async exportCsv(f: CrmFilters) {
@@ -99,13 +101,15 @@ export type Channel = 'email' | 'inapp' | 'both';
 export interface Audience { segment?: string; role?: RoleGroup | ''; tag?: string; city?: string; stage?: Stage | '' }
 export interface Campaign {
   id: number; name: string; channel: Channel; subject: string; body: string; ctaLabel: string; ctaUrl: string; audience: Audience;
+  /** Also sent as a phone alert (to people who switched alerts on). */
+  push?: boolean;
   status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled'; scheduledAt: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null;
   stats: { recipients: number; sent: number; failed: number; queued: number; opened: number; clicked: number; unsubscribed: number };
 }
 export interface CampaignDetail extends Campaign {
   recipients: { userId: number; name: string; email: string; role: string; status: string; error: string; sentAt: string | null; openedAt: string | null; clickedAt: string | null }[];
 }
-export type CampaignDraft = Pick<Campaign, 'name' | 'channel' | 'subject' | 'body' | 'ctaLabel' | 'ctaUrl' | 'audience'>;
+export type CampaignDraft = Pick<Campaign, 'name' | 'channel' | 'subject' | 'body' | 'ctaLabel' | 'ctaUrl' | 'audience' | 'push'>;
 
 export const campaignApi = {
   list: () => api.get<{ campaigns: Campaign[]; dailyCap: number; sentToday: number; unsubscribed: number }>('/admin/crm/campaigns'),
@@ -114,7 +118,7 @@ export const campaignApi = {
   update: (id: number, d: CampaignDraft) => api.put<Campaign>(`/admin/crm/campaigns/${id}`, d),
   remove: (id: number) => api.del<{ ok: true }>(`/admin/crm/campaigns/${id}`),
   audience: (audience: Audience, channel: Channel) =>
-    api.post<{ count: number; skippedOptOut: number; skippedNoEmail: number; sample: { id: number; name: string; role: string; city: string }[] }>('/admin/crm/campaigns/audience', { audience, channel }),
+    api.post<{ count: number; skippedOptOut: number; skippedNoEmail: number; withAlerts?: number; sample: { id: number; name: string; role: string; city: string }[] }>('/admin/crm/campaigns/audience', { audience, channel }),
   test: (id: number) => api.post<{ ok: true; to: string }>(`/admin/crm/campaigns/${id}/test`, {}),
   send: (id: number, scheduledAt?: string) => api.post<Campaign>(`/admin/crm/campaigns/${id}/send`, scheduledAt ? { scheduledAt } : {}),
   cancel: (id: number) => api.post<Campaign>(`/admin/crm/campaigns/${id}/cancel`, {}),

@@ -17,7 +17,7 @@ const LINKS: [string, string][] = [
   ['https://app.vyasaa.com/partner/stock', 'Pharmacies: stock'],
   ['https://app.vyasaa.com/partner/billing', 'Pharmacies: billing'],
 ];
-const blank: CampaignDraft = { name: '', channel: 'email', subject: '', body: '', ctaLabel: '', ctaUrl: '', audience: { segment: 'all' } };
+const blank: CampaignDraft = { name: '', channel: 'email', subject: '', body: '', ctaLabel: '', ctaUrl: '', audience: { segment: 'all' }, push: false };
 function personalise(t: string, name: string, city: string) {
   const bare = name.replace(/^\s*(dr\.?\s+)+/i, '').trim();
   return t.replace(/\{\s*name\s*\}/gi, name).replace(/\{\s*first_name\s*\}/gi, bare.split(/\s+/)[0] || 'there').replace(/\{\s*city\s*\}/gi, city || 'your city');
@@ -49,7 +49,7 @@ function Editor({ existing }: { existing: CampaignDetail | null }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [d, setD] = useState<CampaignDraft>(() => {
-    if (existing) return { name: existing.name, channel: existing.channel, subject: existing.subject, body: existing.body, ctaLabel: existing.ctaLabel, ctaUrl: existing.ctaUrl, audience: existing.audience };
+    if (existing) return { name: existing.name, channel: existing.channel, subject: existing.subject, body: existing.body, ctaLabel: existing.ctaLabel, ctaUrl: existing.ctaUrl, audience: existing.audience, push: !!existing.push };
     const s = STARTERS.find(x => x.key === params.get('starter'));
     return s ? { name: s.name, channel: s.channel, subject: s.subject, body: s.body, ctaLabel: s.ctaLabel, ctaUrl: s.ctaUrl, audience: s.audience } : blank;
   });
@@ -123,6 +123,13 @@ function Editor({ existing }: { existing: CampaignDetail | null }) {
                 </button>
               ))}
             </div>
+            <label className="flex items-start gap-3 rounded-2xl border border-slate-200 px-3 py-2.5 cursor-pointer hover:border-teal-300">
+              <input type="checkbox" className="mt-1" checked={!!d.push} onChange={e => set({ push: e.target.checked })} />
+              <span>
+                <span className="block text-sm font-semibold text-slate-900">Also send as a phone alert</span>
+                <span className="block text-[11px] text-slate-500">Buzzes the phone of everyone in this group who switched alerts on. Use for important news only — too many and people turn alerts off.</span>
+              </span>
+            </label>
           </section>
 
           <section className="rounded-3xl bg-white border border-slate-200 p-5 space-y-3">
@@ -158,6 +165,7 @@ function Editor({ existing }: { existing: CampaignDetail | null }) {
                   <div className="text-[11px] text-slate-600">
                     {[aud.skippedOptOut && `${aud.skippedOptOut} unsubscribed`, aud.skippedNoEmail && `${aud.skippedNoEmail} without an email`].filter(Boolean).join(' · ') || 'Everyone in this group can receive it'}
                     {aud.sample.length > 0 && <> · e.g. {aud.sample.slice(0, 3).map(s => s.name).join(', ')}</>}
+                    {d.push && <> · <b>{aud.withAlerts ?? 0}</b> will get a phone alert</>}
                   </div>
                 </>
               )}
