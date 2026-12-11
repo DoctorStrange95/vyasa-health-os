@@ -8,6 +8,7 @@ import { cn, initials } from '@/lib/utils';
 import { PWAInstallGuide } from '@/components/PWAInstallGuide';
 import { MyClinicCard } from '@/components/org/MyClinicCard';
 import { BookingReadiness } from '@/components/doctor/BookingReadiness';
+import { readLinks } from '@/lib/profileLinks';
 
 /** Whether the doctor takes phone / video consult requests (default yes). */
 type RemoteFlags = { remote_phone?: boolean; remote_video?: boolean };
@@ -1035,10 +1036,13 @@ export default function ProfilePage() {
                   </div>
 
                   <div>
-                    <label className="label">Google Business Profile URL</label>
-                    <input type="url" className="input" placeholder="https://g.co/kgs/..."
+                    <label className="label">Website, Google Maps & social links (up to 3)</label>
+                    <textarea rows={2} className="input resize-none" placeholder={'One per line, e.g.\nhttps://maps.app.goo.gl/…\nhttps://www.linkedin.com/in/…'}
                       value={pubProfile?.gbp_url ?? ''}
                       onChange={e => setPubProfile(p => ({...p, gbp_url: e.target.value}))} />
+                    {readLinks(pubProfile?.gbp_url).length > 0 && (
+                      <p className="text-xs text-slate-500 mt-1">Shows as: {readLinks(pubProfile?.gbp_url).map(l => l.kind === 'website' ? `${l.label} (${l.host})` : l.label).join(' · ')}</p>
+                    )}
                     <p className="text-xs text-slate-400 mt-1">
                       Setup: business.google.com → Add website: <code className="bg-slate-100 px-1 rounded">{bookingLink}</code>
                     </p>

@@ -8,6 +8,7 @@ import {
   Star, Shield, Calendar, Award, BookOpen, Stethoscope, Users, Video
 } from 'lucide-react';
 import { firstOpen, inviteApi, rememberRef } from '@/lib/invites';
+import { readLinks } from '@/lib/profileLinks';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
 
@@ -1142,14 +1143,15 @@ export default function DoctorPublicPage() {
                         {doctor.clinicEmail}
                       </a>
                     )}
-                    {doctor.gbpUrl && (
-                      <a href={doctor.gbpUrl} target="_blank" rel="noopener noreferrer"
+                    {readLinks(doctor.gbpUrl).map(l => (
+                      <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer"
                         style={{ display: 'flex', alignItems: 'center', gap: 9, background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: 12, padding: '10px 14px', fontSize: 13, fontWeight: 600, color: '#334155', textDecoration: 'none' }}>
-                        <Globe style={{ width: 14, height: 14, color: '#64748b' }} />
-                        <span style={{ flex: 1 }}>View on Google Maps</span>
+                        {l.kind === 'maps' ? <MapPin style={{ width: 14, height: 14, color: '#64748b' }} /> : <Globe style={{ width: 14, height: 14, color: '#64748b' }} />}
+                        <span style={{ flex: 1 }}>{l.label}</span>
+                        {l.kind === 'website' && <span style={{ color: '#94a3b8', fontSize: 12, fontWeight: 500 }}>{l.host}</span>}
                         <span style={{ color: '#94a3b8', fontSize: 12 }}>↗</span>
                       </a>
-                    )}
+                    ))}
                   </div>
                 )}
               </div>
