@@ -39,13 +39,25 @@ const FEATURES = [
 
 interface Props {
   onClose?: () => void;
+  /** Close by itself after this long, unless they start using it (the after-sign-in reminder). */
+  autoCloseMs?: number;
 }
 
-export function PaywallModal({ onClose }: Props) {
+export function PaywallModal({ onClose, autoCloseMs }: Props) {
   const { user, setSubscriptionPaid } = useAuthStore();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const scriptLoaded = useRef(false);
+  // Counting down to closing by itself; any tap or hover inside keeps it open.
+  const [counting, setCounting] = useState(!!autoCloseMs && !!onClose);
+  const stay = () => setCounting(false);
+  const [left, setLeft] = useState(Math.round((autoCloseMs ?? 0) / 1000));
+  useEffect(() => {
+    if (!counting || !autoCloseMs || !onClose) return;
+    const t = setTimeout(onClose, autoCloseMs);
+    const tick = setInterval(() => setLeft(n => Math.max(0, n - 1)), 1000);
+    return () => { clearTimeout(t); clearInterval(tick); };
+  }, [counting, autoCloseMs, onClose]);
 
   useEffect(() => {
     if (scriptLoaded.current || document.getElementById('razorpay-sdk')) return;
@@ -87,11 +99,21 @@ export function PaywallModal({ onClose }: Props) {
   // transform makes that ancestor the containing block for position:fixed —
   // which squeezed the full-screen paywall into the 288px sidebar.
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm" onClick={() => onClose?.()}>
       <div
-        className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="relative bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={e => e.stopPropagation()}
+        onPointerDown={stay}
+        onMouseEnter={stay}
+        role="dialog" aria-modal="true" aria-label="Vyasa Pro"
       >
+        {/* Closing by itself: a bar that runs down */}
+        {counting && autoCloseMs && (
+          <div className="absolute top-0 inset-x-0 h-1 bg-teal-100" aria-hidden>
+            <div className="h-full bg-teal-500 origin-left" style={{ animation: `paywall-countdown ${autoCloseMs}ms linear forwards` }} />
+            <style>{'@keyframes paywall-countdown { from { transform: scaleX(1) } to { transform: scaleX(0) } }'}</style>
+          </div>
+        )}
 
         {/* ── Header ── */}
         <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-slate-100 flex-shrink-0">
@@ -110,8 +132,9 @@ export function PaywallModal({ onClose }: Props) {
               <span className="text-xs font-bold text-amber-700">₹999<span className="font-medium text-amber-600">/mo</span></span>
             </div>
             {onClose && (
-              <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-                <X className="w-4 h-4" />
+              <button type="button" onClick={onClose} aria-label="Close"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors">
+                <X className="w-4 h-4" /> Close
               </button>
             )}
           </div>
@@ -164,6 +187,11 @@ export function PaywallModal({ onClose }: Props) {
             <Lock className="w-4 h-4" />
             {loading ? 'Opening payment…' : 'Subscribe for ₹999/month'}
           </button>
+          {onClose && (
+            <button type="button" onClick={onClose} className="w-full py-2 text-sm font-semibold text-slate-500 hover:text-slate-800">
+              Maybe later{counting && left > 0 ? ` · closes in ${left}s` : ''}
+            </button>
+          )}
           <p className="text-center text-xs text-slate-400">
             Powered by <strong className="text-slate-500">Razorpay</strong> · 256-bit SSL · Auto-renews monthly
           </p>

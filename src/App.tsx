@@ -175,7 +175,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     <>
       {children}
       {needsPaywall && (
-        <PaywallModal onClose={dismissPaywall} />
+        <PaywallModal onClose={dismissPaywall} autoCloseMs={4000} />
       )}
     </>
   );
