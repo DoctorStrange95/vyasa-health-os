@@ -61,6 +61,8 @@ export const inviteApi = {
   opened: (code: string) => api.post<{ ok: true }>(`/public/invite/${encodeURIComponent(code)}/open`, {}),
   me: () => api.get<MyInvites>('/invites/me'),
   email: (email: string, note: string) => api.post<{ ok: true; emailsLeft: number }>('/invites/email', { email, note }),
+  /** Doctor dashboard: patients on Vyasa and what Vyasa brought them. */
+  practice: () => api.get<{ patientsSeen: number; patientsOnVyasa: number; fromPrescriptions: number; patientsInvited: number; bookedOnline30d: number; reminders30d: number }>('/invites/practice'),
 };
 
 /** Ready-to-send words for WhatsApp / SMS. */

@@ -17,6 +17,7 @@ import type { AppointmentEntry, QueueEntry } from '@/types';
 import { tempMrn } from '@/lib/mrn';
 import { usePatientFileCounts } from '@/hooks/usePatientFileCounts';
 import { FilesBadge } from '@/components/patient/FilesBadge';
+import { PracticeGrowthCard } from '@/components/doctor/PracticeGrowthCard';
 
 // ─── Today's Clinic Widget ─────────────────────────────────────────────────────
 
@@ -169,7 +170,7 @@ function TodayClinicWidget() {
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
-  const { user } = useAuthStore();
+  const { user, isDemo } = useAuthStore();
   const { patients, alerts, queue, setQueue, visits, appointments, openQuickRxModal, openQuickRegister, updateAppointment, showToast, refreshAppointments, upsertPatient } = useAppStore();
   const navigate = useNavigate();
 
@@ -368,6 +369,9 @@ export default function DashboardPage() {
           </button>
         ))}
       </div>
+
+      {/* ── Your patients on Vyasa (doctors) ── */}
+      {!isDemo && ['doctor', 'clinic_admin'].includes(user?.role ?? '') && <PracticeGrowthCard />}
 
       {/* ── Main content: stacks on mobile, side-by-side on desktop ── */}
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-4">
