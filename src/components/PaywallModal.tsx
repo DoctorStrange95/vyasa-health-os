@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   X, CheckCircle2, Zap, Shield, Smartphone, Users, FileText,
   Activity, FlaskConical, MessageCircle, Lock, Star,
@@ -48,6 +49,7 @@ interface Props {
 export function PaywallModal({ onClose, autoCloseMs }: Props) {
   // Prelaunch: an announcement that everything is free for now — no payment.
   const prelaunch = !PRO_PAYMENTS_ENABLED;
+  const navigate = useNavigate();
   const { isDemo, setProUntil } = useAuthStore();
   const [paidUntil, setPaidUntil] = useState<string | null>(null);
   // The price comes from the server (it also makes the order), so the two never disagree.
@@ -227,7 +229,10 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
             <button type="button" onClick={close} className="btn-primary w-full py-3 text-sm font-bold flex items-center justify-center gap-2">
               Got it — start using Vyasa{counting && left > 0 ? ` · ${left}s` : ''}
             </button>
-            <p className="text-center text-xs text-slate-400">Nothing is charged automatically — you choose if and when to take Pro.</p>
+            <p className="text-center text-xs text-slate-400">
+              Nothing is charged automatically — you choose if and when to take Pro. ·{' '}
+              <button type="button" onClick={() => { close(); navigate('/app/plans'); }} className="font-semibold text-teal-700 hover:underline">See plans</button>
+            </p>
           </>) : (<>
           {listPrice && listPrice > price && (
             <div className="flex items-center justify-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">

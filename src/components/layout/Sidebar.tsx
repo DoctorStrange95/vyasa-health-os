@@ -377,6 +377,22 @@ export function Sidebar() {
           </div>
         )}
 
+        {/* ── Prelaunch: free for now — see plans ── */}
+        {!PRO_PAYMENTS_ENABLED && user?.role !== 'superadmin' && (
+          <div className={cn('px-3 pb-3', sidebarCollapsed && 'lg:px-2')}>
+            <Link to="/app/plans" onClick={closeMobileSidebar} title="Plans"
+              className={cn(
+                'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-sm font-bold',
+                'bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 text-white shadow-sm',
+                sidebarCollapsed && 'lg:justify-center lg:px-2',
+              )}>
+              <Zap className="w-4 h-4 flex-shrink-0" fill="white" />
+              <span className={cn('flex-1 text-left', sidebarCollapsed && 'lg:hidden')}>Plans</span>
+              <span className={cn('text-[10px] font-semibold bg-white/25 rounded-full px-1.5 py-0.5 whitespace-nowrap', sidebarCollapsed && 'lg:hidden')}>Free till 31 Dec</span>
+            </Link>
+          </div>
+        )}
+
         {/* ── Register Patient CTA ── */}
         {canRegisterPatient && (
           <div className={cn('px-3 pb-3', sidebarCollapsed && 'lg:px-2')}>
