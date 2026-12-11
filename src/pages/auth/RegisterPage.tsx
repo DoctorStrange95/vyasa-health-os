@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, ArrowLeft, CheckCircle2, ChevronRight, Stethoscope, Building2, Link2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { INDIAN_MEDICAL_COUNCILS } from '@/lib/medicalCouncils';
@@ -25,6 +25,7 @@ const STATES = [
 
 export default function RegisterPage() {
   const [mode, setMode] = useState<Mode>('doctor');
+  const here = useLocation();
   const navigate = useNavigate();
 
   return (
@@ -78,7 +79,8 @@ export default function RegisterPage() {
           </div>
 
           {mode === 'choose' && <ChooseMode onSelect={setMode} />}
-          {mode === 'doctor' && <DoctorForm onBack={() => setMode('choose')} onSuccess={() => navigate('/login?registered=1')} />}
+          {/* Back returns to where they came from (sign-in, or the invite page); opened directly, to sign-in. */}
+          {mode === 'doctor' && <DoctorForm onBack={() => (here.key !== 'default' ? navigate(-1) : navigate('/login'))} onSuccess={() => navigate('/login?registered=1')} />}
           {mode === 'hospital' && <HospitalForm onBack={() => setMode('choose')} onSuccess={() => navigate('/login?registered=1')} />}
 
           <p className="text-center text-xs text-slate-400 mt-6">
