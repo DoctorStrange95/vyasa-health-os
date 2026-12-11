@@ -18,6 +18,7 @@ import { tempMrn } from '@/lib/mrn';
 import { usePatientFileCounts } from '@/hooks/usePatientFileCounts';
 import { FilesBadge } from '@/components/patient/FilesBadge';
 import { PracticeGrowthCard } from '@/components/doctor/PracticeGrowthCard';
+import { DashboardPatientRow } from '@/components/doctor/DashboardPatientRow';
 
 // ─── Today's Clinic Widget ─────────────────────────────────────────────────────
 
@@ -513,19 +514,8 @@ export default function DashboardPage() {
                   <UserPlus size={12} /> Register first patient
                 </button>
               </div>
-            ) : myPatients.slice(0, 5).map(p => (
-              <Link key={p.id} to={`/app/patients/${p.id}`} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderBottom: '1px solid #f9fafb', textDecoration: 'none', transition: 'background 0.1s' }}
-                onMouseOver={e => (e.currentTarget as HTMLElement).style.background = '#f9fafb'}
-                onMouseOut={e => (e.currentTarget as HTMLElement).style.background = 'white'}>
-                <div style={{ width: 30, height: 30, borderRadius: '50%', background: p.priority === 'Critical' ? '#fef2f2' : '#f0fdfa', display: 'flex', alignItems: 'center', justifyContent: 'center', color: p.priority === 'Critical' ? '#ef4444' : '#0d9488', fontSize: 11, fontWeight: 800, flexShrink: 0 }}>
-                  {p.name.split(' ').map((w: string) => w[0]).join('').slice(0, 2)}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
-                  <div style={{ fontSize: 11, color: '#9ca3af' }}>{p.age}y · {p.status}</div>
-                </div>
-                {p.priority === 'Critical' && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444', flexShrink: 0 }} />}
-              </Link>
+            ) : myPatients.slice(0, 6).map(p => (
+              <DashboardPatientRow key={p.id} p={p} visits={visits[p.id] ?? []} today={todayStr} />
             ))}
           </div>
 
