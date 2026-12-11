@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Copy, Loader2, Mail, QrCode, Send, Share2, Stethoscope, UserPlus, Users } from 'lucide-react';
+import { Check, Copy, Loader2, Mail, Pencil, QrCode, RotateCcw, Send, Share2, Stethoscope, UserPlus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { aboutDoctor, cardImage, inviteApi, shareText, type MyInvites } from '@/lib/invites';
 
@@ -19,8 +19,23 @@ const STATUS: Record<string, [string, string]> = {
 const ROLE: Record<string, string> = { doctor: 'Doctor', clinic_admin: 'Doctor', pharmacy: 'Pharmacy', lab: 'Lab' };
 
 /** A link with Copy, WhatsApp and (on phones) the share sheet. */
-function ShareLink({ url, message, label }: { url: string; message: string; label: string }) {
+/** Your own wording for a link's message, kept on this device. */
+const msgKey = (url: string) => `vyasa_share_msg:${url}`;
+function savedMessage(url: string): string | null {
+  try { return localStorage.getItem(msgKey(url)); } catch { return null; }
+}
+/** The link always goes in — at the end if they took it out of their wording. */
+const withLink = (text: string, url: string) => (text.includes(url) ? text.trim() : `${text.trim()}\n${url}`);
+
+function ShareLink({ url, message: suggested, label }: { url: string; message: string; label: string }) {
   const [copied, setCopied] = useState(false);
+  const [custom, setCustom] = useState<string | null>(() => savedMessage(url));
+  const [editing, setEditing] = useState(false);
+  const message = withLink(custom ?? suggested, url);
+  const save = (text: string | null) => {
+    setCustom(text);
+    try { if (text == null) localStorage.removeItem(msgKey(url)); else localStorage.setItem(msgKey(url), text); } catch { /* private mode */ }
+  };
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); } catch {
@@ -36,6 +51,20 @@ function ShareLink({ url, message, label }: { url: string; message: string; labe
           {copied ? <><Check className="w-3.5 h-3.5 text-emerald-600" /> Copied</> : <><Copy className="w-3.5 h-3.5" /> Copy</>}
         </button>
       </div>
+      {editing ? (
+        <div className="space-y-1.5">
+          <textarea className="input min-h-[120px] text-sm" value={custom ?? suggested} onChange={e => save(e.target.value)} aria-label={`Message for your ${label}`} autoFocus />
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-500">{(custom ?? suggested).includes(url) ? 'Saved on this device.' : 'Saved on this device · your link is added at the end.'}</span>
+            <span className="flex gap-3">
+              {custom != null && <button type="button" className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-slate-800" onClick={() => save(null)}><RotateCcw className="w-3.5 h-3.5" /> Use suggested</button>}
+              <button type="button" className="font-semibold text-teal-700" onClick={() => setEditing(false)}>Done</button>
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-slate-50 border border-slate-100 px-3 py-2 text-xs text-slate-600 whitespace-pre-line line-clamp-4">{message}</div>
+      )}
       <div className="flex flex-wrap gap-2">
         <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"
           className="inline-flex items-center gap-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5a] text-white px-4 py-2 text-sm font-semibold">
@@ -43,6 +72,11 @@ function ShareLink({ url, message, label }: { url: string; message: string; labe
           WhatsApp
         </a>
         <a href={`sms:?&body=${encodeURIComponent(message)}`} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-teal-300">SMS</a>
+        {!editing && (
+          <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-teal-300">
+            <Pencil className="w-4 h-4" /> Edit message
+          </button>
+        )}
         {canShare && (
           <button type="button" onClick={() => { void navigator.share({ text: message }).catch(() => {}); }}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-teal-300">
@@ -173,12 +207,8 @@ export function InviteHub({ variant, name }: { variant: Variant; name: string })
             </div>
           </div>
           {d.bookingUrl && <ShareLink url={d.bookingUrl} label="booking page" message={shareText.booking(d.bookingUrl, name, aboutDoctor(d.me), d.clinics)} />}
-          {d.bookingUrl && (
-            <details className="group">
-              <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-700">See the message patients get</summary>
-              <pre className="mt-2 whitespace-pre-wrap break-words rounded-2xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 font-sans">{shareText.booking(d.bookingUrl, name, aboutDoctor(d.me), d.clinics)}</pre>
-              {(d.clinics?.length ?? 0) === 0 && <p className="mt-1 text-xs text-amber-700">Add your clinic's address and hours in Settings → Clinics, and they'll be included.</p>}
-            </details>
+          {d.bookingUrl && (d.clinics?.length ?? 0) === 0 && (
+            <p className="text-xs text-amber-700">Add your clinic's address and hours in Settings → Clinics — they'll be added to this message with a directions link.</p>
           )}
           {d.bookingUrl && <WhatsAppPreview src={cardImage.doctor(d.bookingUrl)} title={`${name}${aboutDoctor(d.me) ? ` (${aboutDoctor(d.me)})` : ''} — book an appointment`} host="vyasaa.com" />}
           <Link to="/app/profile" className="inline-flex items-center gap-2 text-sm font-semibold text-teal-700 hover:underline"><QrCode className="w-4 h-4" /> Booking QR poster for your clinic</Link>
