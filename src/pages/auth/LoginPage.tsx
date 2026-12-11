@@ -309,13 +309,13 @@ export default function LoginPage() {
 
         <div style={{ position: 'relative', zIndex: 1 }}>
           {/* Logo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 40 }}>
+          <a href="https://www.vyasaa.com" title="Go to vyasaa.com" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginBottom: 40, textDecoration: 'none' }}>
             <img src="/logo.svg" alt="Vyasa" style={{ width: 36, height: 36, borderRadius: 10 }} />
             <div>
               <div style={{ fontSize: 18, fontWeight: 800, color: '#0f2040', lineHeight: 1.1 }}>Vyasa</div>
               <div style={{ fontSize: 11, color: '#0d9488', fontWeight: 600 }}>Integrated Healthcare OS</div>
             </div>
-          </div>
+          </a>
 
           {/* Headline */}
           <div style={{ marginBottom: 36 }}>
@@ -354,11 +354,16 @@ export default function LoginPage() {
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 24px', overflowY: 'auto' }}>
         <div className="lp-fade" style={{ width: '100%', maxWidth: 460 }}>
 
+          {/* Back to the website */}
+          <a href="https://www.vyasaa.com" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 14, fontSize: 13, fontWeight: 600, color: '#64748b', textDecoration: 'none' }}>
+            <span aria-hidden>←</span> Back to vyasaa.com
+          </a>
+
           {/* Mobile logo */}
-          <div className="lg:hidden" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24, justifyContent: 'center' }}>
+          <a href="https://www.vyasaa.com" className="lg:hidden" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24, justifyContent: 'center', textDecoration: 'none' }}>
             <img src="/logo.svg" alt="Vyasa" style={{ width: 32, height: 32, borderRadius: 9 }} />
             <span style={{ fontSize: 18, fontWeight: 800, color: '#0f2040' }}>Vyasa</span>
-          </div>
+          </a>
 
           {/* Post-registration banner */}
           {justRegistered && (
