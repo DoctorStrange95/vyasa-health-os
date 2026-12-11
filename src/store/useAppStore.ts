@@ -90,7 +90,8 @@ interface AppState {
   updateBookingSlot: (id: string, patch: Partial<BookingSlot>) => void;
   loadDemo: (doctorName?: string, doctorId?: number) => void;
   resetStore: () => void;
-  syncFromBackend: () => Promise<void>;
+  /** Pull the clinic's lists from the server. Skipped when the server says nothing changed, unless forced. */
+  syncFromBackend: (opts?: { force?: boolean }) => Promise<void>;
   refreshAppointments: () => Promise<void>;
   outbox: OutboxOp[];
   enqueueOutbox: (op: Omit<OutboxOp, 'failedAt'>) => void;
@@ -283,6 +284,9 @@ function patientSnapshot(get: StoreGet, patientId: string) {
   const p = get().patients.find(x => x.id === patientId);
   return p ? { id: p.id, name: p.name, age: p.age, gender: p.gender, mrn: p.mrn, phone: p.phone } : undefined;
 }
+
+/** Fingerprint of the server lists this tab last pulled in full ('' = pull next time). */
+let lastStamp = '';
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -687,7 +691,7 @@ export const useAppStore = create<AppState>()(
     });
   },
 
-  resetStore: () => set({ ...EMPTY_STATE }),
+  resetStore: () => { lastStamp = ''; set({ ...EMPTY_STATE }); },
 
   enqueueOutbox: (op) => {
     set(s => ({
@@ -759,9 +763,19 @@ export const useAppStore = create<AppState>()(
     };
   }),
 
-  syncFromBackend: async () => {
+  syncFromBackend: async (opts) => {
     const { isApiEnabled, api } = await import('@/lib/api');
     if (!isApiEnabled()) return;
+
+    // Ask the server for a short fingerprint of the lists first, and pull them
+    // only when it has changed. Pulling everything every 30 s used up the
+    // database's whole monthly data allowance.
+    const who = (await import('@/store/useAuthStore')).useAuthStore.getState().user?.id ?? '';
+    const stamp = await api.get<{ stamp: string }>('/sync/stamp').then(r => `${who}:${r.stamp}`).catch(() => '');
+    if (!opts?.force && stamp && stamp === lastStamp && get().outbox.length === 0) {
+      void get().loadClinicMAR();
+      return;
+    }
 
     // Apply deletions made on other devices first, so the flush below cannot
     // replay a queued save that would re-create a patient someone deleted.
@@ -923,6 +937,8 @@ export const useAppStore = create<AppState>()(
       && labsResult.status === 'fulfilled'
       && appointmentsResult.status === 'fulfilled';
     set({ recoverable: pullsOk ? found : [] });
+    // Remember what we now hold, so the next check can skip an identical pull.
+    lastStamp = pullsOk && staffResult.status === 'fulfilled' ? stamp : '';
     // Doses given by any nurse of the clinic (last 36 h) for MAR and nurse lists.
     void get().loadClinicMAR();
     if (pullsOk && autoUpload.length) {

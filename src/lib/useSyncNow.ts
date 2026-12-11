@@ -16,7 +16,7 @@ export function useSyncNow() {
     try {
       const { usePadStore } = await import('@/store/usePadStore');
       await Promise.all([
-        useAppStore.getState().syncFromBackend(),
+        useAppStore.getState().syncFromBackend({ force: true }),
         refreshAppointments(),
         usePadStore.getState().syncPadFromApi(),
         usePadStore.getState().syncClinicsFromApi(),

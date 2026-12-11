@@ -79,7 +79,7 @@ export default function OPDQueuePage() {
 
   useEffect(() => {
     doRefresh();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') doRefresh(); }, 15000);
+    const t = setInterval(() => { if (document.visibilityState === 'visible') doRefresh(); }, 30000);
     const onFocus = () => doRefresh();
     window.addEventListener('focus', onFocus);
     return () => { clearInterval(t); window.removeEventListener('focus', onFocus); };
