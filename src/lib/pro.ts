@@ -1,7 +1,7 @@
 import { api } from './api';
 
 // ─── Vyasa Pro (paid through Razorpay, recorded on the server) ───────────────
-export interface ProStatus { proUntil: string | null; active: boolean; price: number; days: number; payments: 'live' | 'test' | 'none' }
+export interface ProStatus { proUntil: string | null; active: boolean; price: number; listPrice?: number | null; days: number; payments: 'live' | 'test' | 'none' }
 export interface ProOrder {
   orderId: string; amount: number; currency: string; keyId: string; days: number;
   prefill: { name: string; email: string; contact: string };
