@@ -63,6 +63,8 @@ export interface GoogleRegisterPayload {
   state?: string;
   clinicName?: string;
   googleId?: string;
+  /** Medical registration certificate (base64) — required for doctors. */
+  regCertificate?: { name: string; data: string };
 }
 
 // Pro is active until the date the server recorded after a verified payment.

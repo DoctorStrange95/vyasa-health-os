@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { INDIAN_MEDICAL_COUNCILS } from '@/lib/medicalCouncils';
 import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
 import { clearRef, pendingRef } from '@/lib/invites';
+import { CertificateUpload, type CertificateFile } from '@/components/auth/CertificateUpload';
 
 type Mode = 'choose' | 'doctor' | 'hospital';
 
@@ -158,6 +159,7 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
     consultationFee: '', onlineFee: '', videoMeetLink: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [certificate, setCertificate] = useState<CertificateFile | null>(null);
 
   function set(k: string, v: string) { setForm(f => ({ ...f, [k]: v })); setErrors(e => ({ ...e, [k]: '' })); }
 
@@ -181,6 +183,7 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
     if (!form.mciNumber.trim())                          e.mciNumber = 'Required';
     else if (!/^[A-Za-z0-9\-\/\s]{3,30}$/.test(form.mciNumber.trim())) e.mciNumber = 'Enter a valid registration number';
     if (!form.regState)                                  e.regState = 'Required';
+    if (!certificate)                                    e.certificate = 'Please upload your medical registration certificate';
     if (form.password.length < 8)                        e.password = 'At least 8 characters required';
     else if (form.password.length > 128)                 e.password = 'Password too long';
     else if (!/[A-Z]/.test(form.password) && !/[0-9]/.test(form.password))
@@ -212,6 +215,7 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
         clinicName: form.hospital?.trim(),
         role: 'clinic_admin',
         refCode: pendingRef(),
+        regCertificate: certificate ? { name: certificate.name, data: certificate.data } : undefined,
       });
       clearRef();
       setDone(true);
@@ -219,7 +223,9 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
     } catch (err) {
       // Never display raw server messages to prevent info leakage
       const msg = err instanceof Error ? err.message : '';
-      if (msg.toLowerCase().includes('already registered') || msg.includes('409')) {
+      if (msg.toLowerCase().includes('certificate')) {
+        setErrors({ certificate: msg });
+      } else if (msg.toLowerCase().includes('already registered') || msg.includes('409')) {
         setErrors({ email: 'This email is already registered. Try logging in instead.' });
       } else if (msg.toLowerCase().includes('invalid') || msg.toLowerCase().includes('required')) {
         setErrors({ email: 'Please check your details and try again.' });
@@ -296,6 +302,9 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
               </select>
             </Field>
           </div>
+          <Field label="Medical Registration Certificate *">
+            <CertificateUpload value={certificate} onChange={f => { setCertificate(f); setErrors(e => ({ ...e, certificate: '' })); }} error={errors.certificate} />
+          </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="City">
               <input className="input" placeholder="Mumbai" value={form.city} onChange={e => set('city', e.target.value)} />

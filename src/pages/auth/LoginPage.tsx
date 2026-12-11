@@ -13,6 +13,7 @@ import { trackEvent } from '@/lib/api';
 import { INDIAN_MEDICAL_COUNCILS } from '@/lib/medicalCouncils';
 import type { Role } from '@/types';
 import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
+import { CertificateUpload, type CertificateFile } from '@/components/auth/CertificateUpload';
 
 // ─── Static data ──────────────────────────────────────────────────────────────
 
@@ -146,6 +147,7 @@ export default function LoginPage() {
     registrationState: '', city: '', practiceState: '', hospital: '',
   });
   const [gRegErrors, setGRegErrors] = useState<Record<string, string>>({});
+  const [gCertificate, setGCertificate] = useState<CertificateFile | null>(null);
 
   const { login, loginWithGoogle, completeGoogleRegister, loginAsDemo } = useAuthStore();
   const { loadDemo } = useAppStore();
@@ -243,6 +245,7 @@ export default function LoginPage() {
     if (gRegForm.medicalCouncil === 'other' && !gRegForm.otherCouncil.trim()) e.otherCouncil = 'Please specify';
     if (!gRegForm.registrationState)                                   e.registrationState = 'Required';
     if (!gRegForm.licenseNumber.trim())                                e.licenseNumber = 'Required';
+    if (!gCertificate)                                                 e.certificate = 'Please upload your medical registration certificate';
     return e;
   }
 
@@ -267,10 +270,13 @@ export default function LoginPage() {
         regState: gRegForm.registrationState,
         city: gRegForm.city, state: gRegForm.practiceState,
         clinicName: gRegForm.hospital,
+        regCertificate: gCertificate ? { name: gCertificate.name, data: gCertificate.data } : undefined,
       });
       afterLogin();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed');
+      const msg = err instanceof Error ? err.message : 'Registration failed';
+      if (msg.toLowerCase().includes('certificate')) setGRegErrors(e => ({ ...e, certificate: msg }));
+      else setError(msg);
     } finally {
       setLoading(false);
     }
@@ -647,6 +653,9 @@ export default function LoginPage() {
                     </select>
                   </FormField>
                 </div>
+                <FormField label="Medical Registration Certificate *">
+                  <CertificateUpload value={gCertificate} onChange={f => { setGCertificate(f); setGRegErrors(e => ({ ...e, certificate: '' })); }} error={gRegErrors.certificate} />
+                </FormField>
               </div>
 
               {error && <p style={{ fontSize: 13, color: '#dc2626', fontWeight: 600, margin: 0 }}>{error}</p>}

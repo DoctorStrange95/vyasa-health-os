@@ -60,7 +60,7 @@ export default function ApprovalsView() {
       && (!t || [a.name, a.email, a.phone, a.regNumber, a.medicalCouncil, a.city, a.state, a.specialty, a.partner?.name, a.partner?.licence, a.partner?.gstin]
         .some(v => v?.toLowerCase().includes(t))));
   }, [list, tab, kind, q]);
-  const askable = (list ?? []).filter(a => a.status === 'pending' && a.group === 'doctor' && a.email
+  const askable = (list ?? []).filter(a => a.status === 'pending' && a.group === 'doctor' && a.email && !a.certificateAt
     && (!a.proofAskedAt || now - new Date(a.proofAskedAt).getTime() > 2 * 86_400_000));
 
   const patch = (id: number, p: Partial<Applicant>) => setList(l => l && l.map(a => (a.id === id ? { ...a, ...p } : a)));
@@ -69,6 +69,17 @@ export default function ApprovalsView() {
     try { await fn(); patch(id, after); setToast({ text }); }
     catch (e) { setToast({ text: e instanceof Error ? e.message : 'Something went wrong', bad: true }); }
     finally { setBusy(null); setConfirmBlock(null); }
+  }
+  /** Open the certificate in a new tab (a link that works for 5 minutes). */
+  async function openCertificate(a: Applicant) {
+    const tab = window.open('', '_blank'); // open now, so the browser doesn't block it
+    try {
+      const r = await approvalsApi.certificate(a.id);
+      if (tab) tab.location.replace(r.url); else window.location.assign(r.url);
+    } catch (e) {
+      tab?.close();
+      setToast({ text: e instanceof Error ? e.message : 'Could not open the certificate', bad: true });
+    }
   }
   async function askProof(ids?: number[]) {
     setBusy(ids?.length === 1 ? ids[0] : 'bulk');
@@ -141,6 +152,7 @@ export default function ApprovalsView() {
               : setConfirmBlock(a.id))}
             onCancelBlock={() => setConfirmBlock(null)}
             onUnblock={() => { void act(a.id, () => approvalsApi.unblock(a.id), { status: 'approved' }, `${shownName(a)} unblocked`); }}
+            onCertificate={() => { void openCertificate(a); }}
           />
         ))}
       </div>
@@ -169,10 +181,10 @@ function Detail({ label, value, warn }: { label: string; value: string; warn?: b
   );
 }
 
-function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskProof, onEmail, onHistory, onProfile, onBlock, onCancelBlock, onUnblock }: {
+function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskProof, onEmail, onHistory, onProfile, onBlock, onCancelBlock, onUnblock, onCertificate }: {
   a: Applicant; busy: boolean; confirmingBlock: boolean;
   onApprove: () => void; onReject: () => void; onAskProof: () => void; onEmail: () => void; onHistory: () => void; onProfile: () => void;
-  onBlock: () => void; onCancelBlock: () => void; onUnblock: () => void;
+  onBlock: () => void; onCancelBlock: () => void; onUnblock: () => void; onCertificate: () => void;
 }) {
   const [label, tone] = STATUS_TONE[a.status] ?? STATUS_TONE.pending;
   const phone = a.phone.replace(/\D/g, '');
@@ -237,6 +249,9 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
               <span className="text-[11px] font-semibold text-red-700 bg-red-50 rounded-full px-2 py-0.5">Rejected {a.rejectedAt ? ago(a.rejectedAt) : ''}: {a.rejectionReason}</span>
             )}
             {a.status === 'approved' && a.approvedAt && <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5">Approved {ago(a.approvedAt)}</span>}
+            {isDoctor && !a.certificateAt && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5"><FileBadge className="w-3 h-3" /> No certificate uploaded</span>
+            )}
             {isDoctor && (
               <a href={NMC_REGISTER} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 bg-teal-50 rounded-full px-2 py-0.5 hover:underline">
                 Check NMC register <ExternalLink className="w-3 h-3" />
@@ -260,7 +275,12 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
               <button type="button" className="btn-primary justify-center col-span-2" disabled={busy} onClick={onUnblock}><ShieldCheck className="w-4 h-4" /> Unblock</button>
             )}
           </div>
-          {a.status === 'pending' && isDoctor && a.email && (
+          {a.certificateAt && (
+            <button type="button" className="btn-secondary btn-sm w-full justify-center !text-teal-800 !border-teal-200 !bg-teal-50" onClick={onCertificate}>
+              <FileBadge className="w-3.5 h-3.5" /> View certificate <span className="text-[10px] font-normal text-slate-500">· {ago(a.certificateAt)}</span>
+            </button>
+          )}
+          {a.status === 'pending' && isDoctor && a.email && !a.certificateAt && (
             <button type="button" className="btn-secondary btn-sm w-full justify-center" disabled={busy} onClick={onAskProof}>
               <FileBadge className="w-3.5 h-3.5" /> {a.proofAskedAt ? 'Ask again for certificate' : 'Ask for certificate'}
             </button>

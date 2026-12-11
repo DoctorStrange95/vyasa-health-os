@@ -170,6 +170,8 @@ export interface Applicant {
   joinedAt: string; approvedAt: string | null; rejectedAt: string | null; lastLogin: string | null;
   logins: number; emails: number; proofAskedAt: string | null;
   sameRegAs: { id: number; name: string }[];
+  /** When their registration certificate was uploaded (older servers leave it out). */
+  certificateAt?: string | null;
   partner: { kind: 'pharmacy' | 'lab'; name: string; contact: string; address: string; pincode: string; gstin: string; nabl: string; licence: string } | null;
 }
 export interface LoginSession { logged_in_at: string; ip_address: string | null; user_agent: string | null; location_label: string | null }
@@ -184,6 +186,7 @@ export const approvalsApi = {
   sessions: (id: number) => api.get<LoginSession[]>(`/admin/users/${id}/sessions`),
   requestProof: (ids?: number[]) => api.post<{ sent: number; failed: string[] }>('/admin/crm/approvals/request-proof', ids ? { ids } : {}),
   email: (id: number, subject: string, body: string) => api.post<{ ok: true }>(`/admin/crm/approvals/${id}/email`, { subject, body }),
+  certificate: (id: number) => api.get<{ url: string; fileName: string }>(`/admin/crm/approvals/${id}/certificate`),
 };
 
 export const REJECT_REASONS = [
