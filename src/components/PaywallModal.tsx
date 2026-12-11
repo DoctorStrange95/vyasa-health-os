@@ -48,6 +48,15 @@ interface Props {
 export function PaywallModal({ onClose, autoCloseMs }: Props) {
   const { isDemo, setProUntil } = useAuthStore();
   const [paidUntil, setPaidUntil] = useState<string | null>(null);
+  // The price comes from the server (it also makes the order), so the two never disagree.
+  const [price, setPrice] = useState(299);
+  const [days, setDays] = useState(30);
+  useEffect(() => {
+    if (isDemo) return;
+    let alive = true;
+    proApi.status().then(r => { if (alive && r.price) { setPrice(r.price); setDays(r.days || 30); } }).catch(() => {});
+    return () => { alive = false; };
+  }, [isDemo]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const scriptLoaded = useRef(false);
@@ -143,7 +152,7 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-1">
               <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-              <span className="text-xs font-bold text-amber-700">₹999<span className="font-medium text-amber-600"> / 30 days</span></span>
+              <span className="text-xs font-bold text-amber-700">₹{price}<span className="font-medium text-amber-600"> / {days} days</span></span>
             </div>
             {onClose && (
               <button type="button" onClick={close} aria-label="Close"
@@ -207,7 +216,7 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
             className="btn-primary w-full py-3 text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Lock className="w-4 h-4" />
-            {loading ? 'Opening payment…' : 'Get Pro — ₹999 for 30 days'}
+            {loading ? 'Opening payment…' : `Get Pro — ₹${price} for ${days} days`}
           </button>
           {onClose && (
             <button type="button" onClick={close} className="w-full py-2 text-sm font-semibold text-slate-500 hover:text-slate-800">
@@ -215,7 +224,7 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
             </button>
           )}
           <p className="text-center text-xs text-slate-400">
-            Paid securely through <strong className="text-slate-500">Razorpay</strong> · one payment for 30 days · renew whenever you like
+            Paid securely through <strong className="text-slate-500">Razorpay</strong> · one payment for {days} days · renew whenever you like
           </p>
         </div>
 
