@@ -2,13 +2,7 @@ import { api } from './api';
 
 // ─── Vyasa Pro (paid through Razorpay, recorded on the server) ───────────────
 
-/**
- * Prelaunch: everything is free until 31 December, Pro (paid) starts in January.
- * While false, the popup is an announcement (no payment) and "Upgrade to Pro"
- * is hidden. The payment flow below is ready — set to true to start charging.
- */
-export const PRO_PAYMENTS_ENABLED = false;
-export const FREE_UNTIL_LABEL = '31 December';
+// Whether Pro is on, and the free-until date, come from CRM → Settings (see appSettings.ts).
 export interface ProStatus { proUntil: string | null; active: boolean; price: number; listPrice?: number | null; days: number; payments: 'live' | 'test' | 'none' }
 export interface ProOrder {
   orderId: string; amount: number; currency: string; keyId: string; days: number;

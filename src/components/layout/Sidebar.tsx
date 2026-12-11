@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import type { Role } from '@/types';
 import { PaywallModal } from '@/components/PaywallModal';
-import { PRO_PAYMENTS_ENABLED } from '@/lib/pro';
+import { useAppSettings } from '@/hooks/useAppSettings';
+import { freeUntilShort } from '@/lib/appSettings';
 
 interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
@@ -206,6 +207,7 @@ export function Sidebar() {
   const { user, logout, proUntil } = useAuthStore();
   const [showPaywall, setShowPaywall] = useState(false);
   const subscriptionActive = subscriptionIsActive(proUntil);
+  const { proPaymentsEnabled, freeUntil } = useAppSettings();
   const { alerts, openQuickRegister, mobileSidebarOpen, closeMobileSidebar, sidebarCollapsed, toggleSidebar } = useAppStore();
   const location = useLocation();
   const navigate = useNavigate();
@@ -359,7 +361,7 @@ export function Sidebar() {
         {showPaywall && <PaywallModal onClose={() => setShowPaywall(false)} />}
 
         {/* ── Upgrade CTA (hidden in prelaunch: everything is free until 31 December) ── */}
-        {PRO_PAYMENTS_ENABLED && !subscriptionActive && (
+        {proPaymentsEnabled && !subscriptionActive && (
           <div className={cn('px-3 pb-3', sidebarCollapsed && 'lg:px-2')}>
             <button
               onClick={() => { setShowPaywall(true); closeMobileSidebar(); }}
@@ -378,7 +380,7 @@ export function Sidebar() {
         )}
 
         {/* ── Prelaunch: free for now — see plans ── */}
-        {!PRO_PAYMENTS_ENABLED && user?.role !== 'superadmin' && (
+        {!proPaymentsEnabled && user?.role !== 'superadmin' && (
           <div className={cn('px-3 pb-3', sidebarCollapsed && 'lg:px-2')}>
             <Link to="/app/plans" onClick={closeMobileSidebar} title="Plans"
               className={cn(
@@ -388,7 +390,7 @@ export function Sidebar() {
               )}>
               <Zap className="w-4 h-4 flex-shrink-0" fill="white" />
               <span className={cn('flex-1 text-left', sidebarCollapsed && 'lg:hidden')}>Plans</span>
-              <span className={cn('text-[10px] font-semibold bg-white/25 rounded-full px-1.5 py-0.5 whitespace-nowrap', sidebarCollapsed && 'lg:hidden')}>Free till 31 Dec</span>
+              <span className={cn('text-[10px] font-semibold bg-white/25 rounded-full px-1.5 py-0.5 whitespace-nowrap', sidebarCollapsed && 'lg:hidden')}>Free till {freeUntilShort(freeUntil)}</span>
             </Link>
           </div>
         )}

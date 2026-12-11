@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Clock, MessageSquare, Sparkles, Star } from 'lucide-react';
-import { FREE_UNTIL_LABEL } from '@/lib/pro';
+import { useAppSettings } from '@/hooks/useAppSettings';
+import { freeUntilLabel } from '@/lib/appSettings';
 
 /**
  * Plans: during prelaunch everything is free. What goes into Free and Pro is
@@ -8,6 +9,7 @@ import { FREE_UNTIL_LABEL } from '@/lib/pro';
  * rather than promising details that may change.
  */
 export default function PlansPage() {
+  const { freeUntil } = useAppSettings();
   return (
     <div className="max-w-3xl mx-auto space-y-5">
       <div>
@@ -21,7 +23,7 @@ export default function PlansPage() {
           <span className="absolute -top-3 left-5 rounded-full bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-0.5">Your plan now</span>
           <div className="flex items-center gap-2 text-emerald-700 font-bold"><Sparkles className="w-4 h-4" /> Prelaunch</div>
           <div className="mt-2 text-3xl font-black text-slate-900">Free</div>
-          <div className="text-sm text-slate-500">until {FREE_UNTIL_LABEL}</div>
+          <div className="text-sm text-slate-500">until {freeUntilLabel(freeUntil)}</div>
           <ul className="mt-4 space-y-2 text-sm text-slate-700">
             {['Every feature unlocked', 'No payment, no card needed', 'Nothing is charged automatically'].map(t => (
               <li key={t} className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 flex-none" />{t}</li>

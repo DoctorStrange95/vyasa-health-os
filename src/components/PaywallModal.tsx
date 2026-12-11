@@ -6,7 +6,9 @@ import {
   Activity, FlaskConical, MessageCircle, Lock, Star,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
-import { FREE_UNTIL_LABEL, PRO_PAYMENTS_ENABLED, proApi, type RazorpayResult } from '@/lib/pro';
+import { proApi, type RazorpayResult } from '@/lib/pro';
+import { useAppSettings } from '@/hooks/useAppSettings';
+import { freeUntilLabel, freeUntilShort } from '@/lib/appSettings';
 
 // ─── Razorpay types ───────────────────────────────────────────────────────────
 declare global {
@@ -48,7 +50,9 @@ interface Props {
 
 export function PaywallModal({ onClose, autoCloseMs }: Props) {
   // Prelaunch: an announcement that everything is free for now — no payment.
-  const prelaunch = !PRO_PAYMENTS_ENABLED;
+  const { proPaymentsEnabled, freeUntil } = useAppSettings();
+  const prelaunch = !proPaymentsEnabled;
+  const FREE_UNTIL_LABEL = freeUntilLabel(freeUntil);
   const navigate = useNavigate();
   const { isDemo, setProUntil } = useAuthStore();
   const [paidUntil, setPaidUntil] = useState<string | null>(null);
@@ -158,7 +162,7 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
             {prelaunch ? (
               <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-1">
                 <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                <span className="text-xs font-bold text-emerald-700 whitespace-nowrap">Free till 31 Dec</span>
+                <span className="text-xs font-bold text-emerald-700 whitespace-nowrap">Free till {freeUntilShort(freeUntil)}</span>
               </div>
             ) : (
               <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-1">

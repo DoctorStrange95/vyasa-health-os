@@ -6,7 +6,8 @@ import { useAppStore } from '@/store/useAppStore';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PWAUpdateBanner } from '@/components/PWAUpdateBanner';
 import { PaywallModal } from '@/components/PaywallModal';
-import { proApi, PRO_PAYMENTS_ENABLED } from '@/lib/pro';
+import { proApi } from '@/lib/pro';
+import { useAppSettings } from '@/hooks/useAppSettings';
 import { installAnalytics, trackPageView } from '@/lib/analytics';
 import { Loader2 } from 'lucide-react';
 import { isPortalRole, portalHome } from '@/lib/portal';
@@ -40,6 +41,10 @@ const CrmSignups = lazyPage(() => import('@/pages/crm/SignupsView'));
 const CrmCampaigns = lazyPage(() => import('@/pages/crm/CampaignsView'));
 const CrmCampaign = lazyPage(() => import('@/pages/crm/CampaignView'));
 const CrmApprovals = lazyPage(() => import('@/pages/crm/ApprovalsView'));
+const CrmLive = lazyPage(() => import('@/pages/crm/LiveView'));
+const CrmPlaces = lazyPage(() => import('@/pages/crm/PlacesView'));
+const CrmHealth = lazyPage(() => import('@/pages/crm/HealthView'));
+const CrmSettings = lazyPage(() => import('@/pages/crm/SettingsView'));
 const InviteLandingPage = lazyPage(() => import('@/pages/public/InviteLandingPage'));
 const InvitePage = lazyPage(() => import('@/pages/shared/InvitePage'));
 const PlansPage = lazyPage(() => import('@/pages/shared/PlansPage'));
@@ -101,6 +106,7 @@ function Spinner() {
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, isDemo, proUntil, setProUntil } = useAuthStore();
+  const { proPaymentsEnabled } = useAppSettings();
   const { patients, loadDemo } = useAppStore();
   // Remembered for the browsing session, not just this component. It used to
   // be plain state here, so any remount or page refresh re-showed the modal —
@@ -120,17 +126,17 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   // The reminder waits for that answer, so people who paid never see it flash up.
   const [proChecked, setProChecked] = useState(false);
   useEffect(() => {
-    if (!user || isDemo || !PRO_PAYMENTS_ENABLED) return;
+    if (!user || isDemo || !proPaymentsEnabled) return;
     let alive = true;
     proApi.status()
       .then(r => { if (alive) setProUntil(r.proUntil); })
       .catch(() => { /* offline or old server: use what we last knew */ })
       .finally(() => { if (alive) setProChecked(true); });
     return () => { alive = false; };
-  }, [user?.id, isDemo, setProUntil]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, isDemo, setProUntil, proPaymentsEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Show the Pro reminder to signed-in users who haven't paid
-  const needsPaywall = !!user && user.role !== 'superadmin' && (isDemo || proChecked || !PRO_PAYMENTS_ENABLED) && !subscriptionActive && !paywallDismissed;
+  const needsPaywall = !!user && user.role !== 'superadmin' && (isDemo || proChecked || !proPaymentsEnabled) && !subscriptionActive && !paywallDismissed;
 
   useEffect(() => {
     if (!user) return;
@@ -294,6 +300,10 @@ export default function App() {
             <Route index element={<Suspense fallback={<Spinner />}><CrmOverview /></Suspense>} />
             <Route path="people" element={<Suspense fallback={<Spinner />}><CrmPeople /></Suspense>} />
             <Route path="approvals" element={<Suspense fallback={<Spinner />}><CrmApprovals /></Suspense>} />
+            <Route path="live" element={<Suspense fallback={<Spinner />}><CrmLive /></Suspense>} />
+            <Route path="places" element={<Suspense fallback={<Spinner />}><CrmPlaces /></Suspense>} />
+            <Route path="health" element={<Suspense fallback={<Spinner />}><CrmHealth /></Suspense>} />
+            <Route path="settings" element={<Suspense fallback={<Spinner />}><CrmSettings /></Suspense>} />
             <Route path="followups" element={<Suspense fallback={<Spinner />}><CrmFollowups /></Suspense>} />
             <Route path="signups" element={<Suspense fallback={<Spinner />}><CrmSignups /></Suspense>} />
             <Route path="campaigns" element={<Suspense fallback={<Spinner />}><CrmCampaigns /></Suspense>} />

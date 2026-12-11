@@ -196,3 +196,39 @@ export const REJECT_REASONS = [
   'Duplicate account',
   'Incomplete details',
 ];
+
+// ─── Command centre: Live · Places · Health · Settings ───────────────────────
+export interface OpsLive {
+  online: { total: number; groups: Record<string, number> };
+  active: Record<string, { m15: number; h24: number; d7: number }>;
+  searching: { total: number; byMode: Record<string, number>; waitingLong: number;
+    list: { id: number; specialty: string; mode: string; city: string; since: string; expiresAt: string; doctorsAsked: number }[] };
+  today: { requests_today: number; accepted_today: number; bookings_waiting: number; bookings_waiting_long: number;
+    orders_waiting_partner: number; orders_waiting_long: number; orders_waiting_patient: number; joined_today: number };
+}
+export interface OpsPlace {
+  city: string; requests: number; answered: number; unanswered: number; searching: number; doctors: number; remoteDoctors: number;
+  pharmacies: number; labs: number; waitingPharmacy: number; waitingLab: number; patients: number; score: number; reasons: string[];
+}
+export interface OpsHealth {
+  setup: { key: string; label: string; ok: boolean; detail: string }[];
+  failures: { kind: string; last24h: number; last7d: number }[];
+  latest: { id: number; kind: string; message: string; detail: Record<string, unknown> | null; at: string }[];
+  waiting: { unanswered_requests_7d: number; bookings_waiting_2h: number; orders_unanswered_2h: number; approvals_waiting_2d: number; campaign_emails_failed: number };
+  server: { upSince: string; memoryMb: number };
+}
+export interface OpsSettings {
+  freeUntil: string; proPaymentsEnabled: boolean; proPrice: number; proListPrice: number; campaignDailyCap: number; doctorCertificateRequired: boolean;
+}
+export const opsApi = {
+  live: () => api.get<OpsLive>('/admin/crm/ops/live'),
+  places: () => api.get<{ places: OpsPlace[]; needHelp: number }>('/admin/crm/ops/attention'),
+  health: () => api.get<OpsHealth>('/admin/crm/ops/health'),
+  settings: () => api.get<{ values: OpsSettings; defaults: OpsSettings; changed: Record<string, { at: string; by: string }> }>('/admin/crm/ops/settings'),
+  saveSetting: (key: keyof OpsSettings, value: unknown) => api.put<{ values: OpsSettings }>(`/admin/crm/ops/settings/${key}`, { value }),
+};
+export const FAILURE_LABEL: Record<string, string> = {
+  email_failed: 'Emails not sent', server_error: 'Server errors', upload_failed: 'Uploads failed',
+  payment_failed: 'Payments not confirmed', campaign_failed: 'Campaign emails failed', job_failed: 'Background jobs failed',
+};
+export const MODE_LABEL: Record<string, string> = { clinic: 'Clinic visit', phone: 'Phone call', video: 'Video call' };

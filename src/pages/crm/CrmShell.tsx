@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BellRing, LayoutDashboard, LayoutGrid, LogOut, Megaphone, Search, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { Activity, BellRing, HeartPulse, LayoutDashboard, LayoutGrid, LogOut, MapPin, Megaphone, Search, Settings, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { approvalsApi } from '@/lib/crm';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const NAV = [
   { to: '/crm', label: 'Overview', Icon: LayoutGrid, end: true },
+  { to: '/crm/live', label: 'Live', Icon: Activity },
   { to: '/crm/people', label: 'People', Icon: Users },
   { to: '/crm/approvals', label: 'Approvals', Icon: ShieldCheck },
+  { to: '/crm/places', label: 'Places', Icon: MapPin },
   { to: '/crm/followups', label: 'Follow-ups', Icon: BellRing },
   { to: '/crm/campaigns', label: 'Campaigns', Icon: Megaphone },
   { to: '/crm/signups', label: 'Patient sign-ups', Icon: UserPlus },
+  { to: '/crm/health', label: 'Health', Icon: HeartPulse },
+  { to: '/crm/settings', label: 'Settings', Icon: Settings },
 ];
 
 /**

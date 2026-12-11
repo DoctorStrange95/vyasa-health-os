@@ -1,0 +1,127 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Activity, Clock, Loader2, Search, Stethoscope } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { MODE_LABEL, opsApi, type OpsLive } from '@/lib/crm';
+
+const GROUPS = ['patients', 'doctors', 'clinic staff', 'pharmacies', 'labs'];
+const mins = (since: string, now: number) => {
+  const m = Math.max(0, Math.round((now - new Date(since).getTime()) / 60_000));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+};
+
+function Tile({ value, label, sub, warn, to }: { value: number | string; label: string; sub?: string; warn?: boolean; to?: string }) {
+  const body = (
+    <>
+      <div className={cn('text-3xl font-black tabular-nums', warn ? 'text-amber-600' : 'text-slate-900')}>{value}</div>
+      <div className="text-sm font-semibold text-slate-700">{label}</div>
+      {sub && <div className={cn('text-[11px] mt-0.5', warn ? 'text-amber-700 font-semibold' : 'text-slate-500')}>{sub}</div>}
+    </>
+  );
+  const cls = cn('rounded-3xl bg-white border p-4 block', warn ? 'border-amber-200' : 'border-slate-200', to && 'hover:border-teal-300');
+  return to ? <Link to={to} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
+}
+
+/** Right now: who's online, which patients are looking for a doctor, and what's waiting for an answer. */
+export default function LiveView() {
+  const [d, setD] = useState<OpsLive | null>(null);
+  const [error, setError] = useState('');
+  const [at, setAt] = useState<Date | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => opsApi.live().then(r => { if (alive) { setD(r); setAt(new Date()); setError(''); } }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load'); });
+    void load();
+    const t = setInterval(() => { void load(); }, 30_000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  if (error && !d) return <p className="text-sm text-red-600">{error}</p>;
+  if (!d) return <div className="py-24 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>;
+  const t = d.today;
+  const now = at?.getTime() ?? new Date(d.searching.list[0]?.since ?? 0).getTime();
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2">
+            <span className="relative flex w-2.5 h-2.5"><span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" /><span className="relative inline-flex rounded-full w-2.5 h-2.5 bg-emerald-500" /></span>
+            Live
+          </h1>
+          <p className="text-sm text-slate-500">Updates every 30 seconds{at ? ` · ${at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Tile value={d.online.total} label="Online right now" sub={GROUPS.filter(g => d.online.groups[g]).map(g => `${d.online.groups[g]} ${g}`).join(' · ') || 'Nobody has Vyasa open'} />
+        <Tile value={d.searching.total} label="Patients searching for a doctor" sub={d.searching.waitingLong ? `${d.searching.waitingLong} waiting over 30 min` : 'None waiting long'} warn={d.searching.waitingLong > 0} />
+        <Tile value={t.bookings_waiting} label="Bookings waiting for a doctor" sub={t.bookings_waiting_long ? `${t.bookings_waiting_long} for over 2 hours` : 'All recent'} warn={t.bookings_waiting_long > 0} />
+        <Tile value={t.orders_waiting_partner} label="Orders waiting for pharmacy / lab" sub={t.orders_waiting_long ? `${t.orders_waiting_long} for over 2 hours` : `${t.orders_waiting_patient} quotes waiting for the patient`} warn={t.orders_waiting_long > 0} />
+      </div>
+
+      <div className="grid lg:grid-cols-[1.5fr_1fr] gap-4">
+        {/* Patients searching */}
+        <section className="rounded-3xl bg-white border border-slate-200 overflow-hidden">
+          <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-slate-900 flex items-center gap-2"><Search className="w-4 h-4 text-teal-600" /> Searching for a doctor now</h2>
+            <div className="flex gap-1.5">
+              {Object.entries(d.searching.byMode).map(([m, n]) => <span key={m} className="text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600 px-2 py-0.5">{MODE_LABEL[m] ?? m} · {n}</span>)}
+            </div>
+          </div>
+          {d.searching.list.length === 0 ? (
+            <p className="px-5 pb-5 text-sm text-slate-500">Nobody is searching right now.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-y border-slate-100 bg-slate-50">
+                  <th className="px-5 py-2 font-semibold">Looking for</th><th className="px-3 py-2 font-semibold">How</th><th className="px-3 py-2 font-semibold">Where</th><th className="px-3 py-2 font-semibold">Waiting</th><th className="px-5 py-2 font-semibold text-right">Doctors asked</th>
+                </tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {d.searching.list.map(r => {
+                    const long = now - new Date(r.since).getTime() > 30 * 60_000;
+                    return (
+                      <tr key={r.id}>
+                        <td className="px-5 py-2.5 font-semibold text-slate-900">{r.specialty}</td>
+                        <td className="px-3 py-2.5 text-slate-600">{MODE_LABEL[r.mode] ?? r.mode}</td>
+                        <td className="px-3 py-2.5 text-slate-600">{r.city || '—'}</td>
+                        <td className={cn('px-3 py-2.5 tabular-nums', long ? 'text-amber-700 font-semibold' : 'text-slate-600')}><Clock className="inline w-3.5 h-3.5 -mt-0.5 mr-1" />{mins(r.since, now)}</td>
+                        <td className={cn('px-5 py-2.5 text-right tabular-nums', r.doctorsAsked ? 'text-slate-700' : 'text-red-600 font-semibold')}>{r.doctorsAsked || 'None'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="px-5 py-3 text-[11px] text-slate-400 border-t border-slate-100">Patient names and problems are not shown here. "None" means no doctor nearby was asked — see Places.</p>
+        </section>
+
+        {/* Active people */}
+        <section className="rounded-3xl bg-white border border-slate-200 p-5">
+          <h2 className="font-bold text-slate-900 flex items-center gap-2 mb-3"><Activity className="w-4 h-4 text-teal-600" /> Active people</h2>
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1.5 font-semibold" /><th className="py-1.5 font-semibold text-right">15 min</th><th className="py-1.5 font-semibold text-right">Today</th><th className="py-1.5 font-semibold text-right">7 days</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {GROUPS.map(g => {
+                const a = d.active[g] ?? { m15: 0, h24: 0, d7: 0 };
+                return (
+                  <tr key={g}>
+                    <td className="py-2 font-semibold text-slate-800 capitalize">{g}</td>
+                    <td className="py-2 text-right tabular-nums text-slate-900 font-bold">{a.m15}</td>
+                    <td className="py-2 text-right tabular-nums text-slate-700">{a.h24}</td>
+                    <td className="py-2 text-right tabular-nums text-slate-500">{a.d7}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+            <div className="rounded-2xl bg-slate-50 p-3"><div className="text-xl font-black text-slate-900 tabular-nums">{t.requests_today}</div><div className="text-xs text-slate-500">Doctor requests today · {t.accepted_today} answered</div></div>
+            <div className="rounded-2xl bg-slate-50 p-3"><div className="text-xl font-black text-slate-900 tabular-nums">{t.joined_today}</div><div className="text-xs text-slate-500">Joined Vyasa today</div></div>
+          </div>
+          <Link to="/crm/places" className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 hover:underline"><Stethoscope className="w-4 h-4" /> See which places need doctors</Link>
+        </section>
+      </div>
+    </div>
+  );
+}
