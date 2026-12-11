@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 export interface CertificateFile { name: string; data: string; type: string; size: number; preview: string }
 
 const MAX = 5 * 1024 * 1024;
+const MIN_SIDE = 300; // pixels — smaller pictures can't be read
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -28,7 +29,16 @@ export function CertificateUpload({ value, onChange, error }: {
     const reader = new FileReader();
     reader.onload = () => {
       const url = String(reader.result ?? '');
-      onChange({ name: file.name, type: file.type, size: file.size, data: url.split(',')[1] ?? '', preview: file.type.startsWith('image/') ? url : '' });
+      const done = () => onChange({ name: file.name, type: file.type, size: file.size, data: url.split(',')[1] ?? '', preview: file.type.startsWith('image/') ? url : '' });
+      if (!file.type.startsWith('image/')) { done(); return; }
+      // A picture must be big enough to read (an accidental tiny screenshot isn't).
+      const img = new Image();
+      img.onload = () => {
+        if (Math.min(img.naturalWidth, img.naturalHeight) < MIN_SIDE) setProblem('This picture is too small to read — upload a clear photo or scan of the whole certificate');
+        else done();
+      };
+      img.onerror = () => setProblem('Could not open that picture — please try another');
+      img.src = url;
     };
     reader.onerror = () => setProblem('Could not read that file — please try another');
     reader.readAsDataURL(file);
