@@ -334,7 +334,10 @@ export default function DashboardPage() {
       {/* ── Stat tiles: 2×2 on mobile, 4 on desktop ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { to: '/app/patients', bg: 'bg-blue-50', iconBg: 'bg-blue-100', icon: <BedDouble size={18} className="text-blue-500" />, value: ipd.length, label: 'IPD Patients', badge: critical.length > 0 ? { text: `${critical.length} critical`, color: 'text-red-500' } : null },
+          // Admitted patients when there are any; otherwise the doctor's patient list (a permanent "IPD 0" helps nobody).
+          ipd.length > 0
+            ? { to: '/app/patients', bg: 'bg-blue-50', iconBg: 'bg-blue-100', icon: <BedDouble size={18} className="text-blue-500" />, value: ipd.length, label: 'IPD Patients', badge: critical.length > 0 ? { text: `${critical.length} critical`, color: 'text-red-500' } : { text: 'Admitted now', color: 'text-blue-600' } }
+            : { to: '/app/patients', bg: 'bg-blue-50', iconBg: 'bg-blue-100', icon: <Users size={18} className="text-blue-500" />, value: totalPatients, label: 'My Patients', badge: { text: 'View all', color: 'text-blue-600' } },
           { to: '/app/queue', bg: 'bg-teal-50', iconBg: 'bg-teal-100', icon: <Clock size={18} className="text-teal-500" />, value: waitingQueue.length, label: 'OPD Queue', badge: waitingQueue.length > 0 ? { text: 'Waiting now', color: 'text-teal-600' } : { text: 'Queue empty', color: 'text-slate-400' } },
           { to: '/app/alerts', bg: 'bg-red-50', iconBg: 'bg-red-100', icon: <Bell size={18} className="text-red-400" />, value: unackAlerts.length, label: 'Active Alerts', badge: unackAlerts.length > 0 ? { text: 'Need attention', color: 'text-red-500' } : { text: 'All clear', color: 'text-emerald-500' } },
           { to: '/app/schedule', bg: 'bg-violet-50', iconBg: 'bg-violet-100', icon: <CalendarDays size={18} className="text-violet-500" />, value: upcomingCount, label: 'Upcoming Appts', badge: { text: `${todayAppointments.length} today`, color: 'text-slate-500' } },
@@ -345,7 +348,7 @@ export default function DashboardPage() {
               <ChevronRight size={14} className="text-slate-400" />
             </div>
             <div>
-              <div className="text-2xl font-black text-slate-900 leading-none">{s.value}</div>
+              <div className={`text-2xl font-black leading-none ${s.value ? 'text-slate-900' : 'text-slate-300'}`}>{s.value}</div>
               <div className="text-xs font-semibold text-slate-600 mt-1">{s.label}</div>
               {s.badge && <div className={`text-[11px] font-semibold mt-0.5 ${s.badge.color}`}>{s.badge.text}</div>}
             </div>
@@ -353,25 +356,21 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      {/* ── Quick actions: 3 on mobile, 5 on desktop ── */}
-      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+      {/* ── Quick actions: one slim row (Write Prescription is the big button at the top) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
-          { icon: <UserPlus size={18} className="text-teal-600" />, bg: 'bg-teal-50', label: 'Register Patient', action: () => navigate('/app/register') },
-          { icon: <CalendarDays size={18} className="text-violet-600" />, bg: 'bg-violet-50', label: 'New Appointment', action: () => openQuickRegister() },
-          { icon: <Pencil size={18} className="text-blue-600" />, bg: 'bg-blue-50', label: 'Write Rx', action: openQuickRxModal },
-          { icon: <Activity size={18} className="text-amber-600" />, bg: 'bg-amber-50', label: 'Lab Orders', action: () => navigate('/app/labs') },
-          { icon: <BarChart3 size={18} className="text-indigo-600" />, bg: 'bg-indigo-50', label: 'Analytics', action: () => navigate('/app/analytics') },
+          { icon: <UserPlus size={16} className="text-teal-600" />, label: 'Register patient', action: () => navigate('/app/register') },
+          { icon: <CalendarDays size={16} className="text-violet-600" />, label: 'New appointment', action: () => openQuickRegister() },
+          { icon: <Activity size={16} className="text-amber-600" />, label: 'Lab orders', action: () => navigate('/app/labs') },
+          { icon: <BarChart3 size={16} className="text-indigo-600" />, label: 'Analytics', action: () => navigate('/app/analytics') },
         ].map(q => (
           <button key={q.label} onClick={q.action}
-            className={`${q.bg} flex flex-col items-center justify-center gap-2 rounded-2xl p-3 hover:shadow-md transition-all border border-transparent hover:border-slate-200 cursor-pointer`}>
-            <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shadow-sm">{q.icon}</div>
-            <span className="text-[11px] font-semibold text-slate-600 text-center leading-tight">{q.label}</span>
+            className="flex items-center gap-2.5 rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-left hover:border-teal-300 hover:shadow-sm transition-all cursor-pointer">
+            <span className="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center flex-none">{q.icon}</span>
+            <span className="text-sm font-semibold text-slate-700 leading-tight">{q.label}</span>
           </button>
         ))}
       </div>
-
-      {/* ── Your patients on Vyasa (doctors) ── */}
-      {!isDemo && ['doctor', 'clinic_admin'].includes(user?.role ?? '') && <PracticeGrowthCard />}
 
       {/* ── Main content: stacks on mobile, side-by-side on desktop ── */}
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-4">
@@ -577,6 +576,9 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* ── Your patients on Vyasa (doctors) — below the day's work ── */}
+      {!isDemo && ['doctor', 'clinic_admin'].includes(user?.role ?? '') && <PracticeGrowthCard />}
     </div>
   );
 
