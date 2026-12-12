@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Loader2, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { supplierApi, type Supplier, type SupplierDraft } from '@/lib/stock';
+import { usePartner } from '@/lib/partnerContext';
 
 const empty: SupplierDraft = { name: '', phone: '', email: '', gstin: '', address: '', note: '' };
 
@@ -45,6 +46,7 @@ export function SupplierForm({ supplier, onSaved, onCancel }: { supplier: Suppli
 /** The pharmacy's suppliers. */
 export function SuppliersModal({ suppliers, onChange, onClose }: { suppliers: Supplier[]; onChange: (list: Supplier[]) => void; onClose: () => void }) {
   const [editing, setEditing] = useState<Supplier | 'new' | null>(suppliers.length ? null : 'new');
+  const { staff } = usePartner(); // clinic staff can add suppliers, not edit or remove them
   async function remove(s: Supplier) {
     if (!window.confirm(`Remove ${s.name}? Past indents keep their details.`)) return;
     try { await supplierApi.remove(s.id); onChange(suppliers.filter(x => x.id !== s.id)); } catch (e) { window.alert(e instanceof Error ? e.message : 'Could not remove'); }
@@ -66,8 +68,10 @@ export function SuppliersModal({ suppliers, onChange, onClose }: { suppliers: Su
                   <div className="text-xs text-slate-500 truncate">{[s.phone, s.gstin && `GSTIN ${s.gstin}`, s.address].filter(Boolean).join(' · ') || 'No contact details'}</div>
                 </div>
                 {s.phone && <a href={`tel:${s.phone}`} className="p-2 rounded-lg hover:bg-slate-100 text-teal-700" aria-label={`Call ${s.name}`}><Phone className="w-4 h-4" /></a>}
+{!staff && <>
                 <button type="button" className="p-2 rounded-lg hover:bg-slate-100 text-slate-500" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`}><Pencil className="w-4 h-4" /></button>
                 <button type="button" className="p-2 rounded-lg hover:bg-red-50 text-red-500" onClick={() => remove(s)} aria-label={`Remove ${s.name}`}><Trash2 className="w-4 h-4" /></button>
+                </>}
               </div>
             ))}
         </div>

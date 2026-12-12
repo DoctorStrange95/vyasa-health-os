@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowRight, Building2, CheckCircle2, Clock, FlaskConical, Loader2, MapPin, Pill, Plus, ShieldCheck, Trash2, X, XCircle,
+  AlertTriangle, ArrowRight, Building2, CheckCircle2, Clock, FlaskConical, Handshake, Loader2, MapPin, Pill, Plus, ShieldCheck, Trash2, X, XCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -10,6 +10,7 @@ import {
   clinicPartnersApi, switchIntoPartner,
   type ClinicForPartners, type ClinicPartner, type PartnerKind,
 } from '@/lib/clinicPartners';
+import { doctorPartnersApi, type PartnerLink } from '@/lib/doctorPartners';
 
 const KIND: Record<PartnerKind, { title: string; icon: typeof Pill; orders: string; licence: string; licenceHint: string; upload: string; contact: string; service: string }> = {
   pharmacy: {
@@ -151,8 +152,49 @@ export default function ClinicPartnersPage() {
         </p>
       )}
 
+      {(user?.role === 'doctor' || user?.role === 'clinic_admin') && <OutsidePartners />}
+
       {adding && <AddPartner clinic={adding.clinic} kind={adding.kind} onClose={() => setAdding(null)} onDone={() => { setAdding(null); load(); }} />}
     </div>
+  );
+}
+
+/** Pharmacies and labs outside the clinic that this doctor works with — the same list as Grow → Pharmacy & lab partners. */
+function OutsidePartners() {
+  const [links, setLinks] = useState<PartnerLink[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    doctorPartnersApi.load().then(r => { if (alive) setLinks(r.links.filter(l => !l.ownClinic && l.status !== 'declined')); }).catch(() => { if (alive) setLinks([]); });
+    return () => { alive = false; };
+  }, []);
+  if (!links) return null;
+  const linked = links.filter(l => l.status === 'linked');
+  const waiting = links.length - linked.length;
+  return (
+    <section className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5 space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="font-bold text-slate-900 flex items-center gap-2"><Handshake className="w-5 h-5 text-indigo-600" /> Partner pharmacies &amp; labs</h2>
+          <p className="text-xs text-slate-500">Outside pharmacies and labs you send prescriptions and test orders to, with each patient's agreement.</p>
+        </div>
+        <Link to="/app/partners" className="btn-secondary btn-sm">{links.length ? 'Manage partners' : 'Add a partner'} <ArrowRight className="w-3.5 h-3.5" /></Link>
+      </div>
+      {links.length === 0 ? (
+        <p className="text-sm text-slate-600">None yet. Invite a pharmacy or lab you trust by name and phone, or find one near you.</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {linked.slice(0, 8).map(l => (
+            <span key={l.id} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm">
+              {l.kind === 'lab' ? <FlaskConical className="w-3.5 h-3.5 text-indigo-600" /> : <Pill className="w-3.5 h-3.5 text-teal-600" />}
+              {l.name}
+              {!l.verified && <span className="text-[10px] font-bold text-amber-700">Unverified</span>}
+            </span>
+          ))}
+          {linked.length > 8 && <span className="text-sm text-slate-500 self-center">+{linked.length - 8} more</span>}
+          {waiting > 0 && <span className="text-sm text-amber-700 self-center">{waiting} waiting to accept</span>}
+        </div>
+      )}
+    </section>
   );
 }
 

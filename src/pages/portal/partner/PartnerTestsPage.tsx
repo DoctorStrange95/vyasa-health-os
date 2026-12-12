@@ -3,10 +3,11 @@ import { Loader2, Save } from 'lucide-react';
 import { usePartner } from '@/lib/partnerContext';
 import { portalApi, type LabTest } from '@/lib/portal';
 import { LabTestsEditor } from '@/components/portal/PartnerDetailsFields';
+import { StaffLock } from '@/components/portal/StaffLock';
 
 /** The lab's test list and prices — patients see these when they choose a lab. */
 export default function PartnerTestsPage() {
-  const { partner, setPartner } = usePartner();
+  const { partner, setPartner, staff } = usePartner();
   const [tests, setTests] = useState<LabTest[]>(partner?.tests ?? []);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -29,8 +30,9 @@ export default function PartnerTestsPage() {
         <h1 className="text-xl font-extrabold text-slate-900">Tests & prices</h1>
         <p className="text-sm text-slate-500">Patients see these prices when they choose a lab, and orders are priced from this list.</p>
       </div>
-      <section className="card p-4 sm:p-5"><LabTestsEditor tests={tests} onChange={setTests} /></section>
-      <div className="sticky bottom-20 md:bottom-4 z-20">
+      {staff && <StaffLock what="change tests and prices" />}
+      <section className="card p-4 sm:p-5"><fieldset disabled={staff} className="contents [&_input:disabled]:bg-slate-50 [&_select:disabled]:bg-slate-50 [&_textarea:disabled]:bg-slate-50 [&_input:disabled]:text-slate-600"><LabTestsEditor tests={tests} onChange={setTests} /></fieldset></section>
+      {!staff && <div className="sticky bottom-20 md:bottom-4 z-20">
         <div className="card p-3 flex items-center justify-end gap-3 shadow-lg">
           {error && <span className="text-sm text-red-600 mr-auto">{error}</span>}
           {note && !dirty && <span className="text-sm text-emerald-700 font-semibold">{note}</span>}
@@ -39,7 +41,7 @@ export default function PartnerTestsPage() {
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
           </button>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

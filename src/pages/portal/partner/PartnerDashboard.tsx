@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CalendarX2, CheckCircle2, ChevronRight, Circle, Clock, IndianRupee, Inbox, PackageCheck, PackageX, Timer } from 'lucide-react';
+import { AlertCircle, CalendarX2, CheckCircle2, ChevronRight, Circle, Clock, History, IndianRupee, Inbox, PackageCheck, PackageX, Timer } from 'lucide-react';
 import { daysLeft, isLow, stockApi, type StockItem } from '@/lib/stock';
 import { usePartner } from '@/lib/partnerContext';
-import { FULFIL_LABEL, ORDER_OPEN, type PartnerOrder } from '@/lib/portal';
+import { FULFIL_LABEL, ORDER_OPEN, portalApi, type PartnerActivity, type PartnerOrder } from '@/lib/portal';
 import { cn, localDate } from '@/lib/utils';
 import { partnerLinksApi } from '@/lib/doctorPartners';
 
@@ -14,7 +14,7 @@ const ago = (d: string) => {
 
 /** The pharmacy / lab home: what needs doing now, today's numbers, and setup left to finish. */
 export default function PartnerDashboard() {
-  const { account, partner, lab, approved, verified, orders } = usePartner();
+  const { account, partner, lab, approved, verified, orders, staff, actingAs } = usePartner();
   const list = orders ?? [];
   const today = localDate();
   const doneToday = list.filter(o => o.status === 'completed' && o.completedAt && localDate(new Date(o.completedAt)) === today);
@@ -48,7 +48,8 @@ export default function PartnerDashboard() {
     { label: 'New — reply needed', value: String(waiting.length), Icon: Inbox, tone: waiting.length ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-white text-slate-800 border-slate-200', to: '/partner/orders?tab=new' },
     { label: 'In progress', value: String(inProgress.length), Icon: Timer, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders?tab=active' },
     { label: 'Completed today', value: String(doneToday.length), Icon: PackageCheck, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders?tab=done' },
-    { label: 'Sales today', value: `₹${salesToday.toLocaleString('en-IN')}`, Icon: IndianRupee, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders?tab=done' },
+    // Sales figures are for the clinic owner / manager, not staff.
+    ...(staff ? [] : [{ label: 'Sales today', value: `₹${salesToday.toLocaleString('en-IN')}`, Icon: IndianRupee, tone: 'bg-white text-slate-800 border-slate-200', to: '/partner/orders?tab=done' }]),
   ];
 
   return (
@@ -63,8 +64,10 @@ export default function PartnerDashboard() {
       {account.approvalStatus === 'pending' && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex gap-3 text-sm text-amber-900">
           <Clock className="w-5 h-5 flex-none text-amber-600" />
-          <div className="flex-1"><b>Unverified — you can already take orders.</b> Doctors and patients see an “Unverified” badge next to your name. Add your {lab ? 'lab licence / registration' : 'drug licence'} and we'll check it for the Verified badge.</div>
-          <Link to="/partner/setup" className="btn-primary btn-sm self-center whitespace-nowrap">Get verified</Link>
+          <div className="flex-1"><b>Unverified — you can already take orders.</b> Doctors and patients see an “Unverified” badge next to your name. {staff
+            ? <>The clinic owner or manager adds the {lab ? 'lab licence / registration' : 'drug licence'} for the Verified badge.</>
+            : <>Add your {lab ? 'lab licence / registration' : 'drug licence'} and we'll check it for the Verified badge.</>}</div>
+          {!staff && <Link to="/partner/setup" className="btn-primary btn-sm self-center whitespace-nowrap">Get verified</Link>}
         </div>
       )}
       {account.approvalStatus === 'rejected' && (
@@ -74,7 +77,7 @@ export default function PartnerDashboard() {
       )}
 
       {approved && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className={cn('grid grid-cols-2 gap-3', tiles.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
           {tiles.map(({ label, value, Icon, tone, to }) => (
             <Link key={label} to={to} className={cn('rounded-2xl border p-4 hover:shadow-sm transition-shadow', tone)}>
               <Icon className="w-5 h-5 opacity-70" />
@@ -127,7 +130,9 @@ export default function PartnerDashboard() {
         </section>
       )}
 
-      {setupLeft > 0 && (
+      {actingAs && !staff && <WhoDidWhat />}
+
+      {setupLeft > 0 && !staff && (
         <section className="card p-4 sm:p-5">
           <h2 className="font-bold text-slate-900">Finish setting up <span className="text-sm font-normal text-slate-500">· {setup.length - setupLeft} of {setup.length} done</span></h2>
           <div className="h-1.5 rounded-full bg-slate-100 mt-2 mb-3 overflow-hidden">
@@ -163,5 +168,36 @@ function DoctorAsks() {
       <span className="flex-1"><b>{n} doctor{n === 1 ? '' : 's'}</b> want{n === 1 ? 's' : ''} to work with you</span>
       <span className="font-semibold inline-flex items-center gap-1">Review <ChevronRight className="w-4 h-4" /></span>
     </Link>
+  );
+}
+
+/** In a clinic's pharmacy / lab: which person did what (owner / manager only). */
+function WhoDidWhat() {
+  const [rows, setRows] = useState<PartnerActivity[] | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    portalApi.activity().then(r => { if (alive) setRows(Array.isArray(r) ? r : []); }).catch(() => { if (alive) setRows([]); });
+    return () => { alive = false; };
+  }, []);
+  if (!rows) return null;
+  const shown = all ? rows : rows.slice(0, 6);
+  return (
+    <section className="card p-4 sm:p-5">
+      <h2 className="font-bold text-slate-900 flex items-center gap-2"><History className="w-4 h-4 text-slate-500" /> Who did what</h2>
+      <p className="text-xs text-slate-500 mb-2">Every change made here by your clinic's people — with their name. Only you and your managers see this.</p>
+      {rows.length === 0 ? <p className="text-sm text-slate-500">Nothing yet.</p> : (
+        <ul className="divide-y divide-slate-100">
+          {shown.map((a, i) => (
+            <li key={i} className="py-2 flex items-center gap-3 text-sm">
+              <span className="font-semibold text-slate-900 w-28 truncate">{a.who || 'Someone'}</span>
+              <span className="flex-1 min-w-0 text-slate-700">{a.what}</span>
+              <span className="text-xs text-slate-500 whitespace-nowrap">{ago(a.at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length > 6 && <button type="button" className="text-sm font-semibold text-teal-700 mt-2" onClick={() => setAll(v => !v)}>{all ? 'Show less' : `Show all ${rows.length}`}</button>}
+    </section>
   );
 }

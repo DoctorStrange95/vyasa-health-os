@@ -3,10 +3,11 @@ import { Loader2, Save } from 'lucide-react';
 import { usePartner } from '@/lib/partnerContext';
 import { partnerProblem, portalApi, type PartnerInfo } from '@/lib/portal';
 import { PartnerDetailsFields } from '@/components/portal/PartnerDetailsFields';
+import { StaffLock } from '@/components/portal/StaffLock';
 
 /** The business details: name, licence, location, hours and home service. */
 export default function PartnerProfilePage() {
-  const { account, partner, setPartner, lab } = usePartner();
+  const { account, partner, setPartner, lab, staff, actingAs } = usePartner();
   const [draft, setDraft] = useState<PartnerInfo | null>(partner);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -35,12 +36,15 @@ export default function PartnerProfilePage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-extrabold text-slate-900">{lab ? 'Lab profile' : 'Pharmacy profile'}</h1>
-        <p className="text-sm text-slate-500">Signed in as {account.email}. Patients see your name, address, phone and hours.</p>
+        <p className="text-sm text-slate-500">{actingAs ? 'Run by your clinic' : `Signed in as ${account.email}`}. Patients see your name, address, phone and hours.</p>
       </div>
+      {staff && <StaffLock what="edit the shop details and licence" />}
       <section className="card p-4 sm:p-5">
-        <PartnerDetailsFields value={draft} onChange={setDraft} showErrors={tried} />
+        <fieldset disabled={staff} className="contents [&_input:disabled]:bg-slate-50 [&_select:disabled]:bg-slate-50 [&_textarea:disabled]:bg-slate-50 [&_input:disabled]:text-slate-600">
+          <PartnerDetailsFields value={draft} onChange={setDraft} showErrors={tried} />
+        </fieldset>
       </section>
-      <div className="sticky bottom-20 md:bottom-4 z-20">
+      {!staff && <div className="sticky bottom-20 md:bottom-4 z-20">
         <div className="card p-3 flex items-center justify-end gap-3 shadow-lg">
           {error && <span className="text-sm text-red-600 mr-auto">{error}</span>}
           {note && !dirty && <span className="text-sm text-emerald-700 font-semibold">{note}</span>}
@@ -49,7 +53,7 @@ export default function PartnerProfilePage() {
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
           </button>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

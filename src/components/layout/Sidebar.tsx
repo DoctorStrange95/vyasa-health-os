@@ -44,7 +44,6 @@ const CLINIC_ADMIN_GROUPS: NavGroup[] = [
       { icon: Pill,            label: 'Prescriptions',    to: '/app/prescriptions' },
       { icon: FlaskConical,    label: 'Lab Orders',       to: '/app/labs' },
       { icon: ArrowRightLeft,  label: 'Referrals',        to: '/app/referrals' },
-      { icon: Handshake,       label: 'Pharmacy & lab partners', to: '/app/partners' },
     ],
   },
   {
@@ -111,7 +110,6 @@ const DOCTOR_GROUPS: NavGroup[] = [
       { icon: Pill,            label: 'Prescriptions',    to: '/app/prescriptions' },
       { icon: FlaskConical,    label: 'Lab Orders',       to: '/app/labs' },
       { icon: ArrowRightLeft,  label: 'Referrals',        to: '/app/referrals' },
-      { icon: Handshake,       label: 'Pharmacy & lab partners', to: '/app/partners' },
       { icon: FileText,        label: 'Discharge',        to: '/app/discharge' },
       { icon: Bell,            label: 'Alerts',           to: '/app/alerts' },
     ],
@@ -186,15 +184,16 @@ const SUPERADMIN_GROUPS: NavGroup[] = [
   },
 ];
 
-/** Everyone except the super admin can invite people to Vyasa. */
+/** Everyone except the super admin can invite people to Vyasa. Doctors also grow through partner pharmacies & labs. */
 const INVITE_GROUP: NavGroup = { label: 'Grow', items: [{ icon: Gift, label: 'Invite & share', to: '/app/invite' }] };
+const DOCTOR_GROW_GROUP: NavGroup = { label: 'Grow', items: [{ icon: Handshake, label: 'Pharmacy & lab partners', to: '/app/partners' }, ...INVITE_GROUP.items] };
 function getNavGroups(role: Role, hasClinic: boolean): NavGroup[] {
   // A solo doctor (no clinic yet) sees one step instead of clinic tools that
   // would all say "add your clinic first".
   const groups = navGroupsFor(role).map(g => (role === 'clinic_admin' && g.pro && !hasClinic
     ? { label: 'Work as a team', pro: true, items: [{ icon: UserPlus, label: 'Set up clinic & team', to: '/app/team' }] }
     : g));
-  return role === 'superadmin' || groups.length === 0 ? groups : [...groups, INVITE_GROUP];
+  return role === 'superadmin' || groups.length === 0 ? groups : [...groups, role === 'doctor' || role === 'clinic_admin' ? DOCTOR_GROW_GROUP : INVITE_GROUP];
 }
 function navGroupsFor(role: Role): NavGroup[] {
   switch (role) {

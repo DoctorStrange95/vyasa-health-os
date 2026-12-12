@@ -44,7 +44,10 @@ export interface PartnerInfo {
 export interface PortalAccount { id: number; name: string; email: string; role: Role; phone: string; approvalStatus: string;
   /** false: opened from a doctor's login link and no password chosen yet. */
   passwordSet?: boolean }
-export interface PortalMe { account: PortalAccount; profiles?: PatientProfile[]; partner?: PartnerInfo | null }
+/** Clinic staff working in the clinic's own pharmacy / lab: who, and whether staff (day-to-day only) or manager (everything). */
+export interface ActingAs { name: string; level: 'manager' | 'staff' }
+export interface PortalMe { account: PortalAccount; profiles?: PatientProfile[]; partner?: PartnerInfo | null; actingAs?: ActingAs | null }
+export interface PartnerActivity { who: string; what: string; at: string }
 
 export interface AuthResponse {
   accessToken: string; refreshToken: string;
@@ -61,6 +64,8 @@ export const portalApi = {
   },
   resetPassword: (email: string, code: string, password: string) => api.post<{ ok: true }>('/portal/reset-password', { email, code, password }),
   me: () => api.get<PortalMe>('/portal/me'),
+  /** Who did what in a clinic's pharmacy / lab — owner / manager only. */
+  activity: () => api.get<PartnerActivity[]>('/portal/partner/activity'),
   addProfile: (p: Partial<PatientProfile>) => api.post<PatientProfile>('/portal/profiles', p),
   updateProfile: (id: string, p: Partial<PatientProfile>) => api.patch<PatientProfile>(`/portal/profiles/${id}`, p),
   removeProfile: (id: string) => api.del<{ ok: true }>(`/portal/profiles/${id}`),

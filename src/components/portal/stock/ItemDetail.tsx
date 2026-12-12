@@ -3,6 +3,7 @@ import { History, Loader2, PackagePlus, Pencil, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
 import { daysLeft, expiryLabel, expiryTone, itemTitle, stockApi, type StockBatch, type StockItem, type StockMove } from '@/lib/stock';
+import { usePartner } from '@/lib/partnerContext';
 
 const REASONS: [string, string][] = [['adjust', 'Counted — correct the number'], ['expired', 'Expired — remove'], ['damaged', 'Damaged / broken'], ['return', 'Returned to supplier']];
 const MOVE_LABEL: Record<string, string> = { receive: 'Received', adjust: 'Count corrected', order: 'Given for an order', expired: 'Expired', damaged: 'Damaged', return: 'Returned', sale: 'Sold at the counter', sale_cancel: 'Bill cancelled — back in stock' };
@@ -12,6 +13,7 @@ const MOVE_LABEL: Record<string, string> = { receive: 'Received', adjust: 'Count
 export function ItemDetail({ item, onClose, onEdit, onReceive, onChanged }: {
   item: StockItem; onClose: () => void; onEdit: () => void; onReceive: () => void; onChanged: () => void;
 }) {
+  const { staff } = usePartner(); // clinic staff: no price edits, removals or stock corrections
   const [adjusting, setAdjusting] = useState<StockBatch | null>(null);
   const [change, setChange] = useState('');
   const [reason, setReason] = useState('adjust');
@@ -42,8 +44,8 @@ export function ItemDetail({ item, onClose, onEdit, onReceive, onChanged }: {
   return (
     <Modal open onClose={onClose} size="lg" title={itemTitle(item)}
       footer={<>
-        <button type="button" className="btn-ghost text-red-600 mr-auto" onClick={remove}><Trash2 className="w-4 h-4" /> Remove</button>
-        <button type="button" className="btn-secondary" onClick={onEdit}><Pencil className="w-4 h-4" /> Edit</button>
+        {!staff && <button type="button" className="btn-ghost text-red-600 mr-auto" onClick={remove}><Trash2 className="w-4 h-4" /> Remove</button>}
+        {!staff && <button type="button" className="btn-secondary" onClick={onEdit}><Pencil className="w-4 h-4" /> Edit</button>}
         <button type="button" className="btn-primary" onClick={onReceive}><PackagePlus className="w-4 h-4" /> Receive stock</button>
       </>}>
       <div className="space-y-4">
@@ -66,7 +68,7 @@ export function ItemDetail({ item, onClose, onEdit, onReceive, onChanged }: {
                     <span className={cn('w-20', expiryTone(b.expiry))}>{expiryLabel(b.expiry)}{(daysLeft(b.expiry) ?? 1) < 0 && ' (expired)'}</span>
                     <span className="flex-1 text-slate-500 text-xs truncate">{[b.mrp != null && `MRP ₹${b.mrp}`, b.purchasePrice != null && `cost ₹${b.purchasePrice}`, b.supplier].filter(Boolean).join(' · ')}</span>
                     <span className="font-bold text-slate-900 w-12 text-right">{b.qty}</span>
-                    <button type="button" className="text-xs font-semibold text-teal-700" onClick={() => { setAdjusting(adjusting?.id === b.id ? null : b); setChange(''); setReason('adjust'); setError(''); }}>Adjust</button>
+                    {!staff && <button type="button" className="text-xs font-semibold text-teal-700" onClick={() => { setAdjusting(adjusting?.id === b.id ? null : b); setChange(''); setReason('adjust'); setError(''); }}>Adjust</button>}
                   </div>
                   {adjusting?.id === b.id && (
                     <div className="mt-2 flex flex-wrap items-center gap-2">

@@ -27,7 +27,7 @@ const key = () => `l${++seq}`;
  * payment, and print a GST invoice. Stock comes out earliest-expiry first.
  */
 export default function PartnerBillingPage() {
-  const { partner } = usePartner();
+  const { partner, staff } = usePartner();
   const [tab, setTab] = useState<'new' | 'bills'>('new');
   const [stock, setStock] = useState<StockItem[] | null>(null);
   const [settings, setSettings] = useState<BillSettings | null>(null);
@@ -57,9 +57,9 @@ export default function PartnerBillingPage() {
                 className={cn('px-3 py-1.5 rounded-lg text-sm font-semibold', tab === k ? 'bg-white shadow text-slate-900' : 'text-slate-600')}>{l}</button>
             ))}
           </div>
-          <button type="button" className="btn-secondary !px-2.5" onClick={() => setShowSettings(true)} aria-label="Bill settings" title="Bill settings" disabled={!settings}>
+{!staff && (          <button type="button" className="btn-secondary !px-2.5" onClick={() => setShowSettings(true)} aria-label="Bill settings" title="Bill settings" disabled={!settings}>
             <Settings2 className="w-4 h-4" />
-          </button>
+          </button>)}
         </div>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
@@ -312,7 +312,7 @@ function NewBill({ stock, settings, onSaved }: { stock: StockItem[]; settings: B
 
 // ─── Bills of a day: reprint, cancel ─────────────────────────────────────────
 function BillsList({ settings, onChanged }: { settings: BillSettings; onChanged: () => void }) {
-  const { partner } = usePartner();
+  const { partner, staff } = usePartner();
   const [date, setDate] = useState(today());
   const [q, setQ] = useState('');
   const [bills, setBills] = useState<Bill[] | null>(null);
@@ -379,7 +379,7 @@ function BillsList({ settings, onChanged }: { settings: BillSettings; onChanged:
             </div>
             <div className="text-sm font-black text-slate-900 tabular-nums">₹{money(b.total)}</div>
             <button type="button" className="btn-secondary btn-sm" onClick={() => { void printCounterBill(b, partner, settings).then(msg => { if (msg) setError(msg); }); }}><Printer className="w-3.5 h-3.5" /> Print</button>
-            {!b.voidedAt && <button type="button" className="btn-ghost btn-sm text-red-600" onClick={() => { setVoiding(b); setReason(''); }}>Cancel</button>}
+            {!b.voidedAt && !staff && <button type="button" className="btn-ghost btn-sm text-red-600" onClick={() => { setVoiding(b); setReason(''); }}>Cancel</button>}
           </div>
         ))}
       </div>

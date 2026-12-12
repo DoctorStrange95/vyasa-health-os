@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { PartnerInfo, PartnerOrder, PortalAccount } from '@/lib/portal';
+import type { ActingAs, PartnerInfo, PartnerOrder, PortalAccount } from '@/lib/portal';
 
 /** What every page of the pharmacy / lab app shares: the business and its orders. */
 export interface PartnerCtx {
@@ -19,6 +19,10 @@ export interface PartnerCtx {
   /** Re-read the account and business (after setup steps). */
   refreshAccount: () => Promise<void>;
   replaceOrder: (o: PartnerOrder) => void;
+  /** Opened from a clinic account (who is working). */
+  actingAs: ActingAs | null;
+  /** Clinic staff: day-to-day work only — profile, licence, prices, voiding, deleting and stock adjustments are for the owner / manager. */
+  staff: boolean;
 }
 
 export const PartnerContext = createContext<PartnerCtx | null>(null);

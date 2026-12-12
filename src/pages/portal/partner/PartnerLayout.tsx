@@ -4,7 +4,7 @@ import { ArrowLeft, Handshake, Lock, ShieldCheck, BarChart3, BellRing, Boxes, Gi
 import { useAuthStore } from '@/store/useAuthStore';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
-import { FULFIL_LABEL, ordersApi, portalApi, type PartnerInfo, type PartnerOrder, type PortalAccount } from '@/lib/portal';
+import { FULFIL_LABEL, ordersApi, portalApi, type ActingAs, type PartnerInfo, type PartnerOrder, type PortalAccount } from '@/lib/portal';
 import { PartnerContext, type PartnerCtx } from '@/lib/partnerContext';
 import { PortalHeader } from '../PortalParts';
 import { PushPrompt } from '@/components/PushPrompt';
@@ -49,12 +49,13 @@ export default function PartnerLayout() {
   const [orders, setOrders] = useState<PartnerOrder[] | null>(null);
   const [ordersError, setOrdersError] = useState('');
   const [alerts, setAlerts] = useState<PartnerOrder[]>([]);
+  const [actingAs, setActingAs] = useState<ActingAs | null>(null);
 
   useEffect(() => {
     let alive = true;
     portalApi.me().then(m => {
       if (!alive) return;
-      setAccount(m.account); setPartner(m.partner ?? null);
+      setAccount(m.account); setPartner(m.partner ?? null); setActingAs(m.actingAs ?? null);
       useAuthStore.setState({ approvalStatus: m.account.approvalStatus as 'approved' | 'pending' });
     }).catch(e => { if (alive) setLoadError(e instanceof Error ? e.message : 'Could not load your account'); });
     return () => { alive = false; };
@@ -68,6 +69,7 @@ export default function PartnerLayout() {
   const verified = account?.approvalStatus === 'approved';
   const setupDone = account?.passwordSet !== false && !!partner?.address?.trim() && !!partner?.pincode;
   const lab = (partner?.kind ?? role) === 'lab';
+  const staff = actingAs?.level === 'staff';
 
   const reloadOrders = useCallback(async () => {
     try {
@@ -121,8 +123,11 @@ export default function PartnerLayout() {
   const ctx: PartnerCtx | null = useMemo(() => account && {
     account, partner, setPartner, lab, approved, verified, setupDone, orders, ordersError, reloadOrders, refreshAccount,
     replaceOrder: (o: PartnerOrder) => setOrders(xs => xs?.map(x => (x.id === o.id ? o : x)) ?? null),
-  }, [account, partner, lab, approved, verified, setupDone, orders, ordersError, reloadOrders, refreshAccount]);
+    actingAs, staff,
+  }, [account, partner, lab, approved, verified, setupDone, orders, ordersError, reloadOrders, refreshAccount, actingAs, staff]);
 
+  // Clinic staff: no sales figures, password / licence or invite rewards — those are the owner's / manager's.
+  const STAFF_HIDDEN = ['/partner/analytics', '/partner/setup', '/partner/invite'];
   const nav = [
     { to: '/partner', label: 'Dashboard', Icon: LayoutDashboard, end: true },
     { to: '/partner/orders', label: 'Orders', Icon: Inbox, badge: waiting },
@@ -133,7 +138,7 @@ export default function PartnerLayout() {
     { to: '/partner/setup', label: !setupDone ? 'Finish setup' : !verified ? 'Get verified' : 'Password & licence', Icon: ShieldCheck },
     { to: '/partner/profile', label: 'Profile', Icon: Store },
     { to: '/partner/invite', label: 'Invite', Icon: Gift },
-  ];
+  ].filter(n => !staff || !STAFF_HIDDEN.includes(n.to));
 
   // Opened from a doctor's / staff account as the clinic's own pharmacy or lab.
   const [cameFrom] = useState(returnSession);
@@ -147,7 +152,11 @@ export default function PartnerLayout() {
       {cameFrom && (
         <div className="bg-indigo-600 text-white">
           <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="flex-1 min-w-0">You're working in your clinic's {lab ? 'lab' : 'pharmacy'}{cameFrom.name ? ` · signed in as ${cameFrom.name}` : ''}</span>
+            <span className="flex-1 min-w-0">
+              You're working in your clinic's {lab ? 'lab' : 'pharmacy'}{(actingAs?.name || cameFrom.name) ? ` · signed in as ${actingAs?.name || cameFrom.name}` : ''}
+              {actingAs && <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide">{staff ? 'Staff access' : 'Manager'}</span>}
+              {staff && <span className="block text-[12px] text-indigo-100">Orders, billing and stock work as usual. Shop details, licence, prices, deleting and stock corrections are done by the clinic owner or manager.</span>}
+            </span>
             <button type="button" onClick={backToMyAccount} className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1 font-semibold">
               <ArrowLeft className="w-4 h-4" /> Back to my account
             </button>
@@ -174,8 +183,9 @@ export default function PartnerLayout() {
             </nav>
             <main className="flex-1 min-w-0 pb-24 md:pb-6">{!cameFrom && <PushPrompt audience="partner" className="mb-4" />}
               {/* Billing, stock, indent and analytics open once setup is done (password + shop address). */}
-              {!setupDone && ['/partner/billing', '/partner/stock', '/partner/indents', '/partner/analytics'].some(p => here.pathname.startsWith(p))
-                ? <Navigate to="/partner/setup" replace /> : <Outlet />}
+              {staff && STAFF_HIDDEN.some(p => here.pathname.startsWith(p)) ? <Navigate to="/partner" replace />
+                : !setupDone && ['/partner/billing', '/partner/stock', '/partner/indents', '/partner/analytics'].some(p => here.pathname.startsWith(p))
+                ? <Navigate to={staff ? '/partner' : '/partner/setup'} replace /> : <Outlet />}
             </main>
           </div>
 

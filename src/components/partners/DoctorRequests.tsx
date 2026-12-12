@@ -7,7 +7,7 @@ import { DoctorCard } from './DoctorCard';
  * For a pharmacy / lab: doctors asking to send prescriptions or tests, the
  * doctors already linked — and finding more doctors to work with.
  */
-export function DoctorRequests({ lab, openFind = false }: { lab: boolean; /** Start with 'Find doctors' open (the Doctors page). */ openFind?: boolean }) {
+export function DoctorRequests({ lab, openFind = false, staff = false }: { lab: boolean; /** Start with 'Find doctors' open (the Doctors page). */ openFind?: boolean; /** Clinic staff: see doctors and book for patients; accepting / asking is the owner's / manager's. */ staff?: boolean }) {
   const [list, setList] = useState<DoctorLinkRequest[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [err, setErr] = useState('');
@@ -30,7 +30,7 @@ export function DoctorRequests({ lab, openFind = false }: { lab: boolean; /** St
     <section className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold text-slate-900 flex items-center gap-2"><Handshake className="w-5 h-5 text-indigo-600" /> Doctors you work with</h2>
-        <button type="button" className="btn-secondary btn-sm" onClick={() => setFinding(f => !f)}><Search className="w-3.5 h-3.5" /> Find doctors</button>
+{!staff && (<button type="button" className="btn-secondary btn-sm" onClick={() => setFinding(f => !f)}><Search className="w-3.5 h-3.5" /> Find doctors</button>)}
       </div>
       {requests.map(r => (
         <div key={r.id} className="rounded-xl bg-white border border-indigo-100 p-3 flex flex-wrap items-center gap-3">
@@ -39,8 +39,10 @@ export function DoctorRequests({ lab, openFind = false }: { lab: boolean; /** St
             <b>{r.doctorName}</b>{r.specialty ? `, ${r.specialty}` : ''}{r.clinic ? ` · ${r.clinic}` : ''}
             <div className="text-xs text-slate-600">wants to send you {lab ? 'test orders' : 'prescriptions'} for their patients (with each patient's agreement).</div>
           </div>
+          {staff ? <span className="text-xs font-semibold text-indigo-700">Waiting for the clinic owner or manager</span> : <>
           <button type="button" className="btn-primary btn-sm" disabled={busy === r.id} onClick={() => { void answer(r.id, true); }}>{busy === r.id && <Loader2 className="w-4 h-4 animate-spin" />} Accept</button>
           <button type="button" className="btn-secondary btn-sm" disabled={busy === r.id} onClick={() => { void answer(r.id, false); }}>Decline</button>
+          </>}
         </div>
       ))}
       {asked.length > 0 && (
@@ -55,10 +57,10 @@ export function DoctorRequests({ lab, openFind = false }: { lab: boolean; /** St
           {linked.map(l => <DoctorCard key={l.id} link={l} />)}
         </div>
       )}
-      {!requests.length && !linked.length && !asked.length && !finding && (
+      {!requests.length && !linked.length && !asked.length && (!finding || staff) && (
         <p className="text-sm text-slate-600">Work with doctors near you: they send prescriptions straight to you, with each patient's agreement. Tap <b>Find doctors</b>.</p>
       )}
-      {finding && <FindDoctors onAsked={load} />}
+      {finding && !staff && <FindDoctors onAsked={load} />}
       {err && <p className="text-sm text-red-600">{err}</p>}
     </section>
   );
