@@ -277,6 +277,8 @@ export const useAuthStore = create<AuthState>()(
         if (rt) api.post('/auth/logout', { refreshToken: rt }).catch(() => {});
         clearTokens();
         import('./useAppStore').then(({ useAppStore }) => useAppStore.getState().resetStore());
+        // The Rx pad (letterhead, registration, e-signature) is this person's — not the next one's.
+        void import('./usePadStore').then(({ usePadStore }) => usePadStore.getState().useFor(null));
         // recentAccount intentionally kept — used for quick re-login on the login page
         set(s => ({ user: null, token: null, isDemo: false, sessionExpired: false, approvalStatus: null, recentAccount: s.recentAccount, proUntil: null }));
       },

@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Clinic, DaySchedule, FavDrug, FavPrescription, Medication } from '@/types';
-import { api, isApiEnabled, withRetry } from '@/lib/api';
+import { api, isApiEnabled, withRetry, tokenUserId } from '@/lib/api';
+
+/** Who is signed in on this device right now (from the sign-in token). */
+const currentUserId = () => tokenUserId(localStorage.getItem('vyasa_access_token'));
 
 export interface PadSettings {
   doctorName: string;
@@ -176,6 +179,15 @@ interface PadStore {
   recordPrescriptionUsage: (drugs: Partial<Medication>[], diagnosis: string) => void;
   saveFavBundle: (label: string, drugs: Partial<Medication>[], tags: string[]) => void;
   deleteFavBundle: (id: string) => void;
+  // The pad on this device belongs to one person. Without this, a doctor's letterhead, registration
+  // number and e-signature cached here were shown to — and saved into — the next person who signed in.
+  /** Whose pad this is (false = cached before this check: owner unknown). */
+  owned: boolean;
+  ownerId: number | null;
+  /** Each person's favourite medicines on this device (they live only here). */
+  savedFavs: Record<string, { favDrugs: FavDrug[]; favPrescriptions: FavPrescription[] }>;
+  /** Switch the pad to whoever is signed in (null at sign-out): their own favourites, nobody else's letterhead. */
+  useFor: (userId: number | null) => void;
 }
 
 export const usePadStore = create<PadStore>()(
@@ -202,6 +214,21 @@ export const usePadStore = create<PadStore>()(
         await get().loadOrg();
         return r.org;
       },
+      owned: false,
+      ownerId: null,
+      savedFavs: {},
+      useFor: (userId) => {
+        const st = get();
+        if (st.owned && st.ownerId === userId) return;
+        const savedFavs = { ...st.savedFavs };
+        if (st.owned && st.ownerId != null) savedFavs[String(st.ownerId)] = { favDrugs: st.favDrugs, favPrescriptions: st.favPrescriptions };
+        const mine = userId != null ? savedFavs[String(userId)] : undefined;
+        set({
+          owned: true, ownerId: userId, savedFavs,
+          settings: DEFAULT_PAD, eSignUrl: '', clinics: [], org: null, clinicDoctors: [], consultLayout: 'full',
+          favDrugs: mine?.favDrugs ?? [], favPrescriptions: mine?.favPrescriptions ?? [],
+        });
+      },
       settings: DEFAULT_PAD,
       eSignUrl: '',
       clinics: [],        // real users start empty; demo data set via loginAsDemo
@@ -214,9 +241,9 @@ export const usePadStore = create<PadStore>()(
       },
       setESign: (url) => {
         set({ eSignUrl: url });
-        // Persist to backend so the signature survives across devices
+        // Persist to backend so the signature survives across devices — only into its owner's account.
         import('@/lib/api').then(({ isApiEnabled, api }) => {
-          if (isApiEnabled()) {
+          if (isApiEnabled() && get().owned && get().ownerId === currentUserId()) {
             const { settings: s } = get();
             api.put('/clinics/pad', {
               doctorName: s.doctorName, degrees: s.degrees, specialty: s.specialty,
@@ -234,9 +261,9 @@ export const usePadStore = create<PadStore>()(
       setSettings: (s) => {
         set(state => {
           const updated = { ...state.settings, ...s };
-          // Sync to backend
+          // Sync to backend — only into the account this pad belongs to.
           import('@/lib/api').then(({ isApiEnabled, api }) => {
-            if (isApiEnabled()) {
+            if (isApiEnabled() && get().owned && get().ownerId === currentUserId()) {
               api.put('/clinics/pad', {
                 doctorName: updated.doctorName,
                 degrees: updated.degrees,
@@ -307,11 +334,22 @@ export const usePadStore = create<PadStore>()(
 
       syncPadFromApi: async () => {
         if (!isApiEnabled()) return;
+        const me = currentUserId();
+        if (me == null) return;
+        const legacy = !get().owned;
+        if (!legacy) get().useFor(me); // someone else's pad on this device: start clean
         void get().loadOrg();
         void get().loadClinicDoctors();
         try {
           const d = await api.get<Record<string, unknown>>('/clinics/pad');
           if (!d || typeof d !== 'object') return;
+          const empty = Object.keys(d).length === 0;
+          if (legacy) {
+            // Cached before pads had an owner: keep it only if the account's own saved pad is the same doctor's.
+            const sameDoctor = !empty && String(d.doctorName ?? '').trim() !== '' && String(d.doctorName).trim() === get().settings.doctorName.trim();
+            set(sameDoctor ? { owned: true, ownerId: me } : { owned: true, ownerId: me, settings: DEFAULT_PAD, eSignUrl: '' });
+          }
+          if (empty) return; // nothing saved for this person — never push a cached pad up
 
           const localESign = get().eSignUrl;
           const remoteESign = (d.eSignUrl as string) || '';

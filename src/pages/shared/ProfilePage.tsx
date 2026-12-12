@@ -396,14 +396,16 @@ export default function ProfilePage() {
     setLoading(true);
     api.get<Record<string, unknown>>('/auth/me')
       .then(data => {
+        const padRole = ['doctor', 'clinic_admin'].includes(String(data.role ?? ''));
         setForm(f => ({
           ...f,
           name: (data.name as string) || f.name,
           email: (data.email as string) || f.email,
           phone: (data.phone as string) || '',
-          specialty: (data.specialty as string) || (data.pad_specialty as string) || '',
-          qualification: (data.degrees as string) || (data.pad_degrees as string) || '',
-          regNumber: (data.reg_number as string) || (data.pad_reg as string) || '',
+          // Only doctors have an Rx pad to fall back on; everyone else shows just their own details (empty until filled).
+          specialty: (data.specialty as string) || (padRole ? (data.pad_specialty as string) : '') || '',
+          qualification: (data.degrees as string) || (padRole ? (data.pad_degrees as string) : '') || '',
+          regNumber: (data.reg_number as string) || (padRole ? (data.pad_reg as string) : '') || '',
           hospital: (data.clinic_name as string) || '',
           department: '',
         }));
