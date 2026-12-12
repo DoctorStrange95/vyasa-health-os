@@ -17,8 +17,14 @@ export function usePWAInstall() {
     updateServiceWorker,
   } = useRegisterSW({
     onRegistered(r) {
-      // Check for updates every 30 minutes
-      if (r) setInterval(() => r.update(), 30 * 60 * 1000);
+      if (!r) return;
+      // Look for a new version every 10 minutes, and whenever the tab comes back
+      // into view — so a tab left open all day doesn't keep running an old version.
+      let last = Date.now();
+      const check = () => { if (Date.now() - last < 60_000) return; last = Date.now(); void r.update().catch(() => {}); };
+      setInterval(() => { last = 0; check(); }, 10 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      window.addEventListener('focus', check);
     },
   });
 

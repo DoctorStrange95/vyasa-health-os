@@ -87,6 +87,7 @@ const PartnerSignupPage = lazyPage(() => import('@/pages/portal/PartnerSignupPag
 const PartnerJoinPage = lazyPage(() => import('@/pages/public/PartnerInvitePage'));
 const LoginLinkPage = lazyPage(() => import('@/pages/public/LoginLinkPage'));
 const PartnerSetupPage = lazyPage(() => import('@/pages/portal/partner/PartnerSetupPage'));
+const PartnerDoctorsPage = lazyPage(() => import('@/pages/portal/partner/PartnerDoctorsPage'));
 const ForgotPasswordPage = lazyPage(() => import('@/pages/portal/ForgotPasswordPage'));
 const PatientHomePage = lazyPage(() => import('@/pages/portal/PatientHomePage'));
 const PatientRecordsPage = lazyPage(() => import('@/pages/portal/PatientRecordsPage'));
@@ -303,6 +304,7 @@ export default function App() {
             <Route path="invite" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerInvitePage /></Suspense>} />
             <Route path="analytics" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerAnalyticsPage /></Suspense>} />
             <Route path="setup" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerSetupPage /></Suspense>} />
+            <Route path="doctors" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerDoctorsPage /></Suspense>} />
           </Route>
 
           {/* Super admin's own workspace (CRM) — its own layout, outside the clinic app. */}

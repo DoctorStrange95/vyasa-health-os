@@ -6,11 +6,11 @@ import { partnerLinksApi, type DoctorLinkRequest, type FoundDoctor } from '@/lib
  * For a pharmacy / lab: doctors asking to send prescriptions or tests, the
  * doctors already linked — and finding more doctors to work with.
  */
-export function DoctorRequests({ lab }: { lab: boolean }) {
+export function DoctorRequests({ lab, openFind = false }: { lab: boolean; /** Start with 'Find doctors' open (the Doctors page). */ openFind?: boolean }) {
   const [list, setList] = useState<DoctorLinkRequest[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [err, setErr] = useState('');
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState(openFind);
   const load = useCallback(() => { partnerLinksApi.list().then(setList).catch(() => setList([])); }, []);
   useEffect(() => { load(); }, [load]);
   if (!list) return null;

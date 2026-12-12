@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Lock, ShieldCheck, BarChart3, BellRing, Boxes, Gift, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
+import { ArrowLeft, Handshake, Lock, ShieldCheck, BarChart3, BellRing, Boxes, Gift, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
@@ -10,6 +10,7 @@ import { PortalHeader } from '../PortalParts';
 import { PushPrompt } from '@/components/PushPrompt';
 import { armRinger, ringUntilSeen } from '@/lib/ringer';
 import { backToMyAccount, returnSession } from '@/lib/clinicPartners';
+import { partnerLinksApi } from '@/lib/doctorPartners';
 
 /** Orders already announced on this page, per signed-in account — each new one pops up once. */
 const announced = new Map<number, Set<string>>();
@@ -100,6 +101,17 @@ export default function PartnerLayout() {
   }, [approved, reloadOrders]);
 
   const waiting = (orders ?? []).filter(o => o.status === 'sent').length;
+  // Doctors asking to work with this pharmacy / lab: a count on the Doctors menu item.
+  const [doctorAsks, setDoctorAsks] = useState(0);
+  useEffect(() => {
+    if (!approved) return;
+    let alive = true;
+    const run = () => { partnerLinksApi.list().then(l => { if (alive) setDoctorAsks(l.filter(x => x.status === 'requested').length); }).catch(() => {}); };
+    run();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') run(); }, 60_000);
+    const off = onRealtime('notification', run);
+    return () => { alive = false; clearInterval(t); off(); };
+  }, [approved, here.pathname]);
   // "(2) Vyasa" in the tab while orders wait for a reply.
   useEffect(() => {
     const base = 'Vyasa — Partner';
@@ -114,6 +126,7 @@ export default function PartnerLayout() {
   const nav = [
     { to: '/partner', label: 'Dashboard', Icon: LayoutDashboard, end: true },
     { to: '/partner/orders', label: 'Orders', Icon: Inbox, badge: waiting },
+    { to: '/partner/doctors', label: 'Doctors', Icon: Handshake, badge: doctorAsks },
     ...(lab ? [{ to: '/partner/tests', label: 'Tests & prices', Icon: FlaskConical }]
       : [{ to: '/partner/billing', label: 'Billing', Icon: ReceiptText, locked: !setupDone }, { to: '/partner/stock', label: 'Stock', Icon: Boxes, locked: !setupDone }, { to: '/partner/indents', label: 'Indent', Icon: ClipboardList, locked: !setupDone }]),
     { to: '/partner/analytics', label: 'Analytics', Icon: BarChart3, locked: !setupDone },
