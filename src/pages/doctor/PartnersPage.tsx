@@ -96,15 +96,16 @@ export default function PartnersPage() {
                       <span className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center flex-none"><Icon className="w-5 h-5" /></span>
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold text-slate-900 truncate">{l.name} {(l.live || l.status === 'requested') && <Verified ok={l.verified} />}</div>
+                        {l.ownClinic && <div className="text-[11px] font-semibold text-indigo-700">Your clinic's own {l.kind === 'lab' ? 'lab' : 'pharmacy'}</div>}
                         <div className="text-xs text-slate-500">{l.kind === 'lab' ? 'Lab' : 'Pharmacy'} · {l.phone}{l.address ? ` · ${l.address}` : ''}</div>
                       </div>
-                      <button type="button" className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600" aria-label={`Remove ${l.name}`}
+                      {!l.ownClinic && <button type="button" className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600" aria-label={`Remove ${l.name}`}
                         onClick={() => { if (window.confirm(`Remove ${l.name} from your partners?`)) void act(() => doctorPartnersApi.remove(l.id), 'Removed'); }}>
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </button>}
                     </div>
                     <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5', st.tone)}><st.Icon className="w-3 h-3" /> {st.text}</span>
-                    {l.live && (
+                    {l.live && !l.ownClinic && (
                       <div className="flex flex-wrap gap-2">
                         <button type="button" className="btn-secondary btn-sm !text-emerald-700" onClick={() => {
                           void doctorPartnersApi.resend(l.id).then(r => { setShared({ name: l.name, whatsapp: r.whatsapp }); load(); }).catch(e => setToast(e instanceof Error ? e.message : 'Could not resend'));
@@ -253,7 +254,8 @@ function FindPartners({ onDone, onInvite }: { onDone: (msg: string) => void; onI
                 <div className="text-sm font-semibold text-slate-900">{p.name} <Verified ok={p.verified} /></div>
                 <div className="text-xs text-slate-500 truncate">{p.place}{p.homeService ? ` · ${kind === 'lab' ? 'home collection' : 'home delivery'}` : ''}</div>
               </div>
-              {p.linkStatus === 'linked' ? <span className="text-xs font-semibold text-emerald-700">Linked</span>
+              {p.ownClinic ? <span className="text-xs font-semibold text-indigo-700">Your clinic's · linked</span>
+                : p.linkStatus === 'linked' ? <span className="text-xs font-semibold text-emerald-700">Linked</span>
                 : p.linkStatus === 'requested' ? <span className="text-xs font-semibold text-amber-700">Requested</span>
                 : p.linkStatus === 'asked' ? <button type="button" className="btn-primary btn-sm" disabled={busy === p.id} onClick={() => { void connect(p); }}>Accept</button>
                 : <button type="button" className="btn-secondary btn-sm" disabled={busy === p.id} onClick={() => { void connect(p); }}>{busy === p.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Connect</button>}
