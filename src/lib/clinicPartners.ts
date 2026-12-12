@@ -23,6 +23,8 @@ export interface NewClinicPartner {
 export const clinicPartnersApi = {
   list: () => api.get<{ canCreate: boolean; clinics: ClinicForPartners[]; partners: ClinicPartner[] }>('/clinic-partners'),
   create: (b: NewClinicPartner) => api.post<{ id: number }>('/clinic-partners', b),
+  /** Delete (close) the clinic's own pharmacy / lab — not while orders are open. */
+  remove: (id: number) => api.del<{ ok: boolean }>(`/clinic-partners/${id}`),
 };
 
 const RETURN_KEY = 'vyasa_return_session';

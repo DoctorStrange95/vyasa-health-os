@@ -53,6 +53,8 @@ export const crmApi = {
   overview: () => api.get<CrmOverview>('/admin/crm/overview'),
   people: (f: CrmFilters) => api.get<CrmList>(`/admin/crm/people?${qs(f)}`),
   person: (id: number) => api.get<CrmDetail>(`/admin/crm/people/${id}`),
+  /** Remove a test / fake account: signed out, anonymised and hidden everywhere (medical records kept). */
+  removeAccount: (id: number) => api.del<{ ok: boolean }>(`/admin/crm/people/${id}?confirm=DELETE`),
   addNote: (id: number, body: string) => api.post<CrmDetail['notes'][number]>(`/admin/crm/people/${id}/notes`, { body }),
   deleteNote: (noteId: number) => api.del<{ ok: true }>(`/admin/crm/notes/${noteId}`),
   setTags: (id: number, tags: string[]) => api.put<{ tags: string[] }>(`/admin/crm/people/${id}/tags`, { tags }),

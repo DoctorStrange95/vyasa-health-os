@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowRight, Building2, CheckCircle2, Clock, FlaskConical, Loader2, MapPin, Pill, Plus, ShieldCheck, X, XCircle,
+  AlertTriangle, ArrowRight, Building2, CheckCircle2, Clock, FlaskConical, Loader2, MapPin, Pill, Plus, ShieldCheck, Trash2, X, XCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -44,6 +44,13 @@ export default function ClinicPartnersPage() {
     clinicPartnersApi.list().then(d => { setData(d); setError(''); }).catch(e => setError(e instanceof Error ? e.message : 'Could not load'));
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  async function remove(p: ClinicPartner) {
+    if (!window.confirm(`Delete ${p.name}? Patients and doctors won't see it any more and anyone working in it is signed out. Past orders stay on record.`)) return;
+    setOpenError('');
+    try { await clinicPartnersApi.remove(p.id); load(); }
+    catch (e) { setOpenError(e instanceof Error ? e.message : 'Could not delete it'); }
+  }
 
   async function open(p: ClinicPartner) {
     setOpening(p.id); setOpenError('');
@@ -105,6 +112,11 @@ export default function ClinicPartnersPage() {
                     <button type="button" className="btn-primary w-full justify-center" disabled={opening !== null} onClick={() => { void open(p); }}>
                       {opening === p.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />} Open {K.title.toLowerCase()} workspace
                     </button>
+                    {c.canAdd && (
+                      <button type="button" className="w-full text-xs font-semibold text-slate-500 hover:text-red-600 inline-flex items-center justify-center gap-1 pt-1" onClick={() => { void remove(p); }}>
+                        <Trash2 className="w-3.5 h-3.5" /> Delete this {K.title.toLowerCase()}
+                      </button>
+                    )}
                   </div>
                 );
               }

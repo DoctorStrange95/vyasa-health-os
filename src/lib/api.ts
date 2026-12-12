@@ -24,6 +24,32 @@ export function clearTokens() {
 
 export function getAccessToken() { return accessToken; }
 
+/** Who a token belongs to (its user id), read from the token itself; null if unreadable. */
+export function tokenUserId(token: string | null | undefined): number | null {
+  try {
+    const part = (token ?? '').split('.')[1];
+    if (!part) return null;
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof json.userId === 'number' ? json.userId : null;
+  } catch { return null; }
+}
+
+// Every tab of this browser shares one saved sign-in. When another tab refreshes
+// the same person's token, take it quietly; when another tab signs in as someone
+// else (or signs out), reload so this tab never shows one person while its
+// requests go out as another.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', e => {
+    if (e.key !== 'vyasa_access_token' && e.key !== 'vyasa_refresh_token' && e.key !== null) return;
+    const nextAt = localStorage.getItem('vyasa_access_token') ?? '';
+    const nextRt = localStorage.getItem('vyasa_refresh_token') ?? '';
+    if (nextAt === accessToken && nextRt === refreshToken) return;
+    const same = !!nextAt && tokenUserId(nextAt) !== null && tokenUserId(nextAt) === tokenUserId(accessToken);
+    if (same) { accessToken = nextAt; refreshToken = nextRt; return; }
+    window.location.reload();
+  });
+}
+
 // Errors carry their HTTP status so callers can decide whether a failure is
 // permanent by status code. Deciding by searching the message text for "40"
 // failed whenever the server's message was plain English ("Patient not found"),

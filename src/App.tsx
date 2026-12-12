@@ -11,6 +11,7 @@ import { useAppSettings } from '@/hooks/useAppSettings';
 import { installAnalytics, trackPageView } from '@/lib/analytics';
 import { Loader2 } from 'lucide-react';
 import { isPortalRole, portalHome } from '@/lib/portal';
+import { getAccessToken, tokenUserId } from '@/lib/api';
 
 // Installs global error capture once, then logs a page_view on every route change.
 function AnalyticsTracker() {
@@ -164,6 +165,15 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     if (hasDemoData) state.resetStore();
     state.syncFromBackend();
   }, [isDemo, patients.length, loadDemo, user?.id, user?.name, user]);
+
+  // The saved sign-in must belong to the person on screen. (Signing in as another
+  // account in another tab used to leave this one showing the doctor while its
+  // requests went out as a pharmacy: "Not available for this account".)
+  useEffect(() => {
+    if (!user || isDemo) return;
+    const owner = tokenUserId(getAccessToken());
+    if (owner !== null && Number(user.id) > 0 && owner !== Number(user.id)) useAuthStore.getState().logout();
+  }, [user, isDemo]);
 
   // Re-pull backend data when the user returns to the tab, so work done by staff
   // (receptionist-registered patients, new appointments) shows up without re-login.

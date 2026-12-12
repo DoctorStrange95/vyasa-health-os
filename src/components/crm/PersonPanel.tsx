@@ -110,6 +110,37 @@ function ProfileDetails({ profile }: { profile: CrmProfile }) {
   );
 }
 
+/** Remove a test / fake account — type DELETE to confirm. */
+function DeleteAccount({ id, name, onDone }: { id: number; name: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function go() {
+    setBusy(true); setErr('');
+    try { await crmApi.removeAccount(id); onDone(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not delete'); }
+    finally { setBusy(false); }
+  }
+  if (!open) return (
+    <button type="button" className="w-full text-xs font-semibold text-slate-500 hover:text-red-600 inline-flex items-center justify-center gap-1 py-2" onClick={() => setOpen(true)}>
+      <Trash2 className="w-3.5 h-3.5" /> Delete this account (test / fake profile)
+    </button>
+  );
+  return (
+    <div className="rounded-2xl border border-red-200 bg-red-50 p-3 space-y-2 text-sm">
+      <div className="font-semibold text-red-800">Delete {name}?</div>
+      <p className="text-xs text-red-800">They're signed out at once, their name, email, phone, photo and public page are removed, and they disappear from every list and search. Their email can be used again. Medical records they created stay.</p>
+      <input className="input !py-1.5 text-sm" placeholder="Type DELETE to confirm" value={typed} onChange={e => setTyped(e.target.value)} />
+      <div className="flex gap-2">
+        <button type="button" className="btn-secondary btn-sm !bg-red-600 !text-white !border-red-600 disabled:opacity-50" disabled={typed !== 'DELETE' || busy} onClick={() => { void go(); }}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} Delete account</button>
+        <button type="button" className="btn-secondary btn-sm" onClick={() => { setOpen(false); setTyped(''); }}>Cancel</button>
+      </div>
+      {err && <p className="text-xs text-red-700">{err}</p>}
+    </div>
+  );
+}
+
 export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const [d, setD] = useState<CrmDetail | null>(null);
   const [error, setError] = useState('');
@@ -259,6 +290,7 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
                 })}
               </ol>
             </section>
+            {p.role !== 'superadmin' && <DeleteAccount id={id} name={p.name} onDone={() => { onChanged(); onClose(); }} />}
             {error && <p className="text-sm text-red-600">{error}</p>}
           </div>
         )}
