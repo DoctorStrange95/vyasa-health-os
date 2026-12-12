@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn, formatDateTime } from '@/lib/utils';
 import { showMrn } from '@/lib/mrn';
 import type { LabOrder, LabStatus } from '@/types';
+import { ClinicShopOrders } from '@/components/partners/ClinicShopOrders';
 
 const STATUS: Record<LabStatus, [string, string]> = {
   ordered: ['To collect', 'bg-amber-100 text-amber-800'],
@@ -56,6 +57,9 @@ export default function LabTestsPage() {
         </div>
         <Link to="/app/clinic-partners" className="btn-secondary"><Store className="w-4 h-4" /> Clinic lab workspace</Link>
       </div>
+
+      {/* Orders from patients and doctors waiting at the clinic's lab — one tap to open and reply. */}
+      <ClinicShopOrders kind="lab" />
 
       <div className="rounded-2xl bg-white border border-slate-200 p-3 flex flex-wrap items-center gap-2">
         <label className="relative flex-1 min-w-[220px]">

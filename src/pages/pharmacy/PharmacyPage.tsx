@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Pill, Search, Store } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { cn, formatDateTime } from '@/lib/utils';
 import { showMrn } from '@/lib/mrn';
+import { ClinicShopOrders } from '@/components/partners/ClinicShopOrders';
 
 type Rx = { id: string; drug: string; dose?: string; route?: string; frequency?: string; duration?: string; instructions?: string; prescribedBy?: string; time: string; status: string };
 
@@ -43,6 +44,9 @@ export default function PharmacyPage() {
         </div>
         <Link to="/app/clinic-partners" className="btn-secondary"><Store className="w-4 h-4" /> Clinic pharmacy workspace</Link>
       </div>
+
+      {/* Orders from patients and doctors waiting at the clinic's pharmacy — one tap to open and reply. */}
+      <ClinicShopOrders kind="pharmacy" />
 
       <div className="rounded-2xl bg-white border border-slate-200 p-3 flex flex-wrap items-center gap-2">
         <label className="relative flex-1 min-w-[220px]">
