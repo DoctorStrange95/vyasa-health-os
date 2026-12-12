@@ -186,8 +186,12 @@ const SUPERADMIN_GROUPS: NavGroup[] = [
 
 /** Everyone except the super admin can invite people to Vyasa. */
 const INVITE_GROUP: NavGroup = { label: 'Grow', items: [{ icon: Gift, label: 'Invite & share', to: '/app/invite' }] };
-function getNavGroups(role: Role): NavGroup[] {
-  const groups = navGroupsFor(role);
+function getNavGroups(role: Role, hasClinic: boolean): NavGroup[] {
+  // A solo doctor (no clinic yet) sees one step instead of clinic tools that
+  // would all say "add your clinic first".
+  const groups = navGroupsFor(role).map(g => (role === 'clinic_admin' && g.pro && !hasClinic
+    ? { label: 'Work as a team', pro: true, items: [{ icon: UserPlus, label: 'Set up clinic & team', to: '/app/team' }] }
+    : g));
   return role === 'superadmin' || groups.length === 0 ? groups : [...groups, INVITE_GROUP];
 }
 function navGroupsFor(role: Role): NavGroup[] {
@@ -214,13 +218,13 @@ export function Sidebar() {
   const { proPaymentsEnabled, freeUntil } = useAppSettings();
   const { alerts, openQuickRegister, mobileSidebarOpen, closeMobileSidebar, sidebarCollapsed, toggleSidebar } = useAppStore();
   const location = useLocation();
-  const clinicNames = usePadStore(st => st.clinics).map(c => c.name);
+  const clinicNames = usePadStore(st => st.clinics).filter(c => (c.address ?? '').trim()).map(c => c.name); // a clinic counts once it has an address (every doctor gets an empty placeholder)
   const navigate = useNavigate();
   const [profileOpen, setProfileOpen] = useState(false);
 
   if (!user) return null;
 
-  const groups = getNavGroups(user.role);
+  const groups = getNavGroups(user.role, clinicNames.length > 0);
   const feedbackItem: NavItem = { icon: MessageSquare, label: 'Feedback', to: '/app/feedback' };
   const unackAlerts = alerts.filter(a => !a.acknowledged).length;
   const initials = user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();

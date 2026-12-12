@@ -38,7 +38,7 @@ interface TopbarProps {
 
 export function Topbar({ title, subtitle }: TopbarProps) {
   const { user, isDemo } = useAuthStore();
-  const clinicNames = usePadStore(st => st.clinics).map(c => c.name);
+  const clinicNames = usePadStore(st => st.clinics).filter(c => (c.address ?? '').trim()).map(c => c.name); // a clinic counts once it has an address (every doctor gets an empty placeholder)
   const { alerts, toggleMobileSidebar, refreshAppointments, patients } = useAppStore();
   const navigate = useNavigate();
   const { syncing, sync } = useSyncNow();

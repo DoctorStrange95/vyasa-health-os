@@ -7,6 +7,7 @@ import {
 import { cn } from '@/lib/utils';
 import { ago } from '@/lib/crm';
 import { useAuthStore } from '@/store/useAuthStore';
+import { usePadStore } from '@/store/usePadStore';
 import { teamApi, type TeamData, type TeamMember } from '@/lib/team';
 import { ROLE_ICON, ROLE_LABEL } from '@/components/staff/roles';
 import { InviteLinkModal } from '@/components/staff/InviteLinkModal';
@@ -31,6 +32,8 @@ function todayText(m: TeamMember): string {
 /** The clinic's own CRM: who works here, what happened today, and everyone's access. */
 export default function TeamPage() {
   const role = useAuthStore(s => s.user?.role);
+  // Every doctor gets an empty placeholder clinic; it only counts once it has an address.
+  const clinicSetUp = usePadStore(st => st.clinics).some(c => (c.address ?? '').trim());
   const [data, setData] = useState<TeamData | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all');
@@ -67,17 +70,21 @@ export default function TeamPage() {
       && (filter === 'all' || (filter === 'off' ? m.status === 'suspended' : m.role === filter || (filter === 'doctor' && m.role === 'clinic_admin')))
       && (!t || [m.name, m.email, m.phone, m.clinicName, ROLE_LABEL[m.role]].some(x => (x ?? '').toLowerCase().includes(t))));
   }, [members, filter, q]);
-  const s = data?.summary;
+  // A solo doctor (no clinic set up, nobody added yet) gets the three-step start instead of empty tiles.
+  const solo = !!data && (data.needsClinic || (role === 'clinic_admin' && !clinicSetUp && members.length === 0));
+  const s = solo ? null : data?.summary;
   const active = members.filter(m => m.status === 'approved').length;
 
   return (
     <div className="max-w-6xl mx-auto space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title flex items-center gap-2"><Users className="w-6 h-6 text-teal-600" /> My Team</h1>
-          <p className="page-subtitle">Everyone who works at your clinic — who's in, what they did today, and their access.</p>
+          <h1 className="page-title flex items-center gap-2"><Users className="w-6 h-6 text-teal-600" /> {solo ? 'Work as a team' : 'My Team'}</h1>
+          <p className="page-subtitle">{solo
+            ? 'You practise solo today. Set up your clinic to add staff and run it together on Vyasa.'
+            : "Everyone who works at your clinic — who's in, what they did today, and their access."}</p>
         </div>
-        {data && !data.needsClinic && (
+        {data && !solo && (
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-secondary" onClick={() => setInviting(true)}><Link2 className="w-4 h-4" /> Invite link</button>
             <button type="button" className="btn-primary" onClick={() => setAdding(true)}><UserPlus className="w-4 h-4" /> Add someone</button>
@@ -88,11 +95,11 @@ export default function TeamPage() {
       {error && <div className="rounded-2xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
       {!data && !error && <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-teal-500" /></div>}
 
-      {data?.needsClinic && (
-        <div className="rounded-3xl bg-white border border-slate-200 p-6 text-center space-y-2">
-          <div className="font-semibold text-slate-900">Add your clinic to build a team</div>
-          <p className="text-sm text-slate-600">Doctors, nurses, reception, pharmacist and lab technician all work under a clinic.</p>
-          <Link to="/app/settings?tab=clinics" className="btn-primary inline-flex">Go to My Clinics</Link>
+      {solo && <StartClinic />}
+      {!solo && role === 'clinic_admin' && !clinicSetUp && data && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <span>Add your clinic's address and timings so patients can find and book it.</span>
+          <Link to="/app/settings?tab=clinics" className="btn-secondary btn-sm">Finish clinic setup</Link>
         </div>
       )}
 
@@ -360,5 +367,33 @@ function PasswordCard({ name, email, password, isNew, clinic, onClose }: { name:
         <button type="button" className="btn-secondary w-full justify-center" onClick={onClose}>Done</button>
       </div>
     </div>
+  );
+}
+
+/** A solo doctor's way into running a clinic with a team: three plain steps. */
+function StartClinic() {
+  const steps = [
+    { n: 1, title: 'Add your clinic', text: 'Address, timings and fee. Patients can then book in-clinic visits, and you get Today’s OPD with token numbers.', to: '/app/settings?tab=clinics', cta: 'Add your clinic' },
+    { n: 2, title: 'Add your team', text: 'Doctors, nurses, reception, pharmacist, lab technician — each with their own login. You control everyone’s access.' },
+    { n: 3, title: 'Open your clinic pharmacy & lab', text: 'Licence-verified on Vyasa. Patients near your clinic send prescription orders and test bookings.' },
+  ];
+  return (
+    <section className="rounded-3xl bg-white border border-slate-200 p-5 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded px-1.5 py-px text-[10px] font-extrabold tracking-wide bg-gradient-to-r from-amber-400 to-orange-400 text-white">PRO</span>
+        <span className="text-sm text-slate-600">Part of Vyasa Pro — free for you during prelaunch. <Link to="/app/plans" className="text-teal-700 font-semibold hover:underline">See what Pro adds</Link></span>
+      </div>
+      <ol className="grid md:grid-cols-3 gap-3">
+        {steps.map(st => (
+          <li key={st.n} className={cn('rounded-2xl border p-4 space-y-2', st.to ? 'border-teal-300 bg-teal-50/40' : 'border-slate-200')}>
+            <span className={cn('w-7 h-7 rounded-full text-sm font-bold flex items-center justify-center', st.to ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-500')}>{st.n}</span>
+            <div className="font-semibold text-slate-900">{st.title}</div>
+            <p className="text-xs text-slate-600 leading-relaxed">{st.text}</p>
+            {st.to && <Link to={st.to} className="btn-primary btn-sm inline-flex">{st.cta}</Link>}
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-slate-500">Online consultations, prescriptions and your public profile keep working exactly as they do now.</p>
+    </section>
   );
 }
