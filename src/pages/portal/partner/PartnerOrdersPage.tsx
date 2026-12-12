@@ -28,7 +28,7 @@ export default function PartnerOrdersPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-extrabold text-slate-900">Orders</h1>
-        <p className="text-sm text-slate-500">{lab ? 'Test bookings from patients near you.' : 'Prescriptions sent to you by patients near you.'}</p>
+        <p className="text-sm text-slate-500">{lab ? 'Test orders from doctors you work with and patients near you.' : 'Prescriptions from doctors you work with and patients near you.'}</p>
       </div>
       {approved
         ? <PartnerOrders orders={orders} error={ordersError} onChange={replaceOrder} focusId={focus} tab={tab}

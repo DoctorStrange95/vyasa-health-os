@@ -5,6 +5,7 @@ import { daysLeft, isLow, stockApi, type StockItem } from '@/lib/stock';
 import { usePartner } from '@/lib/partnerContext';
 import { FULFIL_LABEL, ORDER_OPEN, type PartnerOrder } from '@/lib/portal';
 import { cn, localDate } from '@/lib/utils';
+import { DoctorRequests } from '@/components/partners/DoctorRequests';
 
 const ago = (d: string) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 60000));
@@ -54,6 +55,8 @@ export default function PartnerDashboard() {
         <h1 className="text-2xl font-extrabold text-slate-900">{partner?.name || account.name}</h1>
         <p className="text-sm text-slate-500">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       </div>
+
+      <DoctorRequests lab={lab} />
 
       {account.approvalStatus === 'pending' && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex gap-3 text-sm text-amber-900">

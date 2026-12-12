@@ -855,6 +855,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
           clinicName={visitClinic?.name}
           clinicAddress={visitClinic?.address}
           clinicPhone={visitClinic?.phone}
+          sendVisitId={visit.id}
           onClose={() => setShowPrint(false)}
         />
       )}

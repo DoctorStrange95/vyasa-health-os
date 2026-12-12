@@ -2474,6 +2474,7 @@ export default function ConsultPage() {
           clinicName={activeClinic?.name} clinicAddress={activeClinic?.address} clinicPhone={activeClinic?.phone}
           onClose={() => { setShowPrint(false); setPrintFromSave(false); }}
           onWhatsApp={sendWhatsApp}
+          sendVisitId={editVisitId ?? (sessionVisit && sessionVisit.patientId === patient.id ? sessionVisit.id : undefined)}
           specialtyExam={Object.keys(draft.specialtyExam).length ? draft.specialtyExam : undefined}
           doctorSpecialty={user?.specialty}
           vaccines={vaccines}

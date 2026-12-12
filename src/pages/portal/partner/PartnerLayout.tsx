@@ -191,7 +191,7 @@ export default function PartnerLayout() {
                   <div className="flex items-start gap-2">
                     <div className="w-9 h-9 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center flex-none"><BellRing className="w-4 h-4" /></div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm font-bold text-slate-900">New {o.kind === 'lab' ? 'test booking' : 'order'} · {o.patient.name}</div>
+                      <div className="text-sm font-bold text-slate-900">{o.source === 'doctor' ? `${o.kind === 'lab' ? 'Test order' : 'Prescription'} from ${o.doctorName || 'a doctor'}` : `New ${o.kind === 'lab' ? 'test booking' : 'order'}`} · {o.patient.name}</div>
                       <div className="text-xs text-slate-500">
                         {o.items.length} {o.kind === 'lab' ? `test${o.items.length === 1 ? '' : 's'}` : `medicine${o.items.length === 1 ? '' : 's'}`} · {FULFIL_LABEL[o.fulfilment]}
                       </div>
@@ -200,7 +200,7 @@ export default function PartnerLayout() {
                   </div>
                   <button type="button" className="btn-primary btn-sm w-full justify-center mt-2"
                     onClick={() => { setAlerts(a => a.filter(x => x.id !== o.id)); navigate(`/partner/orders?focus=${encodeURIComponent(o.id)}`); }}>
-                    Reply with a price
+                    {o.source === 'doctor' ? 'Open it' : 'Reply with a price'}
                   </button>
                 </div>
               ))}

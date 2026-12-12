@@ -2,7 +2,9 @@ import { useRef, useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore, orgAddress, padHeadings, padNoteLines, type OrgInfo } from '@/store/usePadStore';
 import { api, trackEvent } from '@/lib/api';
-import { Printer, Send, X, ChevronDown, Settings2, Share2 } from 'lucide-react';
+import { Printer, Send, X, ChevronDown, Settings2, Share2, Handshake } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { SendToPartner } from '@/components/partners/SendToPartner';
 import { cn } from '@/lib/utils';
 import type { VaccineEntry, ProcedureEntry } from '@/types';
 import { buildExamSummary } from '@/lib/examModel';
@@ -68,6 +70,8 @@ interface PrintPreviewProps {
   clinicPhone?: string;
   onClose: () => void;
   onWhatsApp?: () => void;
+  /** A saved visit: shows “Send to pharmacy / lab” (the doctor's partners). */
+  sendVisitId?: string;
   onEndConsult?: () => void;
   specialtyExam?: Record<string, string>;
   doctorSpecialty?: string;
@@ -122,7 +126,7 @@ export function formatReferral(r?: { specialty?: string; doctorName?: string; re
   return `${who || 'Specialist'}${urgency}${reason}`;
 }
 
-export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer, patientCopy }: PrintPreviewProps) {
+export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, sendVisitId, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer, patientCopy }: PrintPreviewProps) {
   const printDate = visitDate && !isNaN(new Date(visitDate).getTime()) ? new Date(visitDate) : new Date();
   const revisedLabel = revisedAt
     ? `Revised ${new Date(revisedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
@@ -172,6 +176,9 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     referral: true,
   });
   const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [sendingTo, setSendingTo] = useState(false);
+  const hasDrugs = (draft.rxRows ?? []).some(r => r.drug?.trim());
+  const hasTests = !!draft.investigation?.trim();
 
   // A five-column medicine table can't fit a phone: names wrap to three lines
   // and 'After food' splits in half. Below this width the on-screen preview
@@ -1031,6 +1038,14 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
               </button>
             )}
           </div>
+          {sendVisitId && !patientCopy && (hasDrugs || hasTests) && (
+            <button onClick={() => setSendingTo(true)} className="mt-2 w-full btn-secondary btn-sm justify-center text-teal-800 border-teal-300 bg-teal-50 hover:bg-teal-100">
+              <Handshake className="w-3.5 h-3.5" /> Send to pharmacy / lab
+            </button>
+          )}
+          {sendingTo && sendVisitId && createPortal(
+            <SendToPartner visitId={sendVisitId} hasDrugs={hasDrugs} hasTests={hasTests} patientName={patient?.name ?? ''}
+              patientPhone={patient?.phone ?? ''} onClose={() => setSendingTo(false)} />, document.body)}
         </div>
 
         {/* Section toggles — dropdown (the doctor's choice; a patient's copy prints as issued) */}

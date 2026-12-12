@@ -235,6 +235,8 @@ export interface PartnerOrder {
   visitId: string; profileId: string | null; visitDate: string; doctorName: string;
   items: OrderItem[]; fulfilment: Fulfilment; note: string; address: string; phone: string;
   quoteTotal: number | null; partnerNote: string; slot: string; hasReport: boolean; reportName: string;
+  /** 'doctor': sent by the doctor with the patient's agreement — no quote to confirm, the doctor follows each step. */
+  source?: 'doctor' | 'patient';
   /** Compare quotes: orders sent together share a group (groupSize = how many). */
   groupId?: string | null; groupSize?: number;
   /** With the quote: has / hasn't, one per line of items (null = everything). */
@@ -313,7 +315,7 @@ export const ordersApi = {
   report: (id: string) => api.get<{ reportDataUrl: string; reportName: string }>(`/portal/orders/${encodeURIComponent(id)}/report`),
   // the pharmacy / lab
   incoming: () => api.get<PartnerOrder[]>('/portal/partner/orders'),
-  respond: (id: string, b: { action: 'quote' | 'decline'; total?: number; note?: string; slot?: string; available?: boolean[] }) =>
+  respond: (id: string, b: { action: 'quote' | 'decline' | 'accept'; total?: number; note?: string; slot?: string; available?: boolean[] }) =>
     api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/respond`, b),
   setStatus: (id: string, status: OrderStatus) => api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/status`, { status }),
   uploadReport: (id: string, dataUrl: string, fileName: string) =>

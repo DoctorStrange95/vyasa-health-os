@@ -1,0 +1,57 @@
+import { api } from '@/lib/api';
+import type { BackendAuthResponse } from '@/store/useAuthStore';
+
+// ─── A doctor's partner pharmacies and labs ──────────────────────────────────
+export type PartnerKind = 'pharmacy' | 'lab';
+export interface PartnerLink {
+  id: number; kind: PartnerKind; name: string; phone: string; email: string;
+  status: 'invited' | 'requested' | 'linked' | 'declined';
+  /** Linked and licence-checked: prescriptions can be sent. */
+  live: boolean; partnerId: number | null; partnerStatus: string | null;
+  address: string; homeService: boolean; inviteLink: string; createdAt: string; linkedAt: string | null;
+}
+export interface SentOrder {
+  id: string; kind: PartnerKind; status: string; visitId: string; visitDate: string; partnerName: string; patientName: string;
+  fulfilment: string; items: number; price: number | null; note: string; slot: string; hasReport: boolean;
+  createdAt: string; updatedAt: string; completedAt: string | null;
+}
+export interface DoctorLinkRequest {
+  id: number; status: 'requested' | 'linked'; doctorName: string; specialty: string; clinic: string; doctorPhone: string; orders: number;
+  createdAt: string; linkedAt: string | null;
+}
+
+/** What the doctor sees for each step of a sent order. */
+export const SENT_STATUS: Record<string, [string, string]> = {
+  sent: ['Waiting for them to accept', 'bg-amber-100 text-amber-800'],
+  confirmed: ['Accepted', 'bg-teal-100 text-teal-800'],
+  ready: ['Ready for pickup', 'bg-emerald-50 text-emerald-700'],
+  out_for_delivery: ['Out for delivery', 'bg-emerald-50 text-emerald-700'],
+  sample_collected: ['Sample collected', 'bg-violet-100 text-violet-800'],
+  completed: ['Done', 'bg-emerald-600 text-white'],
+  declined: ["Couldn't take it", 'bg-red-100 text-red-700'],
+  cancelled: ['Withdrawn', 'bg-slate-100 text-slate-500'],
+};
+export const doneLabel = (o: { kind: PartnerKind; status: string; hasReport?: boolean }) =>
+  o.status === 'completed' ? (o.kind === 'lab' ? 'Report ready' : 'Dispensed') : (SENT_STATUS[o.status]?.[0] ?? o.status);
+
+export const doctorPartnersApi = {
+  load: () => api.get<{ links: PartnerLink[]; orders: SentOrder[] }>('/doctor-partners'),
+  add: (b: { kind: PartnerKind; name: string; phone: string; email: string }) => api.post<{ link: PartnerLink; whatsapp: string }>('/doctor-partners', b),
+  resend: (id: number) => api.post<{ ok: boolean }>(`/doctor-partners/${id}/resend`, {}),
+  remove: (id: number) => api.del<{ ok: boolean }>(`/doctor-partners/${id}`),
+  forVisit: (visitId: string) => api.get<{ id: string; kind: PartnerKind; status: string; hasReport: boolean; partnerName: string; updatedAt: string }[]>(`/doctor-partners/visit/${encodeURIComponent(visitId)}`),
+  send: (b: { linkId: number; visitId: string; fulfilment: string; address?: string; phone?: string; note?: string; consent: boolean }) =>
+    api.post<{ id: string }>('/doctor-partners/send', b),
+};
+
+/** For pharmacies and labs: doctors who want to send to them. */
+export const partnerLinksApi = {
+  list: () => api.get<DoctorLinkRequest[]>('/portal/partner-links'),
+  answer: (id: number, accept: boolean) => api.post<{ ok: boolean }>(`/portal/partner-links/${id}/${accept ? 'accept' : 'decline'}`, {}),
+};
+
+/** The invite link a new pharmacy / lab opens (no account yet). */
+export const partnerInviteApi = {
+  get: (token: string) => api.get<{ kind: PartnerKind; name: string; phone: string; email: string; doctorName: string; clinic: string }>(`/public/partner-invite/${encodeURIComponent(token)}`),
+  join: (token: string, b: Record<string, unknown>) => api.post<BackendAuthResponse>(`/public/partner-invite/${encodeURIComponent(token)}`, b),
+};

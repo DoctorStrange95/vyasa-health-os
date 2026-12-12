@@ -64,6 +64,7 @@ const NetworkPage = lazyPage(() => import('@/pages/doctor/NetworkPage'));
 const ReferralsPage = lazyPage(() => import('@/pages/doctor/ReferralsPage'));
 const ClinicPartnersPage = lazyPage(() => import('@/pages/doctor/ClinicPartnersPage'));
 const TeamPage = lazyPage(() => import('@/pages/doctor/TeamPage'));
+const PartnersPage = lazyPage(() => import('@/pages/doctor/PartnersPage'));
 const AnalyticsPage = lazyPage(() => import('@/pages/doctor/AnalyticsPage'));
 const ProfilePage = lazyPage(() => import('@/pages/shared/ProfilePage'));
 const FeedbackPage = lazyPage(() => import('@/pages/shared/FeedbackPage'));
@@ -83,6 +84,7 @@ const RegisterPatientPage = lazyPage(() => import('@/pages/receptionist/Register
 const PrescriptionViewerPage = lazyPage(() => import('@/pages/receptionist/PrescriptionViewerPage'));
 const PatientSignupPage = lazyPage(() => import('@/pages/portal/PatientSignupPage'));
 const PartnerSignupPage = lazyPage(() => import('@/pages/portal/PartnerSignupPage'));
+const PartnerJoinPage = lazyPage(() => import('@/pages/public/PartnerInvitePage'));
 const ForgotPasswordPage = lazyPage(() => import('@/pages/portal/ForgotPasswordPage'));
 const PatientHomePage = lazyPage(() => import('@/pages/portal/PatientHomePage'));
 const PatientRecordsPage = lazyPage(() => import('@/pages/portal/PatientRecordsPage'));
@@ -278,6 +280,7 @@ export default function App() {
 
           <Route path="/signup/patient" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientSignupPage /></Suspense>} />
           <Route path="/signup/pharmacy" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerSignupPage kind="pharmacy" /></Suspense>} />
+          <Route path="/partner-invite/:token" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerJoinPage /></Suspense>} />
           <Route path="/signup/lab" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerSignupPage kind="lab" /></Suspense>} />
           <Route path="/forgot-password" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><ForgotPasswordPage /></Suspense>} />
           <Route path="/patient" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientHomePage /></Suspense></PortalOnly>} />
@@ -358,6 +361,7 @@ export default function App() {
             {/* Pharmacy */}
             <Route path="pharmacy" element={<Suspense fallback={<Spinner />}><PharmacyPage /></Suspense>} />
             <Route path="team" element={<Suspense fallback={<Spinner />}><TeamPage /></Suspense>} />
+            <Route path="partners" element={<Suspense fallback={<Spinner />}><PartnersPage /></Suspense>} />
             <Route path="clinic-partners" element={<Suspense fallback={<Spinner />}><ClinicPartnersPage /></Suspense>} />
             <Route path="inventory" element={<Suspense fallback={<Spinner />}><ClinicPartnersPage /></Suspense>} />
 

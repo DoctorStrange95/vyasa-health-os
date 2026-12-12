@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  MapPin, LayoutDashboard, Users, UserPlus, Pill, FlaskConical, Bell, LogOut, FileText, ListOrdered, Network, User, Activity, ClipboardList, Package, TestTube, DollarSign, Receipt, UserCheck, BedDouble, BarChart3, ScrollText, Settings2, CalendarDays, ClipboardCheck, ShieldCheck, MessageSquare, Building2, HelpCircle, ChevronDown, Menu, X, ArrowRightLeft, Zap, Contact, Gift,
+  Handshake, MapPin, LayoutDashboard, Users, UserPlus, Pill, FlaskConical, Bell, LogOut, FileText, ListOrdered, Network, User, Activity, ClipboardList, Package, TestTube, DollarSign, Receipt, UserCheck, BedDouble, BarChart3, ScrollText, Settings2, CalendarDays, ClipboardCheck, ShieldCheck, MessageSquare, Building2, HelpCircle, ChevronDown, Menu, X, ArrowRightLeft, Zap, Contact, Gift,
 } from 'lucide-react';
 import type { Role } from '@/types';
 import { PaywallModal } from '@/components/PaywallModal';
@@ -44,6 +44,7 @@ const CLINIC_ADMIN_GROUPS: NavGroup[] = [
       { icon: Pill,            label: 'Prescriptions',    to: '/app/prescriptions' },
       { icon: FlaskConical,    label: 'Lab Orders',       to: '/app/labs' },
       { icon: ArrowRightLeft,  label: 'Referrals',        to: '/app/referrals' },
+      { icon: Handshake,       label: 'Pharmacy & lab partners', to: '/app/partners' },
     ],
   },
   {
@@ -110,6 +111,7 @@ const DOCTOR_GROUPS: NavGroup[] = [
       { icon: Pill,            label: 'Prescriptions',    to: '/app/prescriptions' },
       { icon: FlaskConical,    label: 'Lab Orders',       to: '/app/labs' },
       { icon: ArrowRightLeft,  label: 'Referrals',        to: '/app/referrals' },
+      { icon: Handshake,       label: 'Pharmacy & lab partners', to: '/app/partners' },
       { icon: FileText,        label: 'Discharge',        to: '/app/discharge' },
       { icon: Bell,            label: 'Alerts',           to: '/app/alerts' },
     ],

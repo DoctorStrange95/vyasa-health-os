@@ -45,7 +45,11 @@ export function PartnerOrders({ orders, error, onChange, focusId, tab: tabParam,
   const focusedTab = focused ? TABS.find(t => inTab(focused, t.key))?.key : undefined;
   const activeTab: TabKey = asked ?? focusedTab ?? ownTab;
   const pick = (k: TabKey) => (onTab ? onTab(k) : setOwnTab(k));
-  const shown = (orders ?? []).filter(o => inTab(o, activeTab));
+  // A pharmacy / lab may work with many doctors: filter by who sent it.
+  const [from, setFrom] = useState('all');
+  const doctors = [...new Set((orders ?? []).filter(o => o.source === 'doctor').map(o => o.doctorName || 'Doctor'))].sort();
+  const fromMatch = (o: PartnerOrder) => from === 'all' || (from === 'patients' ? o.source !== 'doctor' : o.source === 'doctor' && (o.doctorName || 'Doctor') === from);
+  const shown = (orders ?? []).filter(o => inTab(o, activeTab) && fromMatch(o));
 
   return (
     <section className="card p-4 sm:p-5 space-y-3">
@@ -57,6 +61,16 @@ export function PartnerOrders({ orders, error, onChange, focusId, tab: tabParam,
           </button>
         ))}
       </div>
+      {doctors.length > 0 && (
+        <label className="flex items-center gap-2 text-sm text-slate-600">
+          From
+          <select className="input !w-auto !py-1.5 text-sm" value={from} onChange={e => setFrom(e.target.value)}>
+            <option value="all">Everyone</option>
+            {doctors.map(d => <option key={d} value={d}>{d}</option>)}
+            <option value="patients">Patients' own orders</option>
+          </select>
+        </label>
+      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
       {orders === null && !error && <div className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
       {orders && shown.length === 0 && (
@@ -77,7 +91,9 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
   const [slot, setSlot] = useState(o.slot);
   // What we have, line by line (all by default; untick what's missing).
   const [have, setHave] = useState<boolean[]>(() => o.items.map((_, k) => o.quoteItems?.[k] ?? true));
-  const quoting = o.status === 'sent' || o.status === 'quoted';
+  // Sent by the doctor (patient agreed in the clinic): accept and go — no quote for the patient to confirm.
+  const fromDoctor = o.source === 'doctor';
+  const quoting = !fromDoctor && (o.status === 'sent' || o.status === 'quoted');
   const comparing = (o.groupSize ?? 1) > 1;
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -105,7 +121,10 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not take from stock'); }
     finally { setBusy(''); }
   }
-  const [label, tone] = PARTNER_STATUS[o.status];
+  const [baseLabel, tone] = PARTNER_STATUS[o.status];
+  const label = fromDoctor
+    ? ({ sent: 'New from the doctor — accept to start', confirmed: 'Accepted — go ahead', completed: lab ? 'Report sent' : 'Dispensed', cancelled: 'Withdrawn' } as Partial<Record<OrderStatus, string>>)[o.status] ?? baseLabel
+    : baseLabel;
   const atHome = o.fulfilment === 'delivery' || o.fulfilment === 'home_collection';
 
   async function run(key: string, fn: () => Promise<PartnerOrder>) {
@@ -119,8 +138,13 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
     if (!have.some(Boolean)) { setErr('Nothing available? Use “Can’t take it” instead'); return; }
     void run('quote', () => ordersApi.respond(o.id, { action: 'quote', total: Math.round(n), note: note.trim(), slot: slot.trim(), available: have }));
   }
+  function accept() {
+    const n = total.trim() ? Number(total) : null;
+    if (n !== null && (!Number.isFinite(n) || n < 0)) { setErr('Enter the price in rupees, or leave it empty'); return; }
+    void run('quote', () => ordersApi.respond(o.id, { action: 'accept', ...(n !== null ? { total: Math.round(n) } : {}), note: note.trim(), slot: slot.trim() }));
+  }
   function decline() {
-    const reason = window.prompt('Why can\'t you take this order? (the patient will see this)', 'Not in stock');
+    const reason = window.prompt(`Why can't you take this order? (${fromDoctor ? 'the doctor' : 'the patient'} will see this)`, 'Not in stock');
     if (reason === null) return;
     void run('decline', () => ordersApi.respond(o.id, { action: 'decline', note: reason.trim() }));
   }
@@ -147,6 +171,7 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
             <span className="text-xs font-normal text-slate-500"> · {[o.patient.age != null ? `${o.patient.age}y` : '', o.patient.sex].filter(Boolean).join(' ')}</span>
           </div>
           <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · received {when(o.createdAt)} · Rx by {o.doctorName}</div>
+          {fromDoctor && <div className="mt-1 inline-flex text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-800 px-2 py-0.5">From {o.doctorName || 'the doctor'} — the patient agreed in the clinic</div>}
         </div>
         <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full flex-none text-right', tone)}>{label}</span>
       </div>
@@ -204,7 +229,7 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
             );
           })}</ol>
         )}
-        {o.note && <p className="text-xs text-slate-600 mt-1.5">Patient's note: “{o.note}”</p>}
+        {o.note && <p className="text-xs text-slate-600 mt-1.5">{fromDoctor ? "Doctor's" : "Patient's"} note: “{o.note}”</p>}
         {!lab && o.rx && (
           <button type="button" className="mt-2 text-xs font-semibold text-teal-700 inline-flex items-center gap-1" onClick={() => setShowRx(true)}>
             <FileText className="w-3.5 h-3.5" /> View the doctor's prescription
@@ -212,10 +237,10 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
         )}
       </div>
 
-      {(o.status === 'sent' || o.status === 'quoted') && (
+      {(o.status === 'sent' || (o.status === 'quoted' && !fromDoctor)) && (
         <div className="grid sm:grid-cols-[120px_1fr] gap-2 items-start">
           <div>
-            <label className="text-[11px] font-semibold text-slate-500" htmlFor={`t-${o.id}`}>Total ₹</label>
+            <label className="text-[11px] font-semibold text-slate-500" htmlFor={`t-${o.id}`}>{fromDoctor ? 'Price ₹ (optional)' : 'Total ₹'}</label>
             <input id={`t-${o.id}`} className="input !py-1.5" inputMode="numeric" value={total} onChange={e => setTotal(e.target.value.replace(/[^\d]/g, ''))} />
           </div>
           <div className="grid gap-2">
@@ -226,7 +251,7 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
               </div>
             )}
             <div>
-              <label className="text-[11px] font-semibold text-slate-500" htmlFor={`n-${o.id}`}>Note to patient (optional)</label>
+              <label className="text-[11px] font-semibold text-slate-500" htmlFor={`n-${o.id}`}>{fromDoctor ? 'Note to the doctor (optional)' : 'Note to patient (optional)'}</label>
               <input id={`n-${o.id}`} className="input !py-1.5" placeholder={lab ? 'e.g. Report in 24 hours' : 'e.g. All available; one brand substituted'} value={note} onChange={e => setNote(e.target.value)} />
             </div>
           </div>
@@ -264,7 +289,13 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
       )}
       {err && <p className="text-sm text-red-600">{err}</p>}
       <div className="flex flex-wrap gap-2">
-        {o.status === 'sent' && (
+        {o.status === 'sent' && fromDoctor && (
+          <>
+            <button type="button" className="btn-primary btn-sm" disabled={!!busy} onClick={accept}>{busy === 'quote' && <Loader2 className="w-4 h-4 animate-spin" />} Accept</button>
+            <button type="button" className="btn-secondary btn-sm" disabled={!!busy} onClick={decline}>Can't take it</button>
+          </>
+        )}
+        {o.status === 'sent' && !fromDoctor && (
           <>
             <button type="button" className="btn-primary btn-sm" disabled={!!busy} onClick={quote}>{busy === 'quote' && <Loader2 className="w-4 h-4 animate-spin" />} Send price</button>
             <button type="button" className="btn-secondary btn-sm" disabled={!!busy} onClick={decline}>Can't take it</button>
@@ -284,7 +315,7 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
         )}
         {(o.status === 'ready' || o.status === 'out_for_delivery') && (
           <button type="button" className="btn-primary btn-sm" disabled={!!busy} onClick={() => run('step', () => ordersApi.setStatus(o.id, 'completed'))}>
-            {busy === 'step' && <Loader2 className="w-4 h-4 animate-spin" />} {o.status === 'ready' ? 'Picked up' : 'Delivered'}
+            {busy === 'step' && <Loader2 className="w-4 h-4 animate-spin" />} {o.status === 'ready' ? 'Dispensed (picked up)' : 'Delivered'}
           </button>
         )}
         {o.status === 'confirmed' && lab && (
