@@ -1444,7 +1444,7 @@ export default function SettingsPage() {
               <h2 className="font-semibold text-slate-800">Clinic staff</h2>
               <p className="text-sm text-slate-500">Add doctors, nurses and receptionists, and set their roles.</p>
             </div>
-            <Link to="/app/org/staff" className="btn-primary">Open staff management</Link>
+            <Link to="/app/team" className="btn-primary">Open My Team</Link>
           </div>
         )}
         {activeTab === 'clinics' && <ClinicsTab />}

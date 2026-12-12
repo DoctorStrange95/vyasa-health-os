@@ -4,6 +4,7 @@ import { localDate } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video, Paperclip } from 'lucide-react';
 import SchedulerPage from './SchedulerPage';
+import { useAuthStore } from '@/store/useAuthStore';
 import { NearbyRequests } from '@/components/doctor/NearbyRequests';
 import { BookingReadiness } from '@/components/doctor/BookingReadiness';
 import { JitsiHostHint } from '@/components/JitsiHostHint';
@@ -69,7 +70,7 @@ const STATUS_COLORS: Record<string, { bg: string; text: string; dot: string }> =
 
 type PageView = 'requests' | 'schedule';
 
-function ViewToggle({ view, setView, pendingCount }: { view: PageView; setView: (v: PageView) => void; pendingCount: number }) {
+function ViewToggle({ view, setView, pendingCount, scheduleLabel }: { view: PageView; setView: (v: PageView) => void; pendingCount: number; scheduleLabel: string }) {
   return (
     <div className="flex gap-1 bg-slate-200/70 rounded-xl p-1 mb-6">
       <button onClick={() => setView('requests')}
@@ -81,7 +82,7 @@ function ViewToggle({ view, setView, pendingCount }: { view: PageView; setView: 
       </button>
       <button onClick={() => setView('schedule')}
         className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-bold transition-all ${view === 'schedule' ? 'bg-white shadow text-teal-700' : 'text-slate-500 hover:text-slate-700'}`}>
-        <CalendarDays className="w-4 h-4" /> My Schedule
+        <CalendarDays className="w-4 h-4" /> {scheduleLabel}
       </button>
     </div>
   );
@@ -99,15 +100,19 @@ export default function BookingRequestsPage() {
   const [notesModal, setNotesModal] = useState<{ id: number; notes: string; status: string } | null>(null);
   const [actionError, setActionError] = useState('');
   const [myMeetLink, setMyMeetLink] = useState('');
+  // Doctors see their own readiness and nearby patients asking for a doctor; the clinic desk (manager, reception) doesn't.
+  const role = useAuthStore(st => st.user?.role);
+  const isDoctor = role === 'doctor' || role === 'clinic_admin';
   // Reports a patient sent: shown in a pop-up from the booking card.
   const [filesFor, setFilesFor] = useState<{ patientId: string; name: string } | null>(null);
 
   // Fetch doctor's personal Google Meet link once
   useEffect(() => {
+    if (!isDoctor) return;
     api.get<{ video_meet_link?: string }>('/auth/me/public-profile')
       .then(d => setMyMeetLink(d?.video_meet_link ?? ''))
       .catch(() => {});
-  }, []);
+  }, [isDoctor]);
 
   const [loadError, setLoadError] = useState('');
   const today = localDate();
@@ -164,7 +169,7 @@ export default function BookingRequestsPage() {
     return (
       <div>
         <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6">
-          <ViewToggle view={view} setView={setView} pendingCount={pendingCount} />
+          <ViewToggle view={view} setView={setView} pendingCount={pendingCount} scheduleLabel={isDoctor ? 'My Schedule' : 'Clinic schedule'} />
         </div>
         <SchedulerPage />
       </div>
@@ -173,7 +178,7 @@ export default function BookingRequestsPage() {
 
   return (
     <div className="max-w-3xl mx-auto p-4 sm:p-6">
-      <ViewToggle view={view} setView={setView} pendingCount={pendingCount} />
+      <ViewToggle view={view} setView={setView} pendingCount={pendingCount} scheduleLabel={isDoctor ? 'My Schedule' : 'Clinic schedule'} />
 
       {/* Action error banner */}
       {actionError && (
@@ -194,10 +199,10 @@ export default function BookingRequestsPage() {
       </div>
 
       {/* Accepting patients but not bookable for clinic visits yet? Say what's missing. */}
-      <BookingReadiness onlyIfMissing />
+      {isDoctor && <BookingReadiness onlyIfMissing />}
 
       {/* Patients nearby asking for a doctor — first to accept gets the visit */}
-      <NearbyRequests onAccepted={() => load()} />
+      {isDoctor && <NearbyRequests onAccepted={() => load()} />}
 
       {/* Tabs */}
       <div className="flex gap-1 bg-slate-100 rounded-xl p-1 mb-6">

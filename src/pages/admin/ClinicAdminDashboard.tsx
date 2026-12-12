@@ -46,10 +46,11 @@ export default function ClinicAdminDashboard() {
     if (!isApiEnabled()) { setLoadingOrg(false); return; }
     Promise.all([
       api.get<{ org: OrgInfo | null }>('/org/me').catch(() => ({ org: null })),
-      api.get<{ staff: Array<{ role: string }> }>('/org/staff').catch(() => ({ staff: [] })),
+      api.get<{ staff: Array<{ id: number; role: string }> }>('/org/staff').catch(() => ({ staff: [] })),
     ]).then(([orgData, staffData]) => {
       setOrg(orgData.org);
-      const s = staffData.staff ?? [];
+      // The people who work here — not the manager themself (same count as My Team).
+      const s = (staffData.staff ?? []).filter(m => Number(m.id) !== Number(user?.id));
       setStaffSummary({
         total: s.length,
         doctors: s.filter(m => m.role === 'doctor').length,
@@ -59,7 +60,7 @@ export default function ClinicAdminDashboard() {
     }).catch(err => {
       setOrgError(err instanceof Error ? err.message : 'Could not load organisation data');
     }).finally(() => setLoadingOrg(false));
-  }, []);
+  }, [user?.id]);
 
   const todayStr = new Date().toISOString().slice(0, 10);
   const todayApts = appointments.filter(a => a.date === todayStr && a.status !== 'cancelled');
@@ -82,7 +83,7 @@ export default function ClinicAdminDashboard() {
           </div>
         </div>
         <button
-          onClick={() => navigate('/app/org/staff')}
+          onClick={() => navigate('/app/team')}
           style={{ display: 'flex', alignItems: 'center', gap: 7, background: '#0d9488', color: 'white', border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', boxShadow: '0 4px 12px rgba(13,148,136,0.3)' }}>
           <UserPlus size={15} /> Add Staff
         </button>
@@ -128,7 +129,7 @@ export default function ClinicAdminDashboard() {
         {[
           { icon: <Users size={18} style={{ color: '#6366f1' }} />, bg: '#eef2ff', label: 'Total Patients', value: totalPatients, sub: 'Registered', to: '/app/patients' },
           { icon: <CalendarDays size={18} style={{ color: '#0d9488' }} />, bg: '#f0fdfa', label: "Today's Appointments", value: todayApts.length, sub: `${pendingBookings.length} pending requests`, to: '/app/bookings' },
-          { icon: <UserCheck size={18} style={{ color: '#8b5cf6' }} />, bg: '#f5f3ff', label: 'Active Staff', value: staffSummary?.total ?? activeStaff, sub: `${staffSummary?.doctors ?? 0} doctors · ${staffSummary?.nurses ?? 0} nurses`, to: '/app/org/staff' },
+          { icon: <UserCheck size={18} style={{ color: '#8b5cf6' }} />, bg: '#f5f3ff', label: 'Active Staff', value: staffSummary?.total ?? activeStaff, sub: `${staffSummary?.doctors ?? 0} doctors · ${staffSummary?.nurses ?? 0} nurses`, to: '/app/team' },
           { icon: <AlertTriangle size={18} style={{ color: '#ef4444' }} />, bg: '#fef2f2', label: 'Active Alerts', value: unackAlerts.length, sub: unackAlerts.length > 0 ? 'Need attention' : 'All clear', to: '/app/alerts' },
         ].map(s => (
           <Link key={s.label} to={s.to} style={{ textDecoration: 'none', background: s.bg, borderRadius: 14, padding: '16px 18px', display: 'block', transition: 'all 0.15s' }}
@@ -147,7 +148,7 @@ export default function ClinicAdminDashboard() {
       {/* ── Quick actions ── */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 20, flexWrap: 'wrap' }}>
         {[
-          { icon: <UserPlus size={15} />, label: 'Add Staff Member',     to: '/app/org/staff' },
+          { icon: <UserPlus size={15} />, label: 'Add Staff Member',     to: '/app/team' },
           { icon: <CalendarDays size={15} />, label: 'View Appointments', to: '/app/schedule' },
           { icon: <BedDouble size={15} />,  label: 'Beds & Wards',        to: '/app/beds' },
           { icon: <DollarSign size={15} />, label: 'Billing',             to: '/app/billing' },
@@ -250,7 +251,7 @@ export default function ClinicAdminDashboard() {
                 <Users size={14} style={{ color: '#6366f1' }} />
                 <span style={{ fontWeight: 700, fontSize: 13, color: '#111827' }}>Staff Overview</span>
               </div>
-              <Link to="/app/org/staff" style={{ fontSize: 12, color: '#0d9488', fontWeight: 600, textDecoration: 'none' }}>Manage</Link>
+              <Link to="/app/team" style={{ fontSize: 12, color: '#0d9488', fontWeight: 600, textDecoration: 'none' }}>Manage</Link>
             </div>
             <div style={{ padding: '14px 16px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {[

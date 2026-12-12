@@ -23,12 +23,16 @@ export default function OrgRegisterPage() {
   const [adminEmail, setAdminEmail] = useState(''); // stored separately for success screen
 
   const [orgType, setOrgType] = useState<OrgType | ''>('');
-  const [org, setOrg] = useState({ name: '', address: '', city: '', state: '', phone: '', email: '', gstin: '' });
+  const [org, setOrg] = useState({ name: '', address: '', city: '', state: '', pincode: '', phone: '', email: '', gstin: '' });
   const [admin, setAdmin] = useState({ name: '', email: '', phone: '', specialty: '', password: '', confirm: '' });
 
   const stepIndex = STEPS.indexOf(step);
 
   function validateOrg(): string | null {
+    // The address is where patients find the clinic and where its pharmacy / lab open.
+    if (org.address.trim().length < 5) return 'Enter the clinic address';
+    if (!org.city.trim()) return 'Enter the city';
+    if (!/^\d{6}$/.test(org.pincode.trim())) return 'Enter the 6-digit pincode';
     if (!org.name.trim()) return 'Facility name is required';
     return null;
   }
@@ -51,7 +55,7 @@ export default function OrgRegisterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           org_name: org.name.trim(), org_type: orgType,
-          address: org.address, city: org.city, state: org.state,
+          address: org.address, city: org.city, state: org.state, pincode: org.pincode.trim(),
           phone: org.phone, email: org.email, gstin: org.gstin,
           admin_name: admin.name.trim(), admin_email: admin.email.trim().toLowerCase(),
           admin_password: admin.password, admin_phone: admin.phone,
@@ -170,6 +174,13 @@ export default function OrgRegisterPage() {
                     <label className="label">State</label>
                     <input className="input" placeholder="State"
                       value={org.state} onChange={e => setOrg(o => ({ ...o, state: e.target.value }))} />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="label">Pincode</label>
+                    <input className="input" placeholder="6 digits" inputMode="numeric" maxLength={6}
+                      value={org.pincode} onChange={e => setOrg(o => ({ ...o, pincode: e.target.value.replace(/\D/g, '') }))} />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
