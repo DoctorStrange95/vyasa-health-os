@@ -43,6 +43,7 @@ const CrmCampaign = lazyPage(() => import('@/pages/crm/CampaignView'));
 const CrmApprovals = lazyPage(() => import('@/pages/crm/ApprovalsView'));
 const CrmLive = lazyPage(() => import('@/pages/crm/LiveView'));
 const CrmPlaces = lazyPage(() => import('@/pages/crm/PlacesView'));
+const CrmClinics = lazyPage(() => import('@/pages/crm/ClinicsView'));
 const CrmHealth = lazyPage(() => import('@/pages/crm/HealthView'));
 const CrmSettings = lazyPage(() => import('@/pages/crm/SettingsView'));
 const InviteLandingPage = lazyPage(() => import('@/pages/public/InviteLandingPage'));
@@ -304,6 +305,7 @@ export default function App() {
             <Route path="approvals" element={<Suspense fallback={<Spinner />}><CrmApprovals /></Suspense>} />
             <Route path="live" element={<Suspense fallback={<Spinner />}><CrmLive /></Suspense>} />
             <Route path="places" element={<Suspense fallback={<Spinner />}><CrmPlaces /></Suspense>} />
+            <Route path="clinics" element={<Suspense fallback={<Spinner />}><CrmClinics /></Suspense>} />
             <Route path="health" element={<Suspense fallback={<Spinner />}><CrmHealth /></Suspense>} />
             <Route path="settings" element={<Suspense fallback={<Spinner />}><CrmSettings /></Suspense>} />
             <Route path="followups" element={<Suspense fallback={<Spinner />}><CrmFollowups /></Suspense>} />

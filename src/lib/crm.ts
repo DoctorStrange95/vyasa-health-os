@@ -181,6 +181,8 @@ export interface Applicant {
     /** Set when a doctor opened it as their clinic's own pharmacy / lab. */
     clinic?: ClinicLink | null;
   } | null;
+  /** Staff and doctors joining a clinic: the clinic approves them, not the super admin. */
+  clinicDecides?: boolean; joiningClinic?: string; invitedByName?: string;
   /** A doctor's clinic pharmacy / lab (older servers leave it out). */
   clinicPartners?: { id: number; kind: 'pharmacy' | 'lab'; name: string; status: string }[];
 }
@@ -249,3 +251,27 @@ export const FAILURE_LABEL: Record<string, string> = {
   payment_failed: 'Payments not confirmed', campaign_failed: 'Campaign emails failed', job_failed: 'Background jobs failed',
 };
 export const MODE_LABEL: Record<string, string> = { clinic: 'Clinic visit', phone: 'Phone call', video: 'Video call' };
+
+// ─── Clinics ─────────────────────────────────────────────────────────────────
+export interface CrmClinicRow {
+  id: string; name: string; createdAt: string; kind: string; address: string; city: string; pinned: boolean; phone: string; fee: number | null;
+  org: { id: string; name: string; gstin: string; email: string } | null;
+  owner: { id: number; name: string; role: string; phone: string; email: string; status: string; lastSeen: string | null; reg: string; council: string } | null;
+  team: { doctors: number; staff: number; waiting: number; online: number };
+  patients: { total: number; new30: number };
+  visits: { total: number; last30: number; last: string | null };
+  bookings: { last30: number; waiting: number };
+  money: { collected30: number; dues: number };
+  partners: { id: number; kind: 'pharmacy' | 'lab'; name: string; status: string; orders30: number; sales30: number }[];
+  activity: { label: string; tone: 'high' | 'active' | 'starting' | 'quiet' };
+}
+export interface CrmClinicDetail extends CrmClinicRow {
+  people: { id: number; name: string; role: string; status: string; lastSeen: string | null; phone: string; email: string; specialty: string; reg: string; publicUrl: string }[];
+  trend: { month: string; visits: number; newPatients: number }[];
+  mix: { gender: { label: string; n: number }[]; age: { label: string; n: number }[] };
+  bookingsByStatus: { status: string; n: number }[];
+}
+export const clinicsApi = {
+  list: () => api.get<CrmClinicRow[]>('/admin/crm/clinics'),
+  one: (id: string) => api.get<CrmClinicDetail>(`/admin/crm/clinics/${encodeURIComponent(id)}`),
+};

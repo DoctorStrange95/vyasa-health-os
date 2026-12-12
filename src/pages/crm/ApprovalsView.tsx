@@ -328,12 +328,17 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
         {/* Actions */}
         <div className="lg:w-60 flex-none space-y-2">
           <div className="grid grid-cols-2 gap-2">
-            {(a.status === 'pending' || a.status === 'rejected') && (
+            {a.clinicDecides && a.status === 'pending' && (
+              <div className="col-span-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600">
+                <b className="text-slate-800">The clinic decides.</b> Waiting for {a.joiningClinic || 'their clinic'}{a.invitedByName ? ` (${a.invitedByName})` : ''} to approve.
+              </div>
+            )}
+            {!(a.clinicDecides && a.status === 'pending') && (a.status === 'pending' || a.status === 'rejected') && (
               <button type="button" className={cn('btn-primary justify-center', a.status === 'rejected' && 'col-span-2')} disabled={busy} onClick={onApprove}>
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} Approve
               </button>
             )}
-            {a.status === 'pending' && (
+            {a.status === 'pending' && !a.clinicDecides && (
               <button type="button" className="btn-secondary justify-center !text-red-700 hover:!bg-red-50" disabled={busy} onClick={onReject}><XCircle className="w-4 h-4" /> Reject</button>
             )}
             {a.status === 'suspended' && (
