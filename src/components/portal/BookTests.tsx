@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Check, ChevronDown, Clock, FlaskConical, Home, Loader2, LocateFixed, MapPin, PenLine, Plus, Search, X } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { ComingSoon } from './ComingSoon';
+import { LocationPicker } from './LocationPicker';
+import type { Pin } from '@/lib/maps';
 import { cn } from '@/lib/utils';
 import { FULFIL_LABEL, ORDERS_CHANGED, ordersApi, portalApi, type Fulfilment, type LabWithTests, type PatientProfile } from '@/lib/portal';
 
@@ -63,6 +65,7 @@ export function BookTests({ onClose }: { onClose: () => void }) {
   const [accountPhone, setAccountPhone] = useState('');
   const [fulfilment, setFulfilment] = useState<Fulfilment>('visit');
   const [address, setAddress] = useState('');
+  const [pin, setPin] = useState<Pin | null>(null);
   const [phone, setPhone] = useState('');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -143,7 +146,7 @@ export function BookTests({ onClose }: { onClose: () => void }) {
     if (atHome && address.trim().length < 8) { setError('Enter the full address, with landmark and pincode'); return; }
     setSending(true); setError('');
     try {
-      await ordersApi.askTests({ partnerIds: picks, tests: written, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), profileId: profileId || undefined });
+      await ordersApi.askTests({ partnerIds: picks, tests: written, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), profileId: profileId || undefined, pin: atHome ? pin : null });
       setDone(pickedLabs.map(l => l.name));
       window.dispatchEvent(new Event(ORDERS_CHANGED));
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not send'); }
@@ -156,7 +159,7 @@ export function BookTests({ onClose }: { onClose: () => void }) {
     if (atHome && address.trim().length < 8) { setError('Enter the full address, with landmark and pincode'); return; }
     setSending(true); setError('');
     try {
-      await ordersApi.bookTests({ partnerId: lab.id, tests: chosen, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), profileId: profileId || undefined });
+      await ordersApi.bookTests({ partnerId: lab.id, tests: chosen, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), profileId: profileId || undefined, pin: atHome ? pin : null });
       setDone([lab.name]);
       window.dispatchEvent(new Event(ORDERS_CHANGED));
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not book'); }
@@ -395,6 +398,7 @@ export function BookTests({ onClose }: { onClose: () => void }) {
             <div>
               <label className="label" htmlFor="bt-addr">Address</label>
               <textarea id="bt-addr" className="input min-h-[70px]" placeholder="House, street, landmark, pincode" value={address} onChange={e => setAddress(e.target.value)} />
+              <div className="mt-2"><LocationPicker value={pin} onChange={setPin} /></div>
             </div>
           )}
           <div className="grid sm:grid-cols-2 gap-3">

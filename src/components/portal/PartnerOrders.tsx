@@ -1,10 +1,28 @@
 import { useState } from 'react';
-import { Boxes, FileText, Loader2, MapPin, Phone, Upload } from 'lucide-react';
+import { Boxes, FileText, Loader2, MapPin, MessageCircle, Navigation, Phone, Upload } from 'lucide-react';
 import { matchStock, stockApi, type StockItem } from '@/lib/stock';
 import { cn } from '@/lib/utils';
 import { shrinkImage } from '@/lib/image';
 import { FULFIL_LABEL, medicineLine, ordersApi, type OrderStatus, type PartnerOrder } from '@/lib/portal';
 import { IssuedPrescription } from './PatientActivity';
+import { mapsLink } from '@/lib/maps';
+
+/** What a delivery person / sample collector needs — and nothing more from the patient's records. */
+function deliveryMessage(o: PartnerOrder): string {
+  const lab = o.kind === 'lab';
+  const first = (o.patient.name || 'Patient').split(' ')[0];
+  return [
+    lab ? '🧪 Home sample collection' : '📦 Home delivery',
+    `Name: ${first}`,
+    o.phone && `Phone: ${o.phone}`,
+    o.address && `Address: ${o.address}`,
+    o.pin ? `Location: ${mapsLink(o.pin)}` : o.address ? `Map: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}` : '',
+    lab ? `Tests: ${o.items.map(i => i.name).filter(Boolean).join(', ')}` : `${o.items.length || 1} item${o.items.length === 1 ? '' : 's'} — packed by the pharmacy`,
+    o.slot && `Time: ${o.slot}`,
+    o.quoteTotal != null && `Amount: ₹${o.quoteTotal}`,
+    o.note && `Note: ${o.note}`,
+  ].filter(Boolean).join('\n');
+}
 
 const TABS = [
   { key: 'new', label: 'New', statuses: ['sent'] },
@@ -191,6 +209,21 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
         {o.phone && <a href={`tel:${o.phone}`} className="font-semibold text-teal-700 inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5" /> {o.phone}</a>}
         {atHome && o.address && <span className="text-slate-700 inline-flex items-start gap-1"><MapPin className="w-3.5 h-3.5 mt-0.5 flex-none" /> {o.address}</span>}
       </div>
+      {atHome && (o.pin || o.address) && (
+        <div className="flex flex-wrap gap-2">
+          <a className="btn-secondary btn-sm" target="_blank" rel="noreferrer"
+            href={o.pin ? mapsLink(o.pin) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}`}>
+            <Navigation className="w-3.5 h-3.5" /> {o.pin ? 'Open the pinned location' : 'Find the address on Maps'}
+          </a>
+          {/* Once confirmed: hand it to whoever delivers / collects, on WhatsApp. */}
+          {['confirmed', 'ready', 'out_for_delivery', 'sample_collected'].includes(o.status) && (
+            <a className="btn-secondary btn-sm !text-emerald-700" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(deliveryMessage(o))}`}>
+              <MessageCircle className="w-3.5 h-3.5" /> Send to {lab ? 'sample collector' : 'delivery person'}
+            </a>
+          )}
+          {o.pin && <span className="text-[11px] font-semibold text-emerald-700 self-center">📍 Patient pinned the exact spot</span>}
+        </div>
+      )}
 
       <div className="rounded-lg bg-white border border-slate-200 p-2.5 text-sm">
         {quoting && o.items.length > 0 && <div className="text-[11px] font-semibold text-slate-500 mb-1">Untick anything you can't supply — the patient sees what you have.</div>}

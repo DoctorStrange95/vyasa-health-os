@@ -247,6 +247,8 @@ export interface PartnerOrder {
   source?: 'doctor' | 'patient' | 'upload' | 'self' | 'written';
   /** The patient uploaded a prescription photo / PDF instead (opened through a short-lived link). */
   hasUpload?: boolean; uploadName?: string;
+  /** Home delivery / collection: the spot the patient pinned on a map. */
+  pin?: { lat: number; lng: number } | null;
   /** How and when the patient agreed to the doctor sending it. */
   consent?: { at: string; how: 'in_clinic' | 'phone_call' | 'video_call' } | null;
   /** Compare quotes: orders sent together share a group (groupSize = how many). */
@@ -335,19 +337,19 @@ export const ordersApi = {
     return api.get<{ place: string; labs: LabWithTests[] }>(`/portal/labs?${p.toString()}`);
   },
   /** Book tests chosen from one lab's list. */
-  bookTests: (b: { partnerId: number; tests: string[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string }) =>
+  bookTests: (b: { partnerId: number; tests: string[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string ; pin?: { lat: number; lng: number } | null }) =>
     api.post<PartnerOrder>('/portal/orders/tests', b),
   /** Tests the patient writes, sent to up to 3 labs for quotes. */
-  askTests: (b: { partnerIds: number[]; tests: string[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string }) =>
+  askTests: (b: { partnerIds: number[]; tests: string[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string ; pin?: { lat: number; lng: number } | null }) =>
     api.post<{ orders: PartnerOrder[] }>('/portal/orders/tests', b),
   /** To one business, or up to 3 at once to compare their quotes. */
   /** Send an uploaded prescription (photo / PDF) to up to 3 nearby pharmacies or labs. */
-  upload: (b: { kind: OrderKind; partnerIds: number[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string; file: { name: string; data: string } }) =>
+  upload: (b: { kind: OrderKind; partnerIds: number[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string; file: { name: string; data: string } ; pin?: { lat: number; lng: number } | null }) =>
     api.post<{ orders: PartnerOrder[] }>('/portal/orders/upload', b),
   /** A short-lived link to an uploaded prescription (patient / partner). */
   uploadLink: (id: string) => api.get<{ url: string }>(`/portal/orders/${encodeURIComponent(id)}/upload`),
   partnerUploadLink: (id: string) => api.get<{ url: string }>(`/portal/partner/orders/${encodeURIComponent(id)}/upload`),
-  create: (b: { kind: OrderKind; partnerIds: number[]; visitId: string; fulfilment: Fulfilment; address: string; phone: string; note: string }) =>
+  create: (b: { kind: OrderKind; partnerIds: number[]; visitId: string; fulfilment: Fulfilment; address: string; phone: string; note: string ; pin?: { lat: number; lng: number } | null }) =>
     api.post<{ orders: PartnerOrder[] }>('/portal/orders', b),
   mine: () => api.get<PartnerOrder[]>('/portal/orders'),
   /** None near me yet — email me when one joins. */

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Check, CheckCircle2, Clock, Home, Loader2, LocateFixed, MapPin, Phone } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { ComingSoon } from './ComingSoon';
+import { LocationPicker } from './LocationPicker';
+import type { Pin } from '@/lib/maps';
 import { cn } from '@/lib/utils';
 import {
   FULFIL_LABEL, ORDERS_CHANGED, medicineLine, ordersApi,
@@ -39,6 +41,7 @@ export function OrderSheet({ kind, visit, upload, profileId, defaultPhone, onClo
   const [step, setStep] = useState<'pick' | 'details'>('pick');
   const [fulfilment, setFulfilment] = useState<Fulfilment>(lab ? 'visit' : 'pickup');
   const [address, setAddress] = useState('');
+  const [pin, setPin] = useState<Pin | null>(null);
   const [phone, setPhone] = useState(defaultPhone.replace(/\D/g, '').slice(-10));
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -100,9 +103,9 @@ export function OrderSheet({ kind, visit, upload, profileId, defaultPhone, onClo
     setSending(true); setError('');
     try {
       if (upload) {
-        await ordersApi.upload({ kind, partnerIds: picked.map(p => p.id), fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), profileId, file: { name: upload.name, data: upload.data } });
+        await ordersApi.upload({ kind, partnerIds: picked.map(p => p.id), fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), profileId, file: { name: upload.name, data: upload.data }, pin: atHome ? pin : null });
       } else if (visit) {
-        await ordersApi.create({ kind, partnerIds: picked.map(p => p.id), visitId: visit.id, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim() });
+        await ordersApi.create({ kind, partnerIds: picked.map(p => p.id), visitId: visit.id, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), pin: atHome ? pin : null });
       }
       setSentTo(picked.map(p => p.name));
       window.dispatchEvent(new Event(ORDERS_CHANGED));
@@ -263,6 +266,7 @@ export function OrderSheet({ kind, visit, upload, profileId, defaultPhone, onClo
                 <div>
                   <label className="label" htmlFor="ord-addr">Address</label>
                   <textarea id="ord-addr" className="input min-h-[70px]" placeholder="House, street, landmark, pincode" value={address} onChange={e => setAddress(e.target.value)} />
+                  <div className="mt-2"><LocationPicker value={pin} onChange={setPin} /></div>
                 </div>
               )}
               <div className="grid sm:grid-cols-2 gap-3">
