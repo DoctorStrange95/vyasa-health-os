@@ -104,11 +104,11 @@ export default function PartnersPage() {
                       </button>
                     </div>
                     <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5', st.tone)}><st.Icon className="w-3 h-3" /> {st.text}</span>
-                    {l.live && !l.opened && (
+                    {l.live && (
                       <div className="flex flex-wrap gap-2">
                         <button type="button" className="btn-secondary btn-sm !text-emerald-700" onClick={() => {
                           void doctorPartnersApi.resend(l.id).then(r => { setShared({ name: l.name, whatsapp: r.whatsapp }); load(); }).catch(e => setToast(e instanceof Error ? e.message : 'Could not resend'));
-                        }}><MessageCircle className="w-3.5 h-3.5" /> Send login link again</button>
+                        }}><MessageCircle className="w-3.5 h-3.5" /> {l.passwordSet ? 'Send sign-in link' : 'Send login link again'}</button>
                       </div>
                     )}
                     {(l.status === 'invited' || l.status === 'requested') && (
@@ -240,7 +240,9 @@ function FindPartners({ onDone, onInvite }: { onDone: (msg: string) => void; onI
           <input className="input !pl-9 !py-2 text-sm" placeholder={`Find a ${kind} — name, area, pincode or mobile`} value={q} onChange={e => setQ(e.target.value)} />
         </label>
       </div>
-      {res && !q && <div className="text-xs text-slate-500">{res.near ? `On Vyasa near ${res.near}` : 'Search by name, area or pincode'}</div>}
+      {res && !q && res.results.length > 0 && (
+        <div className="text-xs text-slate-500">{res.results[0].nearby ? `On Vyasa near ${res.near} — nearest first` : `None near your clinic yet — showing ${kind === 'lab' ? 'labs' : 'pharmacies'} elsewhere on Vyasa`}</div>
+      )}
       {!res && <div className="py-4 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
       {res && res.results.length > 0 && (
         <div className="divide-y divide-slate-100">

@@ -14,6 +14,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
 import { IncomingCareRequest } from '@/components/doctor/IncomingCareRequest';
+import { TempPasswordNotice } from '@/components/staff/TempPasswordNotice';
 import { PaymentAlerts } from '@/components/doctor/PaymentAlerts';
 import { cn } from '@/lib/utils';
 import { PushPrompt } from '@/components/PushPrompt';
@@ -103,7 +104,10 @@ export function AppLayout() {
       >
         <Topbar />
         {!isDemo && user && user.role !== 'superadmin' && (
-          <div className="px-4 pt-3 lg:px-6"><PushPrompt audience={user.role === 'doctor' || user.role === 'clinic_admin' ? 'doctor' : 'staff'} /></div>
+          <>
+            <TempPasswordNotice />
+            <div className="px-4 pt-3 lg:px-6"><PushPrompt audience={user.role === 'doctor' || user.role === 'clinic_admin' ? 'doctor' : 'staff'} /></div>
+          </>
         )}
         {!isDemo && recoverable.length > 0 && (
           <div className="bg-teal-50 border-b border-teal-300 px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">

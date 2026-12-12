@@ -7,6 +7,8 @@ import { api, isApiEnabled } from '@/lib/api';
 import { cn, initials } from '@/lib/utils';
 import { PWAInstallGuide } from '@/components/PWAInstallGuide';
 import { MyClinicCard } from '@/components/org/MyClinicCard';
+import { WorkplaceCard } from '@/components/staff/WorkplaceCard';
+import { useSearchParams } from 'react-router-dom';
 import { BookingReadiness } from '@/components/doctor/BookingReadiness';
 import { readLinks } from '@/lib/profileLinks';
 
@@ -41,7 +43,9 @@ const ROLE_LABELS: Record<string, string> = {
 export default function ProfilePage() {
   const { user, approvalStatus, isDemo } = useAuthStore();
   const { settings: padSettings, org } = usePadStore();
-  const [tab, setTab] = useState<Tab>('profile');
+  // ?tab=security opens Change password straight away (e.g. from the temporary-password reminder).
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (['profile', 'security', 'notifications', 'app'] as const).find(t => t === params.get('tab')) ?? 'profile');
   const [showPhotoMenu, setShowPhotoMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -483,6 +487,27 @@ export default function ProfilePage() {
 
   const isApproved = approvalStatus === 'approved';
   const isDoctor = ['clinic_admin', 'doctor'].includes(user?.role ?? '');
+  // The details that fit each job: a doctor's council registration, a pharmacist's pharmacy council number…
+  const ROLE_DETAILS: Record<string, { qual: string; reg: string; regHint: string }> = {
+    pharmacist: { qual: 'D.Pharm, B.Pharm…', reg: 'Pharmacy council reg. no.', regHint: 'e.g. WB-PC-12345' },
+    labtech: { qual: 'DMLT, B.Sc MLT…', reg: 'Registration no. (if any)', regHint: '' },
+    nurse: { qual: 'GNM, B.Sc Nursing…', reg: 'Nursing council reg. no.', regHint: '' },
+  };
+  const rd = ROLE_DETAILS[user?.role ?? ''];
+  const staffFields: { label: string; key: string; icon: typeof User; type: string; placeholder?: string }[] = isDoctor
+    ? [
+        { label: 'Department', key: 'department', icon: Building2, type: 'text' },
+        { label: 'Specialty', key: 'specialty', icon: Stethoscope, type: 'text', placeholder: 'e.g. General Medicine' },
+        { label: 'Qualification', key: 'qualification', icon: User, type: 'text', placeholder: 'MBBS, MD…' },
+        { label: 'Reg. Number (MCI/NMC)', key: 'regNumber', icon: Shield, type: 'text', placeholder: 'MH-12345' },
+      ]
+    : [
+        { label: 'Department', key: 'department', icon: Building2, type: 'text', placeholder: 'e.g. OPD, Pharmacy' },
+        ...(rd ? [
+          { label: 'Qualification', key: 'qualification', icon: User, type: 'text', placeholder: rd.qual },
+          { label: rd.reg, key: 'regNumber', icon: Shield, type: 'text', placeholder: rd.regHint || rd.reg },
+        ] : []),
+      ];
 
   const slug = pubProfile?.profile_slug ?? (user?.name ?? '').toLowerCase().replace(/^dr\.?\s+/i,'').replace(/[^a-z0-9\s]/g,'').trim().replace(/\s+/g,'-');
   const siteBase = window.location.hostname === 'localhost' ? `${window.location.protocol}//${window.location.host}` : 'https://vyasaa.com';
@@ -587,7 +612,7 @@ export default function ProfilePage() {
                 {ROLE_LABELS[user?.role ?? ''] ?? user?.role}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
-                {form.specialty && <span className="flex items-center gap-1"><Stethoscope className="w-3 h-3" />{form.specialty}</span>}
+                {isDoctor && form.specialty && <span className="flex items-center gap-1"><Stethoscope className="w-3 h-3" />{form.specialty}</span>}
                 {user?.email && <span className="flex items-center gap-1"><Mail className="w-3 h-3" />{user.email}</span>}
               </div>
             </div>
@@ -682,6 +707,7 @@ export default function ProfilePage() {
       {tab === 'profile' && (
         <div className="space-y-5">
           <MyClinicCard />
+          {!isDoctor && <WorkplaceCard />}
           {/* Personal Information card */}
           <div className="card p-6 space-y-5">
             <div className="flex items-center justify-between">
@@ -700,12 +726,9 @@ export default function ProfilePage() {
                 { label: 'Full Name', key: 'name', icon: User, type: 'text' },
                 { label: 'Email', key: 'email', icon: Mail, type: 'email' },
                 { label: 'Phone', key: 'phone', icon: Phone, type: 'tel', placeholder: '+91 98765 43210' },
-                // A clinic doctor's clinic is shown in the "Your clinic" card and is not theirs to edit.
-                ...(org ? [] : [{ label: 'Clinic / Hospital', key: 'hospital', icon: Building2, type: 'text', placeholder: 'e.g. City Clinic' }]),
-                { label: 'Department', key: 'department', icon: Building2, type: 'text' },
-                { label: 'Specialty', key: 'specialty', icon: Stethoscope, type: 'text', placeholder: 'e.g. General Medicine' },
-                { label: 'Qualification', key: 'qualification', icon: User, type: 'text', placeholder: 'MBBS, MD…' },
-                { label: 'Reg. Number (MCI/NMC)', key: 'regNumber', icon: Shield, type: 'text', placeholder: 'MH-12345' },
+                // Clinic staff see their clinic in "Where you work"; a clinic doctor's in "Your clinic" — not theirs to edit.
+                ...(org || !isDoctor ? [] : [{ label: 'Clinic / Hospital', key: 'hospital', icon: Building2, type: 'text', placeholder: 'e.g. City Clinic' }]),
+                ...staffFields,
               ].map(({ label, key, icon: Icon, type, placeholder }) => (
                 <div key={key}>
                   <label className="label">{label}</label>

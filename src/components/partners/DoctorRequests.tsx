@@ -90,9 +90,11 @@ function FindDoctors({ onAsked }: { onAsked: () => void }) {
         <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
         <input className="input !pl-9 !py-2 text-sm" placeholder="Doctor's name, specialty, clinic or area" value={q} onChange={e => setQ(e.target.value)} />
       </label>
-      {res && !q && <div className="text-xs text-slate-500">{res.near ? `Doctors on Vyasa in ${res.near}` : 'Search by name, specialty or area'}</div>}
+      {res && !q && res.results.length > 0 && (
+        <div className="text-xs text-slate-500">{res.results[0].nearby ? `Doctors on Vyasa near ${res.near} — nearest first` : 'No doctors near you yet — showing doctors elsewhere on Vyasa'}</div>
+      )}
       {!res && <div className="py-3 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
-      {res && !res.results.length && <p className="text-sm text-slate-500">No doctors found{q ? '' : ' nearby yet'}.</p>}
+      {res && !res.results.length && <p className="text-sm text-slate-500">{q ? 'No doctor matches.' : 'No doctors on Vyasa yet.'}</p>}
       <div className="divide-y divide-slate-100">
         {res?.results.map(d => (
           <div key={d.id} className="py-2 flex items-center gap-3">

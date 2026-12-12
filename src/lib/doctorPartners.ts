@@ -12,11 +12,13 @@ export interface PartnerLink {
   /** Vyasa has checked their licence. */
   verified: boolean;
   /** They have opened their dashboard (else: send the login link again). */
-  opened: boolean; partnerId: number | null; partnerStatus: string | null;
+  opened: boolean;
+  /** Has a password of their own (else the resend is a new one-tap login link). */
+  passwordSet?: boolean; partnerId: number | null; partnerStatus: string | null;
   address: string; homeService: boolean; inviteLink: string; createdAt: string; linkedAt: string | null;
 }
-export interface FoundPartner { id: number; name: string; place: string; homeService: boolean; verified: boolean; linkStatus: string | null }
-export interface FoundDoctor { id: number; name: string; specialty: string; degrees: string; clinic: string; city: string; linkStatus: string | null }
+export interface FoundPartner { id: number; name: string; place: string; homeService: boolean; verified: boolean; linkStatus: string | null; nearby?: boolean }
+export interface FoundDoctor { id: number; name: string; specialty: string; degrees: string; clinic: string; city: string; linkStatus: string | null; nearby?: boolean }
 /** A doctor a pharmacy / lab works with, as it needs them. */
 export interface LinkedDoctor {
   id: number; name: string; specialty: string; degrees: string; phone: string; email: string; experience: number | null; languages: string; bio: string;

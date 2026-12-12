@@ -130,7 +130,7 @@ export default function PartnerLayout() {
     ...(lab ? [{ to: '/partner/tests', label: 'Tests & prices', Icon: FlaskConical }]
       : [{ to: '/partner/billing', label: 'Billing', Icon: ReceiptText, locked: !setupDone }, { to: '/partner/stock', label: 'Stock', Icon: Boxes, locked: !setupDone }, { to: '/partner/indents', label: 'Indent', Icon: ClipboardList, locked: !setupDone }]),
     { to: '/partner/analytics', label: 'Analytics', Icon: BarChart3, locked: !setupDone },
-    ...(!setupDone || !verified ? [{ to: '/partner/setup', label: verified ? 'Finish setup' : 'Get verified', Icon: ShieldCheck }] : []),
+    { to: '/partner/setup', label: !setupDone ? 'Finish setup' : !verified ? 'Get verified' : 'Password & licence', Icon: ShieldCheck },
     { to: '/partner/profile', label: 'Profile', Icon: Store },
     { to: '/partner/invite', label: 'Invite', Icon: Gift },
   ];
