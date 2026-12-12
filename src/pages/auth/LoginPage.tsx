@@ -188,7 +188,7 @@ export default function LoginPage() {
     const dest = role === 'receptionist' ? '/app/reception'
       : role === 'pharmacist'  ? '/app/pharmacy'
       : role === 'billing'     ? '/app/billing'
-      : role === 'labtech'     ? '/app/lab'
+      : role === 'labtech'     ? '/app/labtech'
       : role === 'nurse'       ? '/app/dashboard'
       : role === 'superadmin'  ? '/crm'
       : '/app/dashboard';

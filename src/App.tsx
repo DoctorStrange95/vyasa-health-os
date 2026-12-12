@@ -65,6 +65,7 @@ const ReferralsPage = lazyPage(() => import('@/pages/doctor/ReferralsPage'));
 const ClinicPartnersPage = lazyPage(() => import('@/pages/doctor/ClinicPartnersPage'));
 const TeamPage = lazyPage(() => import('@/pages/doctor/TeamPage'));
 const PartnersPage = lazyPage(() => import('@/pages/doctor/PartnersPage'));
+const LabTestsPage = lazyPage(() => import('@/pages/lab/LabTestsPage'));
 const AnalyticsPage = lazyPage(() => import('@/pages/doctor/AnalyticsPage'));
 const ProfilePage = lazyPage(() => import('@/pages/shared/ProfilePage'));
 const FeedbackPage = lazyPage(() => import('@/pages/shared/FeedbackPage'));
@@ -372,8 +373,8 @@ export default function App() {
             <Route path="inventory" element={<Suspense fallback={<Spinner />}><ClinicPartnersPage /></Suspense>} />
 
             {/* Lab */}
-            <Route path="labtech" element={<Suspense fallback={<Spinner />}><ClinicPartnersPage /></Suspense>} />
-            <Route path="results" element={<Suspense fallback={<Spinner />}><ClinicPartnersPage /></Suspense>} />
+            <Route path="labtech" element={<Suspense fallback={<Spinner />}><LabTestsPage /></Suspense>} />
+            <Route path="results" element={<Suspense fallback={<Spinner />}><LabTestsPage /></Suspense>} />
 
             {/* Org staff management */}
             <Route path="org/staff" element={<Suspense fallback={<Spinner />}><StaffManagementPage /></Suspense>} />
