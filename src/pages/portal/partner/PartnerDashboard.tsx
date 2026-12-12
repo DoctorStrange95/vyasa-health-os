@@ -5,7 +5,7 @@ import { daysLeft, isLow, stockApi, type StockItem } from '@/lib/stock';
 import { usePartner } from '@/lib/partnerContext';
 import { FULFIL_LABEL, ORDER_OPEN, type PartnerOrder } from '@/lib/portal';
 import { cn, localDate } from '@/lib/utils';
-import { DoctorRequests } from '@/components/partners/DoctorRequests';
+import { partnerLinksApi } from '@/lib/doctorPartners';
 
 const ago = (d: string) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 60000));
@@ -58,7 +58,7 @@ export default function PartnerDashboard() {
         <p className="text-sm text-slate-500">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       </div>
 
-      <DoctorRequests lab={lab} />
+      <DoctorAsks />
 
       {account.approvalStatus === 'pending' && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex gap-3 text-sm text-amber-900">
@@ -146,5 +146,22 @@ export default function PartnerDashboard() {
         </section>
       )}
     </div>
+  );
+}
+
+/** Doctors asking to work with this pharmacy / lab — a reminder; the full list lives under Doctors. */
+function DoctorAsks() {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    partnerLinksApi.list().then(l => { if (alive) setN(l.filter(x => x.status === 'requested').length); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  if (!n) return null;
+  return (
+    <Link to="/partner/doctors" className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 flex items-center gap-3 text-sm text-indigo-900 hover:bg-indigo-100">
+      <span className="flex-1"><b>{n} doctor{n === 1 ? '' : 's'}</b> want{n === 1 ? 's' : ''} to work with you</span>
+      <span className="font-semibold inline-flex items-center gap-1">Review <ChevronRight className="w-4 h-4" /></span>
+    </Link>
   );
 }

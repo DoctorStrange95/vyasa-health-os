@@ -17,6 +17,13 @@ export interface PartnerLink {
 }
 export interface FoundPartner { id: number; name: string; place: string; homeService: boolean; verified: boolean; linkStatus: string | null }
 export interface FoundDoctor { id: number; name: string; specialty: string; degrees: string; clinic: string; city: string; linkStatus: string | null }
+/** A doctor a pharmacy / lab works with, as it needs them. */
+export interface LinkedDoctor {
+  id: number; name: string; specialty: string; degrees: string; phone: string; email: string; experience: number | null; languages: string; bio: string;
+  photoUrl: string; fee: number | null; teleFee: number | null; video: boolean; phoneConsult: boolean;
+  slug: string; publicUrl: string; bookable: boolean;
+  clinics: { id: string; name: string; address: string; phone: string; fee: number | null; timings: string; days: string[] }[];
+}
 export interface SentOrder {
   id: string; kind: PartnerKind; status: string; visitId: string; visitDate: string; partnerName: string; patientName: string;
   fulfilment: string; items: number; price: number | null; note: string; slot: string; hasReport: boolean;
@@ -69,6 +76,10 @@ export const partnerLinksApi = {
   answer: (id: number, accept: boolean) => api.post<{ ok: boolean }>(`/portal/partner-links/${id}/${accept ? 'accept' : 'decline'}`, {}),
   doctors: (q: string) => api.get<{ near: string; results: FoundDoctor[] }>(`/portal/partner-links/doctors?q=${encodeURIComponent(q)}`),
   ask: (doctorId: number) => api.post<{ ok: boolean; linked: boolean }>('/portal/partner-links/ask', { doctorId }),
+  doctor: (linkId: number) => api.get<LinkedDoctor>(`/portal/partner-links/${linkId}/doctor`),
+  slots: (slug: string, clinicId: string) => api.get<{ days: { date: string; slots: string[] }[] }>(`/public/doctor/${encodeURIComponent(slug)}/slots?days=14${clinicId ? `&clinic_id=${encodeURIComponent(clinicId)}` : ''}`),
+  book: (linkId: number, b: { patient_name: string; patient_phone: string; patient_age?: number; patient_gender?: string; reason?: string; preferred_date: string; preferred_time: string; clinic_id?: string; consultation_type?: 'offline' | 'video' }) =>
+    api.post<{ ok: boolean; id: number }>(`/portal/partner-links/${linkId}/book`, b),
   setup: (b: { password?: string; licenceNo?: string; nablNo?: string; licenceFile?: { name: string; data: string } }) => api.post<{ ok: boolean }>('/portal/partner-links/setup', b),
 };
 

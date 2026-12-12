@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Handshake, Loader2, Plus, Search, Stethoscope } from 'lucide-react';
 import { partnerLinksApi, type DoctorLinkRequest, type FoundDoctor } from '@/lib/doctorPartners';
+import { DoctorCard } from './DoctorCard';
 
 /**
  * For a pharmacy / lab: doctors asking to send prescriptions or tests, the
@@ -42,16 +43,16 @@ export function DoctorRequests({ lab, openFind = false }: { lab: boolean; /** St
           <button type="button" className="btn-secondary btn-sm" disabled={busy === r.id} onClick={() => { void answer(r.id, false); }}>Decline</button>
         </div>
       ))}
-      {(linked.length > 0 || asked.length > 0) && (
+      {asked.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {linked.map(l => (
-            <span key={l.id} className="text-xs font-semibold rounded-full bg-white border border-indigo-100 text-indigo-900 px-2.5 py-1">
-              {l.doctorName}{l.clinic ? ` · ${l.clinic}` : ''} · {l.orders} {lab ? 'order' : 'prescription'}{l.orders === 1 ? '' : 's'}
-            </span>
-          ))}
           {asked.map(l => (
             <span key={l.id} className="text-xs font-semibold rounded-full bg-white border border-amber-200 text-amber-800 px-2.5 py-1">{l.doctorName} · waiting for them to accept</span>
           ))}
+        </div>
+      )}
+      {linked.length > 0 && (
+        <div className="grid lg:grid-cols-2 gap-3">
+          {linked.map(l => <DoctorCard key={l.id} link={l} />)}
         </div>
       )}
       {!requests.length && !linked.length && !asked.length && !finding && (
