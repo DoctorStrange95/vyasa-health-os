@@ -3,6 +3,8 @@ import { onRealtime } from '@/lib/socket';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { practiceLabel } from '@/lib/practiceLabel';
+import { usePadStore } from '@/store/usePadStore';
 import { cn } from '@/lib/utils';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
@@ -36,6 +38,7 @@ interface TopbarProps {
 
 export function Topbar({ title, subtitle }: TopbarProps) {
   const { user, isDemo } = useAuthStore();
+  const clinicNames = usePadStore(st => st.clinics).map(c => c.name);
   const { alerts, toggleMobileSidebar, refreshAppointments, patients } = useAppStore();
   const navigate = useNavigate();
   const { syncing, sync } = useSyncNow();
@@ -462,8 +465,8 @@ export function Topbar({ title, subtitle }: TopbarProps) {
           </div>
           <div className="hidden md:block">
             <div className="text-sm font-semibold text-slate-800 leading-tight">{user?.name}</div>
-            <div className="text-[11px] text-slate-400 capitalize">
-              {user?.role === 'clinic_admin' ? 'Solo Practice' : user?.role === 'clinic_manager' ? 'Clinic Manager' : user?.role}
+            <div className="text-[11px] text-slate-400">
+              {practiceLabel(user?.role, { specialty: user?.specialty, clinicNames })}
             </div>
           </div>
         </Link>

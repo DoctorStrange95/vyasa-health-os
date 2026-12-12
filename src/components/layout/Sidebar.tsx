@@ -4,12 +4,14 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Users, UserPlus, Pill, FlaskConical, Bell, LogOut, FileText, ListOrdered, Network, User, Activity, ClipboardList, Package, TestTube, DollarSign, Receipt, UserCheck, BedDouble, BarChart3, ScrollText, Settings2, CalendarDays, ClipboardCheck, ShieldCheck, MessageSquare, Building2, HelpCircle, ChevronDown, Menu, X, ArrowRightLeft, Zap, Contact, Gift,
+  MapPin, LayoutDashboard, Users, UserPlus, Pill, FlaskConical, Bell, LogOut, FileText, ListOrdered, Network, User, Activity, ClipboardList, Package, TestTube, DollarSign, Receipt, UserCheck, BedDouble, BarChart3, ScrollText, Settings2, CalendarDays, ClipboardCheck, ShieldCheck, MessageSquare, Building2, HelpCircle, ChevronDown, Menu, X, ArrowRightLeft, Zap, Contact, Gift,
 } from 'lucide-react';
 import type { Role } from '@/types';
 import { PaywallModal } from '@/components/PaywallModal';
 import { useAppSettings } from '@/hooks/useAppSettings';
 import { freeUntilShort } from '@/lib/appSettings';
+import { practiceLabel } from '@/lib/practiceLabel';
+import { usePadStore } from '@/store/usePadStore';
 
 interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
@@ -20,6 +22,8 @@ interface NavItem {
 interface NavGroup {
   label: string;
   items: NavItem[];
+  /** Part of Vyasa Pro: a small PRO tag beside the heading (free during prelaunch). */
+  pro?: boolean;
 }
 
 // ─── Navigation groups by role ────────────────────────────────────────────────
@@ -43,12 +47,20 @@ const CLINIC_ADMIN_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: 'More',
+    // Everything for running a clinic, in one place.
+    label: 'My Clinic',
+    pro: true,
     items: [
-      { icon: DollarSign,      label: 'Billing',          to: '/app/billing' },
-      { icon: BarChart3,       label: 'Analytics',        to: '/app/analytics' },
       { icon: UserCheck,       label: 'My Team',          to: '/app/team' },
       { icon: Building2,       label: 'Pharmacy & Lab',   to: '/app/clinic-partners' },
+      { icon: DollarSign,      label: 'Billing',          to: '/app/billing' },
+      { icon: MapPin,          label: 'Clinics & branches', to: '/app/settings?tab=clinics' },
+    ],
+  },
+  {
+    label: 'More',
+    items: [
+      { icon: BarChart3,       label: 'Analytics',        to: '/app/analytics' },
       { icon: Settings2,       label: 'Settings',         to: '/app/settings' },
     ],
   },
@@ -65,7 +77,8 @@ const CLINIC_MANAGER_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: 'Operations',
+    label: 'My Clinic',
+    pro: true,
     items: [
       { icon: UserCheck,       label: 'My Team',          to: '/app/team' },
       { icon: Building2,       label: 'Pharmacy & Lab',   to: '/app/clinic-partners' },
@@ -193,18 +206,6 @@ function navGroupsFor(role: Role): NavGroup[] {
   }
 }
 
-function roleSubtitle(role: Role, specialty?: string): string {
-  if (role === 'clinic_admin')   return specialty ? 'Solo Practice' : 'Solo Practice';
-  if (role === 'clinic_manager') return 'Clinic Manager';
-  if (role === 'doctor')         return specialty ?? 'Doctor';
-  if (role === 'nurse')          return 'Nurse';
-  if (role === 'receptionist')   return 'Receptionist';
-  if (role === 'pharmacist')     return 'Pharmacist';
-  if (role === 'labtech')        return 'Lab Technician';
-  if (role === 'billing')        return 'Billing';
-  if (role === 'superadmin')     return 'Super Admin';
-  return role;
-}
 
 export function Sidebar() {
   const { user, logout, proUntil } = useAuthStore();
@@ -213,6 +214,7 @@ export function Sidebar() {
   const { proPaymentsEnabled, freeUntil } = useAppSettings();
   const { alerts, openQuickRegister, mobileSidebarOpen, closeMobileSidebar, sidebarCollapsed, toggleSidebar } = useAppStore();
   const location = useLocation();
+  const clinicNames = usePadStore(st => st.clinics).map(c => c.name);
   const navigate = useNavigate();
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -225,6 +227,7 @@ export function Sidebar() {
 
   const isActive = (to: string) => {
     if (to.includes('?')) return (location.pathname + location.search) === to;
+    if (to === '/app/settings' && location.search.includes('tab=clinics')) return false;
     return location.pathname === to || location.pathname.startsWith(to + '/');
   };
 
@@ -277,7 +280,7 @@ export function Sidebar() {
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold text-slate-900 truncate">{user.name}</div>
-              <div className="text-[11px] text-slate-500 truncate">{roleSubtitle(user.role, user.specialty)}</div>
+              <div className="text-[11px] text-slate-500 truncate">{practiceLabel(user.role, { specialty: user.specialty, clinicNames })}</div>
             </div>
             <ChevronDown className={cn('w-3.5 h-3.5 text-slate-400 transition-transform flex-shrink-0', profileOpen && 'rotate-180')} />
           </button>
@@ -302,8 +305,14 @@ export function Sidebar() {
           {groups.map(group => (
             <div key={group.label}>
               {!sidebarCollapsed && (
-                <div className="px-2 mb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider lg:block hidden">
+                <div className={cn('px-2 mb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider items-center gap-1.5', group.pro ? 'flex' : 'lg:flex hidden')}>
                   {group.label}
+                  {group.pro && (
+                    <Link to="/app/plans" onClick={closeMobileSidebar} title={`Part of Vyasa Pro — free for you until ${freeUntilShort(freeUntil)}`}
+                      className="rounded px-1.5 py-px text-[9px] font-extrabold tracking-wide bg-gradient-to-r from-amber-400 to-orange-400 text-white hover:opacity-90">
+                      PRO
+                    </Link>
+                  )}
                 </div>
               )}
               <div className="space-y-0.5">

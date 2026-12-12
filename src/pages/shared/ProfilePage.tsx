@@ -26,7 +26,7 @@ const INDIAN_STATES = [
 ];
 
 const ROLE_LABELS: Record<string, string> = {
-  clinic_admin: 'Solo Practice Doctor',
+  clinic_admin: 'Doctor',
   doctor: 'Doctor',
   nurse: 'Nurse',
   pharmacist: 'Pharmacist',

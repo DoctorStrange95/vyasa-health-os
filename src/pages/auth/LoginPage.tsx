@@ -26,14 +26,14 @@ const STATES = [
   'Uttarakhand','West Bengal',
 ];
 
-type SignInAs = 'patient' | 'solo' | 'clinic' | 'pharmacy' | 'lab';
+type SignInAs = 'patient' | 'solo' | 'pharmacy' | 'lab';
 
 // Who is signing in. The account itself decides where they land; this choice
 // sets the hints, the sign-up link and whether Google sign-in is offered.
 const SIGN_IN_AS: { key: SignInAs; Icon: typeof Stethoscope; title: string; desc: string; placeholder: string; register: string; registerLabel: string }[] = [
   { key: 'patient',  Icon: HeartPulse,  title: 'Patient',           desc: 'Book & consult',          placeholder: 'you@gmail.com',       register: '/signup/patient',  registerLabel: 'Create patient account' },
-  { key: 'solo',     Icon: Stethoscope, title: 'Doctor',            desc: 'Your practice',           placeholder: 'doctor@clinic.com',   register: '/register',        registerLabel: 'Create doctor account' },
-  { key: 'clinic',   Icon: Building2,   title: 'Clinic / Hospital', desc: 'Manager & staff',         placeholder: 'name@yourclinic.com', register: '/org-register',    registerLabel: 'Register clinic / hospital' },
+  // One sign-in for everyone who works in care: doctors, clinic managers and staff.
+  { key: 'solo',     Icon: Stethoscope, title: 'Doctor or clinic team', desc: 'Doctors, managers & staff', placeholder: 'doctor@clinic.com', register: '/register', registerLabel: 'Create doctor account' },
   { key: 'pharmacy', Icon: Pill,        title: 'Pharmacy',          desc: 'Medicine orders',         placeholder: 'store@pharmacy.com',  register: '/signup/pharmacy', registerLabel: 'Register your pharmacy' },
   { key: 'lab',      Icon: FlaskConical, title: 'Lab',              desc: 'Tests & reports',         placeholder: 'contact@lab.com',     register: '/signup/lab',      registerLabel: 'Register your lab' },
 ];
@@ -122,10 +122,10 @@ export default function LoginPage() {
   // Who is signing in — changes hints, Google sign-in and the register link
   const [signInAs, setSignInAs] = useState<SignInAs>(() => {
     const as = params.get('as');
-    return SIGN_IN_AS.some(x => x.key === as) ? (as as SignInAs) : 'solo';
+    return SIGN_IN_AS.some(x => x.key === as) ? (as as SignInAs) : 'solo'; // old ?as=clinic links land here too
   });
   const current = SIGN_IN_AS.find(x => x.key === signInAs)!;
-  const staffSide = signInAs === 'solo' || signInAs === 'clinic';
+  const staffSide = signInAs === 'solo';
 
   // Login form
   const [email, setEmail] = useState('');
@@ -391,7 +391,7 @@ export default function LoginPage() {
 
             {/* Portal selector */}
             <p style={{ fontSize: 12, fontWeight: 600, color: '#6b7280', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.4px' }}>I want to sign in as</p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 20 }} role="radiogroup" aria-label="Sign in as">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 20 }} role="radiogroup" aria-label="Sign in as">
               {SIGN_IN_AS.map(({ key, Icon, title, desc }) => (
                 <button
                   key={key} type="button" role="radio" aria-checked={signInAs === key}
@@ -521,6 +521,13 @@ export default function LoginPage() {
               {registerLabel} <ChevronRight size={14} />
             </Link>
           </div>
+          {staffSide && (
+            <div style={{ marginTop: 8, padding: '0 6px', fontSize: 12, color: '#6b7280', lineHeight: 1.6 }}>
+              Run a clinic or hospital but don't see patients yourself?{' '}
+              <Link to="/org-register" style={{ color: '#0d9488', fontWeight: 700, textDecoration: 'none' }}>Register your clinic / hospital</Link>
+              <br />Nurse, reception, pharmacist or lab staff? Ask your clinic for an invite link.
+            </div>
+          )}
 
           {/* ── TRY DEMO ── */}
           <div className="lp-card" style={{ marginTop: 10, padding: '16px 22px' }}>

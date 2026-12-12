@@ -244,7 +244,7 @@ export default function AnalyticsPage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">My Clinic Analytics</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{user?.name} · {user?.hospital ?? 'Solo Practice'}</p>
+          <p className="text-sm text-slate-500 mt-0.5">{user?.name} · {user?.hospital ?? 'Your practice'}</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap justify-end">
           {clinics.length > 0 && (
