@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, ChevronDown, Clock, FlaskConical, Home, Loader2, LocateFixed, MapPin, Search } from 'lucide-react';
+import { Check, ChevronDown, Clock, FlaskConical, Home, Loader2, LocateFixed, MapPin, PenLine, Plus, Search, X } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { ComingSoon } from './ComingSoon';
 import { cn } from '@/lib/utils';
 import { FULFIL_LABEL, ORDERS_CHANGED, ordersApi, portalApi, type Fulfilment, type LabWithTests, type PatientProfile } from '@/lib/portal';
 
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+const MAX_LABS = 3;
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** A rough look-up of a written test in a lab's list (the server does the real match). */
+function listPrice(l: LabWithTests, test: string): number | null {
+  const w = norm(test);
+  if (w.length < 2) return null;
+  const hit = l.tests.find(t => { const n = norm(t.name); return n === w || (w.length >= 3 && n.length >= 3 && (n.includes(w) || w.includes(n))); });
+  return hit ? hit.price : null;
+}
 
 /** The card on the patient's home / orders page that opens "Book lab tests". */
 export function BookTestsCard({ className }: { className?: string }) {
@@ -29,7 +38,8 @@ export function BookTestsCard({ className }: { className?: string }) {
 /**
  * Tests the patient chooses themselves: nearby labs with their test lists and
  * prices, tick the tests at one lab, say who it's for and how (visit / home
- * collection), and book. The lab confirms; it's tracked in Orders.
+ * collection), and book. Or write any tests needed and send them to up to 3
+ * labs, who reply with prices. The lab confirms; it's tracked in Orders.
  */
 export function BookTests({ onClose }: { onClose: () => void }) {
   const [where, setWhere] = useState<{ lat?: number; lng?: number; city?: string; pincode?: string }>({});
@@ -43,6 +53,11 @@ export function BookTests({ onClose }: { onClose: () => void }) {
   const [labId, setLabId] = useState<number | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const [step, setStep] = useState<'pick' | 'details'>('pick');
+  // 'list': tick tests from one lab's price list · 'write': any tests, sent to up to 3 labs for quotes.
+  const [mode, setMode] = useState<'list' | 'write'>('list');
+  const [written, setWritten] = useState<string[]>([]);
+  const [draft, setDraft] = useState('');
+  const [picks, setPicks] = useState<number[]>([]);
   const [profiles, setProfiles] = useState<PatientProfile[]>([]);
   const [profileId, setProfileId] = useState('');
   const [accountPhone, setAccountPhone] = useState('');
@@ -51,7 +66,7 @@ export function BookTests({ onClose }: { onClose: () => void }) {
   const [phone, setPhone] = useState('');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
-  const [done, setDone] = useState('');
+  const [done, setDone] = useState<string[]>([]);
   const [error, setError] = useState('');
 
   const search = useCallback(async (w: typeof where) => {
@@ -108,21 +123,47 @@ export function BookTests({ onClose }: { onClose: () => void }) {
     });
   }
 
+  function addWritten() {
+    const parts = draft.split(/[,;\n]+/).map(t => t.replace(/\s+/g, ' ').trim()).filter(t => t.length >= 2);
+    if (!parts.length) return;
+    setWritten(xs => [...xs, ...parts.filter(t => !xs.some(x => x.toLowerCase() === t.toLowerCase()))].slice(0, 30));
+    setDraft(''); setError('');
+  }
+  const pickedLabs = (labs ?? []).filter(l => picks.includes(l.id));
+  function togglePick(l: LabWithTests) {
+    setError('');
+    setPicks(xs => (xs.includes(l.id) ? xs.filter(x => x !== l.id) : xs.length >= MAX_LABS ? xs : [...xs, l.id]));
+  }
+  const homeOk = mode === 'write' ? pickedLabs.length > 0 && pickedLabs.every(l => l.homeService) : !!lab?.homeService;
+  const ready = mode === 'write' ? written.length > 0 && picks.length > 0 : !!lab && chosen.length > 0;
+
   const atHome = fulfilment === 'home_collection';
+  async function sendWritten() {
+    if (!/^\d{10}$/.test(phone)) { setError('Enter a 10-digit mobile number'); return; }
+    if (atHome && address.trim().length < 8) { setError('Enter the full address, with landmark and pincode'); return; }
+    setSending(true); setError('');
+    try {
+      await ordersApi.askTests({ partnerIds: picks, tests: written, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), profileId: profileId || undefined });
+      setDone(pickedLabs.map(l => l.name));
+      window.dispatchEvent(new Event(ORDERS_CHANGED));
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not send'); }
+    finally { setSending(false); }
+  }
   async function book() {
+    if (mode === 'write') { await sendWritten(); return; }
     if (!lab || !chosen.length) return;
     if (!/^\d{10}$/.test(phone)) { setError('Enter a 10-digit mobile number'); return; }
     if (atHome && address.trim().length < 8) { setError('Enter the full address, with landmark and pincode'); return; }
     setSending(true); setError('');
     try {
       await ordersApi.bookTests({ partnerId: lab.id, tests: chosen, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), profileId: profileId || undefined });
-      setDone(lab.name);
+      setDone([lab.name]);
       window.dispatchEvent(new Event(ORDERS_CHANGED));
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not book'); }
     finally { setSending(false); }
   }
 
-  const footer = done
+  const footer = done.length
     ? <>
         <button type="button" className="btn-secondary" onClick={onClose}>Done</button>
         <Link to="/patient/orders" className="btn-primary" onClick={onClose}>Track in Orders</Link>
@@ -131,27 +172,57 @@ export function BookTests({ onClose }: { onClose: () => void }) {
       ? <>
           <button type="button" className="btn-secondary" onClick={() => { setStep('pick'); setError(''); }}>Back</button>
           <button type="button" className="btn-primary" disabled={sending} onClick={() => { void book(); }}>
-            {sending && <Loader2 className="w-4 h-4 animate-spin" />} Book at {lab?.name}
+            {sending && <Loader2 className="w-4 h-4 animate-spin" />} {mode === 'write' ? `Send to ${picks.length} lab${picks.length === 1 ? '' : 's'}` : `Book at ${lab?.name}`}
           </button>
         </>
       : <>
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn-primary" disabled={!lab || !chosen.length}
-            onClick={() => { if (lab && !lab.homeService) setFulfilment('visit'); setStep('details'); setError(''); }}>
-            {chosen.length ? `Next · ${chosen.length} test${chosen.length === 1 ? '' : 's'} · ${rupees(total)}` : 'Choose tests'}
+          <button type="button" className="btn-primary" disabled={!ready}
+            onClick={() => { if (!homeOk) setFulfilment('visit'); setStep('details'); setError(''); }}>
+            {mode === 'write'
+              ? (!written.length ? 'Write your tests' : !picks.length ? 'Choose labs' : `Next · ${picks.length} lab${picks.length === 1 ? '' : 's'}`)
+              : chosen.length ? `Next · ${chosen.length} test${chosen.length === 1 ? '' : 's'} · ${rupees(total)}` : 'Choose tests'}
           </button>
         </>;
 
   return (
-    <Modal open onClose={onClose} size="lg" title={done ? 'Booked' : 'Book lab tests'} footer={footer}>
-      {done ? (
+    <Modal open onClose={onClose} size="lg" title={done.length ? (mode === 'write' ? 'Sent' : 'Booked') : 'Book lab tests'} footer={footer}>
+      {done.length ? (
         <div className="text-center py-6 space-y-2">
           <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto"><Check className="w-6 h-6" /></div>
-          <div className="font-bold text-slate-900">Booked at {done}</div>
-          <p className="text-sm text-slate-600">They'll confirm the price{atHome ? ' and a time to collect the sample' : ''}. You'll find it under Orders, and by email.</p>
+          <div className="font-bold text-slate-900">{mode === 'write' ? `Sent to ${done.join(', ')}` : `Booked at ${done[0]}`}</div>
+          <p className="text-sm text-slate-600">{done.length > 1
+            ? 'Each lab replies with its price. Compare them in Orders and confirm the one you like — the others close by themselves.'
+            : `They'll confirm the price${atHome ? ' and a time to collect the sample' : ''}. You'll find it under Orders, and by email.`}</p>
         </div>
       ) : step === 'pick' ? (
         <div className="space-y-3">
+          <div className="flex rounded-xl bg-slate-100 p-1">
+            {([['list', 'Choose from a lab’s list', FlaskConical], ['write', 'Write the tests you need', PenLine]] as const).map(([m, label, Icon]) => (
+              <button key={m} type="button" onClick={() => { setMode(m); setError(''); }} aria-pressed={mode === m}
+                className={cn('flex-1 rounded-lg px-2 py-2 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5', mode === m ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500')}>
+                <Icon className="w-4 h-4 flex-none" /> {label}
+              </button>
+            ))}
+          </div>
+          {mode === 'write' && (
+            <div className="space-y-2">
+              <form className="flex gap-2" onSubmit={e => { e.preventDefault(); addWritten(); }}>
+                <input className="input !py-2 text-sm" placeholder="e.g. Vitamin D, HbA1c, Lipid profile" aria-label="Write a test" value={draft} onChange={e => setDraft(e.target.value)} />
+                <button type="submit" className="btn-secondary btn-sm flex-none" disabled={draft.trim().length < 2}><Plus className="w-4 h-4" /> Add</button>
+              </form>
+              {written.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {written.map(t => (
+                    <span key={t} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-900 text-sm pl-2.5 pr-1 py-0.5">
+                      {t}
+                      <button type="button" className="p-0.5 rounded-full hover:bg-indigo-100" aria-label={`Remove ${t}`} onClick={() => setWritten(xs => xs.filter(x => x !== t))}><X className="w-3.5 h-3.5" /></button>
+                    </span>
+                  ))}
+                </div>
+              ) : <p className="text-xs text-slate-500">Write each test (or several, separated by commas) and tap Add. Then choose up to {MAX_LABS} labs — each replies with its price.</p>}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-secondary btn-sm" onClick={useMyLocation} disabled={locating}>
               {locating ? <Loader2 className="w-4 h-4 animate-spin" /> : <LocateFixed className="w-4 h-4" />} Near my location
@@ -161,10 +232,12 @@ export function BookTests({ onClose }: { onClose: () => void }) {
               <button type="submit" className="btn-secondary btn-sm" disabled={!cityInput.trim()}>Search</button>
             </form>
           </div>
-          <label className="relative block">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input className="input !pl-9 !py-2 text-sm" placeholder="Find a test — e.g. CBC, thyroid, sugar" aria-label="Find a test" value={q} onChange={e => setQ(e.target.value)} />
-          </label>
+          {mode === 'list' && (
+            <label className="relative block">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input className="input !pl-9 !py-2 text-sm" placeholder="Find a test — e.g. CBC, thyroid, sugar" aria-label="Find a test" value={q} onChange={e => setQ(e.target.value)} />
+            </label>
+          )}
 
           {(loading || labs === null) && <div className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
           {!loading && labs && labs.length === 0 && (
@@ -176,9 +249,41 @@ export function BookTests({ onClose }: { onClose: () => void }) {
           {!loading && labs && labs.length > 0 && labs[0].far && (
             <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No lab on Vyasa near you yet — these are the nearest ones. Check they can serve you before booking.</p>
           )}
-          {!loading && labs && labs.length > 0 && shown.length === 0 && <p className="text-sm text-slate-500 py-2">No lab here lists “{q.trim()}”. Try another name.</p>}
+          {mode === 'list' && !loading && labs && labs.length > 0 && shown.length === 0 && <p className="text-sm text-slate-500 py-2">No lab here lists “{q.trim()}”. Try another name.</p>}
 
-          <div className="space-y-2">
+          {mode === 'write' && !loading && labs && labs.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-slate-600">Choose up to {MAX_LABS} labs to compare prices</div>
+              {labs.map(l => {
+                const on = picks.includes(l.id);
+                const full = !on && picks.length >= MAX_LABS;
+                const known = written.map(t => listPrice(l, t));
+                const have = known.filter(p => p != null).length;
+                const sum = known.reduce<number>((a, p) => a + (p ?? 0), 0);
+                return (
+                  <button key={l.id} type="button" onClick={() => togglePick(l)} aria-pressed={on} disabled={full}
+                    className={cn('w-full text-left rounded-xl border p-3 flex items-start gap-2.5 disabled:opacity-50', on ? 'border-teal-500 bg-teal-50/60 ring-1 ring-teal-400' : 'border-slate-200 hover:border-teal-400')}>
+                    <span className={cn('mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center flex-none', on ? 'bg-teal-600 border-teal-600 text-white' : 'border-slate-300 bg-white')}>{on && <Check className="w-3.5 h-3.5" />}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-x-1.5 font-semibold text-slate-900">
+                        <span className="break-words">{l.name}</span>
+                        {l.verified ? <span className="text-[10px] font-semibold text-emerald-700">✓ Verified</span>
+                          : <span className="text-[10px] font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5">Unverified</span>}
+                      </span>
+                      <span className="block text-xs text-slate-500 truncate">{[l.address, l.city].filter(Boolean).join(', ')}</span>
+                      <span className="block text-xs">
+                        {l.homeService && <span className="font-semibold text-emerald-700 mr-2">Home collection</span>}
+                        {written.length > 0 && <span className="text-slate-600">{have ? `${have} of ${written.length} on their list · ${rupees(sum)}${have < written.length ? ' + rest on quote' : ''}` : 'Price on quote'}</span>}
+                      </span>
+                    </span>
+                    {l.km != null && <span className="text-sm font-bold text-slate-800 flex-none">{l.km} km</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className={cn('space-y-2', mode === 'write' && 'hidden')}>
             {shown.map(l => {
               const expanded = openLab === l.id || !!term;
               const mine = labId === l.id;
@@ -237,8 +342,15 @@ export function BookTests({ onClose }: { onClose: () => void }) {
             })}
           </div>
         </div>
-      ) : lab && (
+      ) : (mode === 'write' ? pickedLabs.length > 0 : !!lab) && (
         <div className="space-y-4">
+          {mode === 'write' ? (
+            <div className="rounded-xl border border-teal-300 bg-teal-50/50 p-3 space-y-1.5">
+              <div className="text-xs font-semibold text-teal-800">{pickedLabs.length > 1 ? `Asking ${pickedLabs.length} labs for prices` : 'Asking for a price'}</div>
+              {pickedLabs.map(l => <div key={l.id} className="text-sm"><b>{l.name}</b> <span className="text-xs text-slate-600">· {[l.address, l.city].filter(Boolean).join(', ')}</span></div>)}
+              <div className="flex flex-wrap gap-1.5 pt-1">{written.map(t => <span key={t} className="text-xs rounded-full bg-white border border-teal-200 px-2 py-0.5">{t}</span>)}</div>
+            </div>
+          ) : lab && (
           <div className="rounded-xl border border-teal-300 bg-teal-50/50 p-3">
             <div className="font-semibold text-slate-900">{lab.name}</div>
             <div className="text-xs text-slate-600 truncate">{[lab.address, lab.city].filter(Boolean).join(', ')}</div>
@@ -249,6 +361,7 @@ export function BookTests({ onClose }: { onClose: () => void }) {
             </ul>
             <div className="mt-1.5 pt-1.5 border-t border-teal-200 flex justify-between text-sm font-bold"><span>Total (list price)</span><span>{rupees(total)}</span></div>
           </div>
+          )}
           {profiles.length > 1 && (
             <div>
               <span className="label">Who is it for?</span>
@@ -267,12 +380,12 @@ export function BookTests({ onClose }: { onClose: () => void }) {
             <span className="label">How do you want it?</span>
             <div className="grid grid-cols-2 gap-2">
               {(['visit', 'home_collection'] as Fulfilment[]).map(f => {
-                const off = f === 'home_collection' && !lab.homeService;
+                const off = f === 'home_collection' && !homeOk;
                 return (
                   <button key={f} type="button" disabled={off} aria-pressed={fulfilment === f} onClick={() => setFulfilment(f)}
                     className={cn('rounded-xl border p-3 text-sm font-semibold text-left disabled:opacity-40', fulfilment === f ? 'border-teal-500 bg-teal-50 text-teal-900' : 'border-slate-200 text-slate-700')}>
                     {FULFIL_LABEL[f]}
-                    {off && <span className="block text-[11px] font-normal">Not offered here</span>}
+                    {off && <span className="block text-[11px] font-normal">{mode === 'write' && pickedLabs.length > 1 ? 'Not offered by every lab you chose' : 'Not offered here'}</span>}
                   </button>
                 );
               })}
@@ -294,7 +407,7 @@ export function BookTests({ onClose }: { onClose: () => void }) {
               <input id="bt-note" className="input" placeholder="e.g. fasting from 8 pm, best time 7–9 am" value={note} onChange={e => setNote(e.target.value)} />
             </div>
           </div>
-          <p className="text-xs text-slate-500">{lab.name} will see the tests, your name, age and phone{atHome ? ' and address' : ''} — nothing else from your records. You pay them directly.</p>
+          <p className="text-xs text-slate-500">{mode === 'write' ? (pickedLabs.length > 1 ? `These ${pickedLabs.length} labs each` : pickedLabs[0]?.name) : lab?.name} will see the tests, your name, age and phone{atHome ? ' and address' : ''} — nothing else from your records. You pay {mode === 'write' && pickedLabs.length > 1 ? 'only the one you choose' : 'them'}, directly.</p>
         </div>
       )}
       {error && <p className="mt-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}

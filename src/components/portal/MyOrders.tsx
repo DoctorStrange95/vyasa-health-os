@@ -98,7 +98,7 @@ export function MyOrders() {
           <div className="font-semibold text-slate-900 flex items-center gap-1.5">
             <Scale className="w-4 h-4 text-sky-700" /> {lab ? 'Tests' : 'Medicines'} · quotes from {u.length} {many}
           </div>
-          <div className="text-xs text-slate-500">{FULFIL_LABEL[first.fulfilment]} · sent {when(first.createdAt)} · {first.source === 'upload' ? 'your prescription photo' : first.source === 'self' ? 'tests you chose' : `from ${first.doctorName || 'your doctor'}'s prescription`}</div>
+          <div className="text-xs text-slate-500">{FULFIL_LABEL[first.fulfilment]} · sent {when(first.createdAt)} · {first.source === 'upload' ? 'your prescription photo' : first.source === 'self' || first.source === 'written' ? 'tests you chose' : `from ${first.doctorName || 'your doctor'}'s prescription`}</div>
         </div>
         <div className="text-sm text-slate-700">{lab ? first.items.map(i => i.name).join(', ') : first.items.map(medicineLine).join(' · ')}</div>
 
@@ -195,7 +195,7 @@ export function MyOrders() {
             {lab ? <FlaskConical className="w-4 h-4 text-violet-600" /> : <Package className="w-4 h-4 text-teal-600" />}
             {lab ? 'Tests' : 'Medicines'} · {o.partner.name}
           </div>
-          <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · sent {when(o.createdAt)} · {o.source === 'upload' ? 'your prescription photo' : o.source === 'self' ? 'tests you chose' : `from ${o.doctorName || 'your doctor'}'s prescription`}{fromQuotes ? ` · chosen from ${fromQuotes} quotes` : ''}</div>
+          <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · sent {when(o.createdAt)} · {o.source === 'upload' ? 'your prescription photo' : o.source === 'self' || o.source === 'written' ? 'tests you chose' : `from ${o.doctorName || 'your doctor'}'s prescription`}{fromQuotes ? ` · chosen from ${fromQuotes} quotes` : ''}</div>
         </div>
         <div className="text-sm text-slate-700">
           {lab ? o.items.map(i => i.name).join(', ') : o.items.map(medicineLine).join(' · ')}

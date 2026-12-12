@@ -244,7 +244,7 @@ export interface PartnerOrder {
   quoteTotal: number | null; partnerNote: string; slot: string; hasReport: boolean; reportName: string;
   /** 'doctor': sent by the doctor with the patient's agreement — no quote to confirm, the doctor follows each step. */
   /** 'self': tests the patient chose from the lab's own list (no prescription). */
-  source?: 'doctor' | 'patient' | 'upload' | 'self';
+  source?: 'doctor' | 'patient' | 'upload' | 'self' | 'written';
   /** The patient uploaded a prescription photo / PDF instead (opened through a short-lived link). */
   hasUpload?: boolean; uploadName?: string;
   /** How and when the patient agreed to the doctor sending it. */
@@ -337,6 +337,9 @@ export const ordersApi = {
   /** Book tests chosen from one lab's list. */
   bookTests: (b: { partnerId: number; tests: string[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string }) =>
     api.post<PartnerOrder>('/portal/orders/tests', b),
+  /** Tests the patient writes, sent to up to 3 labs for quotes. */
+  askTests: (b: { partnerIds: number[]; tests: string[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string }) =>
+    api.post<{ orders: PartnerOrder[] }>('/portal/orders/tests', b),
   /** To one business, or up to 3 at once to compare their quotes. */
   /** Send an uploaded prescription (photo / PDF) to up to 3 nearby pharmacies or labs. */
   upload: (b: { kind: OrderKind; partnerIds: number[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string; file: { name: string; data: string } }) =>

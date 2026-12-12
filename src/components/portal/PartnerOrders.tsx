@@ -170,7 +170,7 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
           <div className="font-semibold text-slate-900">{o.patient.name}
             <span className="text-xs font-normal text-slate-500"> · {[o.patient.age != null ? `${o.patient.age}y` : '', o.patient.sex].filter(Boolean).join(' ')}</span>
           </div>
-          <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · received {when(o.createdAt)} · {o.source === 'upload' ? 'Photo of their prescription' : o.source === 'self' ? 'Chosen by the patient from your list' : `Rx by ${o.doctorName || 'a doctor'}`}</div>
+          <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · received {when(o.createdAt)} · {o.source === 'upload' ? 'Photo of their prescription' : o.source === 'self' ? 'Chosen by the patient from your list' : o.source === 'written' ? 'Tests the patient asked for (no prescription)' : `Rx by ${o.doctorName || 'a doctor'}`}</div>
           {fromDoctor && <div className="mt-1 inline-flex text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-800 px-2 py-0.5">
             From {o.doctorName || 'the doctor'} — the patient agreed {o.consent?.how === 'phone_call' ? 'on a phone call' : o.consent?.how === 'video_call' ? 'on a video call' : 'in the clinic'}{o.consent?.at ? `, ${when(o.consent.at)}` : ''}
           </div>}
