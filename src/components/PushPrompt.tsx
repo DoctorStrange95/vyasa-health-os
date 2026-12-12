@@ -44,9 +44,9 @@ export function PushPrompt({ audience, className = '' }: { audience: Audience; c
   const w = WORDS[audience];
 
   return (
-    <div className={`rounded-2xl border border-teal-200 bg-gradient-to-r from-teal-50 to-white px-4 py-3 flex flex-wrap items-center gap-3 ${className}`} role="region" aria-label="Alerts on this device">
-      <span className="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center flex-none"><BellRing className="w-4.5 h-4.5" /></span>
-      <div className="flex-1 min-w-[200px]">
+    <div className={`rounded-2xl border border-teal-200 bg-gradient-to-r from-teal-50 to-white px-3 py-2 sm:px-4 sm:py-3 flex flex-wrap items-center gap-2 sm:gap-3 ${className}`} role="region" aria-label="Alerts on this device">
+      <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center flex-none"><BellRing className="w-4 h-4" /></span>
+      <div className="flex-1 min-w-0">
         {justOn ? (
           <>
             <div className="text-sm font-bold text-slate-900">Alerts are on for this device ✅</div>
@@ -60,7 +60,7 @@ export function PushPrompt({ audience, className = '' }: { audience: Audience; c
         ) : state === 'denied' ? (
           <>
             <div className="text-sm font-bold text-slate-900">Alerts are blocked on this device</div>
-            <div className="text-xs text-slate-600">Allow notifications for app.vyasaa.com in your browser or phone settings to get them.</div>
+            <div className="text-xs text-slate-600 hidden sm:block">Allow notifications for app.vyasaa.com in your browser or phone settings to get them.</div>
           </>
         ) : (
           <>

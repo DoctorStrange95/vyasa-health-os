@@ -25,6 +25,7 @@ export default function PartnersPage() {
   const [adding, setAdding] = useState<PartnerKind | null>(null);
   const [shared, setShared] = useState<{ name: string; whatsapp: string } | null>(null);
   const [toast, setToast] = useState('');
+  const [kind, setKind] = useState<PartnerKind>('pharmacy');
   const load = useCallback(() => {
     doctorPartnersApi.load().then(d => { setData(d); setError(''); }).catch(e => setError(e instanceof Error ? e.message : 'Could not load'));
   }, []);
@@ -44,7 +45,8 @@ export default function PartnersPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title flex items-center gap-2"><Handshake className="w-6 h-6 text-teal-600" /> Pharmacy & lab partners</h1>
-          <p className="page-subtitle">Work with the pharmacy and lab you already trust. Send a prescription's medicines or tests to them in one tap — with your patient's agreement — and see when they're dispensed or the report is ready.</p>
+          <p className="page-subtitle hidden sm:block">Work with the pharmacy and lab you already trust. Send a prescription's medicines or tests to them in one tap — with your patient's agreement — and see when they're dispensed or the report is ready.</p>
+          <p className="page-subtitle sm:hidden">Send medicines and tests to pharmacies and labs you trust, in one tap — with your patient's agreement.</p>
         </div>
 
       </div>
@@ -63,7 +65,74 @@ export default function PartnersPage() {
             </div>
           ))}
 
-          <FindPartners onDone={(m) => { setToast(m); load(); }} onInvite={k => setAdding(k)} />
+          {/* One switch for both lists: your partners first, then finding more. */}
+          <div className="flex rounded-xl bg-slate-100 p-1 w-full sm:w-auto sm:inline-flex">
+            {(['pharmacy', 'lab'] as const).map(k => {
+              const n = data.links.filter(l => l.kind === k && l.status !== 'asked' && l.status !== 'declined').length;
+              return (
+                <button key={k} type="button" onClick={() => setKind(k)}
+                  className={cn('flex-1 sm:flex-none rounded-lg px-4 py-2 text-sm font-semibold inline-flex items-center justify-center gap-1.5', kind === k ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500')}>
+                  {k === 'lab' ? <FlaskConical className="w-4 h-4" /> : <Pill className="w-4 h-4" />}{k === 'lab' ? 'Labs' : 'Pharmacies'}
+                  {n > 0 && <span className="text-[11px] font-bold rounded-full bg-teal-100 text-teal-800 px-1.5">{n}</span>}
+                </button>
+              );
+            })}
+          </div>
+
+          <section className="space-y-2">
+            <h2 className="font-bold text-slate-900">Your {kind === 'lab' ? 'labs' : 'pharmacies'}</h2>
+            {(() => {
+              const mine = data.links.filter(l => l.kind === kind && l.status !== 'asked');
+              if (!mine.length) return <p className="text-sm text-slate-500 rounded-2xl border border-dashed border-slate-300 p-4">No {kind === 'lab' ? 'lab' : 'pharmacy'} yet — find one below, or invite yours.</p>;
+              return (
+                <div className="grid md:grid-cols-2 gap-3">
+                  {mine.map(l => {
+                    const st = linkState(l);
+                    const Icon = l.kind === 'lab' ? FlaskConical : Pill;
+                    return (
+                      <div key={l.id} className="rounded-2xl bg-white border border-slate-200 p-3 sm:p-4">
+                        <div className="flex items-start gap-3">
+                          <span className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center flex-none"><Icon className="w-4.5 h-4.5" /></span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              <span className="font-semibold text-slate-900 break-words">{l.name}</span>
+                              {(l.live || l.status === 'requested') && <Verified ok={l.verified} />}
+                            </div>
+                            {l.ownClinic && <div className="text-[11px] font-semibold text-indigo-700">Your clinic's own {l.kind === 'lab' ? 'lab' : 'pharmacy'}</div>}
+                            <div className="text-xs text-slate-500 line-clamp-2">{l.phone}{l.address ? ` · ${l.address}` : ''}</div>
+                            <span className={cn('mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5', st.tone)}><st.Icon className="w-3 h-3" /> {st.text}</span>
+                          </div>
+                          {!l.ownClinic && <button type="button" className="p-2 -m-1 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 flex-none" aria-label={`Remove ${l.name}`}
+                            onClick={() => { if (window.confirm(`Remove ${l.name} from your partners?`)) void act(() => doctorPartnersApi.remove(l.id), 'Removed'); }}>
+                            <Trash2 className="w-4 h-4" />
+                          </button>}
+                        </div>
+                        {l.live && !l.ownClinic && (
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            <button type="button" className="btn-secondary btn-sm !text-emerald-700 flex-1 sm:flex-none justify-center" onClick={() => {
+                              void doctorPartnersApi.resend(l.id).then(r => { setShared({ name: l.name, whatsapp: r.whatsapp }); load(); }).catch(e => setToast(e instanceof Error ? e.message : 'Could not resend'));
+                            }}><MessageCircle className="w-3.5 h-3.5" /> {l.passwordSet ? 'Send sign-in link' : 'Send login link again'}</button>
+                          </div>
+                        )}
+                        {(l.status === 'invited' || l.status === 'requested') && (
+                          <div className="mt-2.5 grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+                            <button type="button" className="btn-secondary btn-sm justify-center" onClick={() => void act(() => doctorPartnersApi.resend(l.id), `Invite sent again to ${l.email}`)}><Mail className="w-3.5 h-3.5" /> Email again</button>
+                            <a className="btn-secondary btn-sm !text-emerald-700 justify-center" target="_blank" rel="noreferrer"
+                              href={`https://wa.me/91${l.phone}?text=${encodeURIComponent(`Hello ${l.name}, I'd like to send my patients' ${l.kind === 'lab' ? 'test orders' : 'prescriptions'} to you through Vyasa. ${l.inviteLink ? `Join here (free): ${l.inviteLink}` : 'Please accept my request in your Vyasa app: https://app.vyasaa.com/partner'}`)}`}>
+                              <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                            </a>
+                            {l.inviteLink && <button type="button" className="btn-secondary btn-sm justify-center col-span-2 sm:col-span-1" onClick={() => { void navigator.clipboard.writeText(l.inviteLink).then(() => setToast('Invite link copied')); }}><Copy className="w-3.5 h-3.5" /> Copy link</button>}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </section>
+
+          <FindPartners kind={kind} onDone={(m) => { setToast(m); load(); }} onInvite={k => setAdding(k)} />
 
           {!data.links.length && (
             <div className="rounded-3xl bg-white border border-slate-200 p-6 space-y-3">
@@ -83,49 +152,6 @@ export default function PartnersPage() {
               </ol>
               <p className="text-xs text-slate-500">Your patient can always choose another pharmacy or lab. No commissions pass through Vyasa.</p>
             </div>
-          )}
-
-          {data.links.some(l => l.status !== 'asked') && (
-            <section className="grid md:grid-cols-2 gap-3">
-              {data.links.filter(l => l.status !== 'asked').map(l => {
-                const st = linkState(l);
-                const Icon = l.kind === 'lab' ? FlaskConical : Pill;
-                return (
-                  <div key={l.id} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2">
-                    <div className="flex items-start gap-3">
-                      <span className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center flex-none"><Icon className="w-5 h-5" /></span>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-slate-900 truncate">{l.name} {(l.live || l.status === 'requested') && <Verified ok={l.verified} />}</div>
-                        {l.ownClinic && <div className="text-[11px] font-semibold text-indigo-700">Your clinic's own {l.kind === 'lab' ? 'lab' : 'pharmacy'}</div>}
-                        <div className="text-xs text-slate-500">{l.kind === 'lab' ? 'Lab' : 'Pharmacy'} · {l.phone}{l.address ? ` · ${l.address}` : ''}</div>
-                      </div>
-                      {!l.ownClinic && <button type="button" className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600" aria-label={`Remove ${l.name}`}
-                        onClick={() => { if (window.confirm(`Remove ${l.name} from your partners?`)) void act(() => doctorPartnersApi.remove(l.id), 'Removed'); }}>
-                        <Trash2 className="w-4 h-4" />
-                      </button>}
-                    </div>
-                    <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5', st.tone)}><st.Icon className="w-3 h-3" /> {st.text}</span>
-                    {l.live && !l.ownClinic && (
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" className="btn-secondary btn-sm !text-emerald-700" onClick={() => {
-                          void doctorPartnersApi.resend(l.id).then(r => { setShared({ name: l.name, whatsapp: r.whatsapp }); load(); }).catch(e => setToast(e instanceof Error ? e.message : 'Could not resend'));
-                        }}><MessageCircle className="w-3.5 h-3.5" /> {l.passwordSet ? 'Send sign-in link' : 'Send login link again'}</button>
-                      </div>
-                    )}
-                    {(l.status === 'invited' || l.status === 'requested') && (
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" className="btn-secondary btn-sm" onClick={() => void act(() => doctorPartnersApi.resend(l.id), `Invite sent again to ${l.email}`)}><Mail className="w-3.5 h-3.5" /> Email again</button>
-                        <a className="btn-secondary btn-sm !text-emerald-700" target="_blank" rel="noreferrer"
-                          href={`https://wa.me/91${l.phone}?text=${encodeURIComponent(`Hello ${l.name}, I'd like to send my patients' ${l.kind === 'lab' ? 'test orders' : 'prescriptions'} to you through Vyasa. ${l.inviteLink ? `Join here (free): ${l.inviteLink}` : 'Please accept my request in your Vyasa app: https://app.vyasaa.com/partner'}`)}`}>
-                          <MessageCircle className="w-3.5 h-3.5" /> WhatsApp them
-                        </a>
-                        {l.inviteLink && <button type="button" className="btn-secondary btn-sm" onClick={() => { void navigator.clipboard.writeText(l.inviteLink).then(() => setToast('Invite link copied')); }}><Copy className="w-3.5 h-3.5" /> Copy link</button>}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </section>
           )}
 
           <section className="rounded-3xl bg-white border border-slate-200 p-4">
@@ -207,8 +233,7 @@ function AddPartner({ kind, onClose, onAdded }: { kind: PartnerKind; onClose: ()
 }
 
 /** Search the pharmacies / labs on Vyasa (near the clinic by default) and connect — or invite one that isn't here. */
-function FindPartners({ onDone, onInvite }: { onDone: (msg: string) => void; onInvite: (k: PartnerKind) => void }) {
-  const [kind, setKind] = useState<PartnerKind>('pharmacy');
+function FindPartners({ kind, onDone, onInvite }: { kind: PartnerKind; onDone: (msg: string) => void; onInvite: (k: PartnerKind) => void }) {
   const [q, setQ] = useState('');
   const [res, setRes] = useState<{ near: string; results: FoundPartner[] } | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -226,47 +251,41 @@ function FindPartners({ onDone, onInvite }: { onDone: (msg: string) => void; onI
     } catch (e) { onDone(e instanceof Error ? e.message : 'Could not connect'); }
     finally { setBusy(null); }
   }
+  // Ones you already work with are listed above — here only the ones to connect with (or waiting).
+  const found = (res?.results ?? []).filter(p => !p.ownClinic && p.linkStatus !== 'linked');
   return (
     <section className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-xl bg-slate-100 p-1">
-          {(['pharmacy', 'lab'] as const).map(k => (
-            <button key={k} type="button" onClick={() => setKind(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-semibold inline-flex items-center gap-1.5', kind === k ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500')}>
-              {k === 'lab' ? <FlaskConical className="w-4 h-4" /> : <Pill className="w-4 h-4" />}{k === 'lab' ? 'Labs' : 'Pharmacies'}
-            </button>
-          ))}
-        </div>
-        <label className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input className="input !pl-9 !py-2 text-sm" placeholder={`Find a ${kind} — name, area, pincode or mobile`} value={q} onChange={e => setQ(e.target.value)} />
-        </label>
-      </div>
-      {res && !q && res.results.length > 0 && (
-        <div className="text-xs text-slate-500">{res.results[0].nearby ? `On Vyasa near ${res.near} — nearest first` : `None near your clinic yet — showing ${kind === 'lab' ? 'labs' : 'pharmacies'} elsewhere on Vyasa`}</div>
+      <h2 className="font-bold text-slate-900">Find more {kind === 'lab' ? 'labs' : 'pharmacies'}</h2>
+      <label className="relative block">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <input className="input !pl-9 !py-2 text-sm" placeholder="Name, area, pincode or mobile" aria-label={`Find a ${kind}`} value={q} onChange={e => setQ(e.target.value)} />
+      </label>
+      {res && !q && found.length > 0 && (
+        <div className="text-xs text-slate-500">{found[0].nearby ? `On Vyasa near ${res.near} — nearest first` : `None near your clinic yet — showing ${kind === 'lab' ? 'labs' : 'pharmacies'} elsewhere on Vyasa`}</div>
       )}
       {!res && <div className="py-4 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
-      {res && res.results.length > 0 && (
+      {res && found.length > 0 && (
         <div className="divide-y divide-slate-100">
-          {res.results.map(p => (
-            <div key={p.id} className="py-2 flex items-center gap-3">
-              {kind === 'lab' ? <FlaskConical className="w-4 h-4 text-teal-600" /> : <Pill className="w-4 h-4 text-teal-600" />}
+          {found.map(p => (
+            <div key={p.id} className="py-2.5 flex items-center gap-3">
+              {kind === 'lab' ? <FlaskConical className="w-4 h-4 text-teal-600 flex-none" /> : <Pill className="w-4 h-4 text-teal-600 flex-none" />}
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-slate-900">{p.name} <Verified ok={p.verified} /></div>
-                <div className="text-xs text-slate-500 truncate">{p.place}{p.homeService ? ` · ${kind === 'lab' ? 'home collection' : 'home delivery'}` : ''}</div>
+                <div className="flex flex-wrap items-center gap-x-1.5 text-sm font-semibold text-slate-900"><span className="break-words">{p.name}</span> <Verified ok={p.verified} /></div>
+                <div className="text-xs text-slate-500 line-clamp-2">{p.place}{p.homeService ? ` · ${kind === 'lab' ? 'home collection' : 'home delivery'}` : ''}</div>
               </div>
-              {p.ownClinic ? <span className="text-xs font-semibold text-indigo-700">Your clinic's · linked</span>
-                : p.linkStatus === 'linked' ? <span className="text-xs font-semibold text-emerald-700">Linked</span>
-                : p.linkStatus === 'requested' ? <span className="text-xs font-semibold text-amber-700">Requested</span>
+              <div className="flex-none">
+              {p.linkStatus === 'requested' ? <span className="text-xs font-semibold text-amber-700">Requested</span>
                 : p.linkStatus === 'asked' ? <button type="button" className="btn-primary btn-sm" disabled={busy === p.id} onClick={() => { void connect(p); }}>Accept</button>
                 : <button type="button" className="btn-secondary btn-sm" disabled={busy === p.id} onClick={() => { void connect(p); }}>{busy === p.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Connect</button>}
+              </div>
             </div>
           ))}
         </div>
       )}
       {res && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-slate-600">{res.results.length ? 'Not in the list?' : `No ${kind === 'lab' ? 'lab' : 'pharmacy'} found.`}</span>
-          <button type="button" className="btn-primary btn-sm" onClick={() => onInvite(kind)}><Mail className="w-3.5 h-3.5" /> Invite yours by mobile & email</button>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm pt-1">
+          <span className="text-slate-600">{found.length ? 'Not in the list?' : q ? `No ${kind === 'lab' ? 'lab' : 'pharmacy'} found.` : `No other ${kind === 'lab' ? 'labs' : 'pharmacies'} near you on Vyasa yet.`}</span>
+          <button type="button" className="btn-primary btn-sm justify-center w-full sm:w-auto" onClick={() => onInvite(kind)}><Mail className="w-3.5 h-3.5" /> Invite yours by mobile & email</button>
         </div>
       )}
     </section>
