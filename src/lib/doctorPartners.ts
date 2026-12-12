@@ -5,18 +5,25 @@ import type { BackendAuthResponse } from '@/store/useAuthStore';
 export type PartnerKind = 'pharmacy' | 'lab';
 export interface PartnerLink {
   id: number; kind: PartnerKind; name: string; phone: string; email: string;
-  status: 'invited' | 'requested' | 'linked' | 'declined';
-  /** Linked and licence-checked: prescriptions can be sent. */
-  live: boolean; partnerId: number | null; partnerStatus: string | null;
+  /** requested: you asked them · asked: they asked you · linked: working together. */
+  status: 'invited' | 'requested' | 'asked' | 'linked' | 'declined';
+  /** Linked: prescriptions can be sent (even while Unverified). */
+  live: boolean;
+  /** Vyasa has checked their licence. */
+  verified: boolean;
+  /** They have opened their dashboard (else: send the login link again). */
+  opened: boolean; partnerId: number | null; partnerStatus: string | null;
   address: string; homeService: boolean; inviteLink: string; createdAt: string; linkedAt: string | null;
 }
+export interface FoundPartner { id: number; name: string; place: string; homeService: boolean; verified: boolean; linkStatus: string | null }
+export interface FoundDoctor { id: number; name: string; specialty: string; degrees: string; clinic: string; city: string; linkStatus: string | null }
 export interface SentOrder {
   id: string; kind: PartnerKind; status: string; visitId: string; visitDate: string; partnerName: string; patientName: string;
   fulfilment: string; items: number; price: number | null; note: string; slot: string; hasReport: boolean;
   createdAt: string; updatedAt: string; completedAt: string | null;
 }
 export interface DoctorLinkRequest {
-  id: number; status: 'requested' | 'linked'; doctorName: string; specialty: string; clinic: string; doctorPhone: string; orders: number;
+  id: number; status: 'requested' | 'linked' | 'asked'; doctorName: string; specialty: string; clinic: string; doctorPhone: string; orders: number;
   createdAt: string; linkedAt: string | null;
 }
 
@@ -46,7 +53,10 @@ export const doneLabel = (o: { kind: PartnerKind; status: string; hasReport?: bo
 export const doctorPartnersApi = {
   load: () => api.get<{ links: PartnerLink[]; orders: SentOrder[] }>('/doctor-partners'),
   add: (b: { kind: PartnerKind; name: string; phone: string; email: string }) => api.post<{ link: PartnerLink; whatsapp: string }>('/doctor-partners', b),
-  resend: (id: number) => api.post<{ ok: boolean }>(`/doctor-partners/${id}/resend`, {}),
+  resend: (id: number) => api.post<{ ok: boolean; whatsapp: string }>(`/doctor-partners/${id}/resend`, {}),
+  search: (kind: PartnerKind, q: string) => api.get<{ near: string; results: FoundPartner[] }>(`/doctor-partners/search?kind=${kind}&q=${encodeURIComponent(q)}`),
+  connect: (partnerId: number) => api.post<{ ok: boolean; linked: boolean }>('/doctor-partners/connect', { partnerId }),
+  answer: (id: number, accept: boolean) => api.post<{ ok: boolean }>(`/doctor-partners/${id}/${accept ? 'accept' : 'decline'}`, {}),
   remove: (id: number) => api.del<{ ok: boolean }>(`/doctor-partners/${id}`),
   forVisit: (visitId: string) => api.get<VisitSend[]>(`/doctor-partners/visit/${encodeURIComponent(visitId)}`),
   send: (b: { linkId: number; visitId: string; fulfilment: string; address?: string; phone?: string; note?: string; consent: boolean }) =>
@@ -57,6 +67,14 @@ export const doctorPartnersApi = {
 export const partnerLinksApi = {
   list: () => api.get<DoctorLinkRequest[]>('/portal/partner-links'),
   answer: (id: number, accept: boolean) => api.post<{ ok: boolean }>(`/portal/partner-links/${id}/${accept ? 'accept' : 'decline'}`, {}),
+  doctors: (q: string) => api.get<{ near: string; results: FoundDoctor[] }>(`/portal/partner-links/doctors?q=${encodeURIComponent(q)}`),
+  ask: (doctorId: number) => api.post<{ ok: boolean; linked: boolean }>('/portal/partner-links/ask', { doctorId }),
+  setup: (b: { password?: string; licenceNo?: string; nablNo?: string; licenceFile?: { name: string; data: string } }) => api.post<{ ok: boolean }>('/portal/partner-links/setup', b),
+};
+
+/** A one-tap login link from a doctor's invite. */
+export const loginLinkApi = {
+  open: (token: string) => api.post<BackendAuthResponse>(`/public/login-link/${encodeURIComponent(token)}`, {}),
 };
 
 /** The invite link a new pharmacy / lab opens (no account yet). */

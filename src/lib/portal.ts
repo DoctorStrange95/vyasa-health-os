@@ -41,7 +41,9 @@ export interface PartnerInfo {
   address: string; city: string; state: string; pincode: string; lat: number | null; lng: number | null;
   hours: string; homeService: boolean; radiusKm: number | null; tests: LabTest[];
 }
-export interface PortalAccount { id: number; name: string; email: string; role: Role; phone: string; approvalStatus: string }
+export interface PortalAccount { id: number; name: string; email: string; role: Role; phone: string; approvalStatus: string;
+  /** false: opened from a doctor's login link and no password chosen yet. */
+  passwordSet?: boolean }
 export interface PortalMe { account: PortalAccount; profiles?: PatientProfile[]; partner?: PartnerInfo | null }
 
 export interface AuthResponse {
@@ -253,6 +255,8 @@ export interface PartnerOrder {
 export interface NearbyPartner {
   id: number; name: string; phone: string; address: string; city: string; hours: string; homeService: boolean; km: number | null;
   matches: { requested: string; name: string | null; price: number | null }[]; knownTotal: number; missing: number;
+  /** Vyasa has checked the licence (else shown as Unverified). */
+  verified?: boolean;
 }
 export const FULFIL_LABEL: Record<Fulfilment, string> = {
   pickup: 'Pickup from pharmacy', delivery: 'Home delivery', visit: 'Visit the lab', home_collection: 'Home sample collection',

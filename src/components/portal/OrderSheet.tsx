@@ -181,7 +181,7 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
                           {on && <Check className="w-3.5 h-3.5" />}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="font-semibold text-slate-900">{p.name}</div>
+                          <div className="font-semibold text-slate-900">{p.name}{p.verified === false && <span className="ml-1.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 align-middle" title="Vyasa hasn't checked this business's licence yet">Unverified</span>}{p.verified && <span className="ml-1.5 text-[10px] font-semibold text-emerald-700 align-middle">✓ Verified</span>}</div>
                           <div className="text-xs text-slate-500 flex items-center gap-1"><MapPin className="w-3 h-3 flex-none" />
                             <span className="truncate">{[p.address, p.city].filter(Boolean).join(', ')}</span></div>
                           {p.hours && <div className="text-xs text-slate-500 flex items-center gap-1"><Clock className="w-3 h-3" /> {p.hours}</div>}
@@ -213,7 +213,7 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
                 {picked.map(p => (
                   <div key={p.id} className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-semibold text-slate-900">{p.name}</div>
+                      <div className="font-semibold text-slate-900">{p.name}{p.verified === false && <span className="ml-1.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 align-middle" title="Vyasa hasn't checked this business's licence yet">Unverified</span>}{p.verified && <span className="ml-1.5 text-[10px] font-semibold text-emerald-700 align-middle">✓ Verified</span>}</div>
                       <div className="text-xs text-slate-600 truncate">{[p.address, p.city].filter(Boolean).join(', ')}</div>
                     </div>
                     {p.phone && <a href={`tel:${p.phone}`} className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1 flex-none"><Phone className="w-3 h-3" /> Call</a>}

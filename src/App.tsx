@@ -85,6 +85,8 @@ const PrescriptionViewerPage = lazyPage(() => import('@/pages/receptionist/Presc
 const PatientSignupPage = lazyPage(() => import('@/pages/portal/PatientSignupPage'));
 const PartnerSignupPage = lazyPage(() => import('@/pages/portal/PartnerSignupPage'));
 const PartnerJoinPage = lazyPage(() => import('@/pages/public/PartnerInvitePage'));
+const LoginLinkPage = lazyPage(() => import('@/pages/public/LoginLinkPage'));
+const PartnerSetupPage = lazyPage(() => import('@/pages/portal/partner/PartnerSetupPage'));
 const ForgotPasswordPage = lazyPage(() => import('@/pages/portal/ForgotPasswordPage'));
 const PatientHomePage = lazyPage(() => import('@/pages/portal/PatientHomePage'));
 const PatientRecordsPage = lazyPage(() => import('@/pages/portal/PatientRecordsPage'));
@@ -280,6 +282,7 @@ export default function App() {
 
           <Route path="/signup/patient" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientSignupPage /></Suspense>} />
           <Route path="/signup/pharmacy" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerSignupPage kind="pharmacy" /></Suspense>} />
+          <Route path="/go/:token" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><LoginLinkPage /></Suspense>} />
           <Route path="/partner-invite/:token" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerJoinPage /></Suspense>} />
           <Route path="/signup/lab" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerSignupPage kind="lab" /></Suspense>} />
           <Route path="/forgot-password" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><ForgotPasswordPage /></Suspense>} />
@@ -299,6 +302,7 @@ export default function App() {
             <Route path="billing" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerBillingPage /></Suspense>} />
             <Route path="invite" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerInvitePage /></Suspense>} />
             <Route path="analytics" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerAnalyticsPage /></Suspense>} />
+            <Route path="setup" element={<Suspense fallback={<div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>}><PartnerSetupPage /></Suspense>} />
           </Route>
 
           {/* Super admin's own workspace (CRM) — its own layout, outside the clinic app. */}

@@ -105,7 +105,7 @@ export function SendToPartner({ visitId, hasDrugs, hasTests, patientName, patien
                       <label key={l.id} className={cn('flex items-center gap-2 rounded-xl border p-2.5 text-sm', !l.live && 'opacity-60', chosen?.id === l.id ? 'border-teal-400 bg-teal-50/50' : 'border-slate-200')}>
                         <input type="radio" name="partner" disabled={!l.live} checked={chosen?.id === l.id} onChange={() => setLinkId(l.id)} />
                         <span className="flex-1 min-w-0"><b>{l.name}</b>{l.address ? <span className="text-xs text-slate-500"> · {l.address}</span> : null}</span>
-                        {!l.live && <span className="text-[11px] text-amber-700">licence check pending</span>}
+                        {l.live && <span className={cn('text-[11px] font-semibold', l.verified ? 'text-emerald-700' : 'text-amber-700')}>{l.verified ? 'Verified' : 'Unverified'}</span>}
                       </label>
                     ))}
                   </div>

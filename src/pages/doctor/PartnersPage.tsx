@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Copy, FlaskConical, Handshake, Loader2, Mail, MessageCircle, Pill, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { BadgeCheck, CheckCircle2, Clock, Copy, FlaskConical, Handshake, Loader2, Mail, MessageCircle, Pill, Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ago } from '@/lib/crm';
-import { doctorPartnersApi, doneLabel, SENT_STATUS, type PartnerKind, type PartnerLink, type SentOrder } from '@/lib/doctorPartners';
+import { doctorPartnersApi, doneLabel, SENT_STATUS, type FoundPartner, type PartnerKind, type PartnerLink, type SentOrder } from '@/lib/doctorPartners';
 
 /** Where a partner stands, in words. */
 function linkState(l: PartnerLink): { text: string; tone: string; Icon: typeof Clock } {
+  if (l.live && !l.opened) return { text: "Linked — hasn't opened the link yet", tone: 'bg-sky-100 text-sky-800', Icon: Mail };
   if (l.live) return { text: 'Linked — you can send', tone: 'bg-emerald-100 text-emerald-800', Icon: CheckCircle2 };
-  if (l.status === 'linked') return { text: 'Joined — waiting for licence check', tone: 'bg-amber-100 text-amber-800', Icon: ShieldCheck };
   if (l.status === 'requested') return { text: 'Waiting for them to accept', tone: 'bg-amber-100 text-amber-800', Icon: Clock };
+  if (l.status === 'asked') return { text: 'Wants to work with you', tone: 'bg-indigo-100 text-indigo-800', Icon: Handshake };
   if (l.status === 'declined') return { text: 'Declined', tone: 'bg-slate-100 text-slate-600', Icon: X };
   return { text: 'Invited — not joined yet', tone: 'bg-sky-100 text-sky-800', Icon: Mail };
 }
+
+const Verified = ({ ok }: { ok: boolean }) => ok
+  ? <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-700"><BadgeCheck className="w-3.5 h-3.5" /> Verified</span>
+  : <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-amber-700" title="Vyasa hasn't checked their licence yet"><ShieldCheck className="w-3.5 h-3.5" /> Unverified</span>;
 
 /** The pharmacies and labs this doctor works with, and everything sent to them. */
 export default function PartnersPage() {
@@ -41,10 +46,7 @@ export default function PartnersPage() {
           <h1 className="page-title flex items-center gap-2"><Handshake className="w-6 h-6 text-teal-600" /> Pharmacy & lab partners</h1>
           <p className="page-subtitle">Work with the pharmacy and lab you already trust. Send a prescription's medicines or tests to them in one tap — with your patient's agreement — and see when they're dispensed or the report is ready.</p>
         </div>
-        <div className="flex gap-2">
-          <button type="button" className="btn-secondary" onClick={() => setAdding('lab')}><FlaskConical className="w-4 h-4" /> Add a lab</button>
-          <button type="button" className="btn-primary" onClick={() => setAdding('pharmacy')}><Pill className="w-4 h-4" /> Add a pharmacy</button>
-        </div>
+
       </div>
 
       {error && <div className="rounded-2xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
@@ -52,12 +54,23 @@ export default function PartnersPage() {
 
       {data && (
         <>
+          {data.links.filter(l => l.status === 'asked').map(l => (
+            <div key={l.id} className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3 flex flex-wrap items-center gap-3">
+              <Handshake className="w-5 h-5 text-indigo-600" />
+              <div className="flex-1 min-w-0 text-sm"><b>{l.name}</b> <Verified ok={l.verified} /><div className="text-xs text-slate-600">would like to receive your {l.kind === 'lab' ? 'test orders' : 'prescriptions'}{l.address ? ` · ${l.address}` : ''}</div></div>
+              <button type="button" className="btn-primary btn-sm" onClick={() => void act(() => doctorPartnersApi.answer(l.id, true), `Linked with ${l.name}`)}>Accept</button>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => void act(() => doctorPartnersApi.answer(l.id, false), 'Declined')}>Decline</button>
+            </div>
+          ))}
+
+          <FindPartners onDone={(m) => { setToast(m); load(); }} onInvite={k => setAdding(k)} />
+
           {!data.links.length && (
             <div className="rounded-3xl bg-white border border-slate-200 p-6 space-y-3">
               <div className="font-semibold text-slate-900">How it works</div>
               <ol className="grid md:grid-cols-3 gap-3 text-sm">
                 {[
-                  ['Add them', 'Name, mobile and email of your pharmacy or lab. We invite them — on Vyasa already, they just accept.'],
+                  ['Find or invite them', 'Search the pharmacies and labs on Vyasa and tap Connect — or invite yours by mobile and email. Their login link opens their dashboard in one tap.'],
                   ['Send from the prescription', 'After the consultation, tap “Send to pharmacy / lab”, confirm your patient agreed, done.'],
                   ['Follow it', 'They mark it accepted, ready, dispensed — labs upload the report into your patient’s record.'],
                 ].map(([t, d], i) => (
@@ -72,9 +85,9 @@ export default function PartnersPage() {
             </div>
           )}
 
-          {data.links.length > 0 && (
+          {data.links.some(l => l.status !== 'asked') && (
             <section className="grid md:grid-cols-2 gap-3">
-              {data.links.map(l => {
+              {data.links.filter(l => l.status !== 'asked').map(l => {
                 const st = linkState(l);
                 const Icon = l.kind === 'lab' ? FlaskConical : Pill;
                 return (
@@ -82,7 +95,7 @@ export default function PartnersPage() {
                     <div className="flex items-start gap-3">
                       <span className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center flex-none"><Icon className="w-5 h-5" /></span>
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-slate-900 truncate">{l.name}</div>
+                        <div className="font-semibold text-slate-900 truncate">{l.name} {(l.live || l.status === 'requested') && <Verified ok={l.verified} />}</div>
                         <div className="text-xs text-slate-500">{l.kind === 'lab' ? 'Lab' : 'Pharmacy'} · {l.phone}{l.address ? ` · ${l.address}` : ''}</div>
                       </div>
                       <button type="button" className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600" aria-label={`Remove ${l.name}`}
@@ -91,6 +104,13 @@ export default function PartnersPage() {
                       </button>
                     </div>
                     <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5', st.tone)}><st.Icon className="w-3 h-3" /> {st.text}</span>
+                    {l.live && !l.opened && (
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" className="btn-secondary btn-sm !text-emerald-700" onClick={() => {
+                          void doctorPartnersApi.resend(l.id).then(r => { setShared({ name: l.name, whatsapp: r.whatsapp }); load(); }).catch(e => setToast(e instanceof Error ? e.message : 'Could not resend'));
+                        }}><MessageCircle className="w-3.5 h-3.5" /> Send login link again</button>
+                      </div>
+                    )}
                     {(l.status === 'invited' || l.status === 'requested') && (
                       <div className="flex flex-wrap gap-2">
                         <button type="button" className="btn-secondary btn-sm" onClick={() => void act(() => doctorPartnersApi.resend(l.id), `Invite sent again to ${l.email}`)}><Mail className="w-3.5 h-3.5" /> Email again</button>
@@ -136,7 +156,7 @@ export default function PartnersPage() {
         <div className="fixed inset-0 z-[65] bg-slate-900/40 flex items-end sm:items-center justify-center" onClick={() => setShared(null)}>
           <div className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md shadow-2xl p-5 space-y-3" onClick={e => e.stopPropagation()}>
             <h2 className="font-bold text-slate-900">Invite sent to {shared.name}</h2>
-            <p className="text-sm text-slate-600">We emailed them. Send it on WhatsApp too — it's quicker:</p>
+            <p className="text-sm text-slate-600">We emailed them. Send it on WhatsApp too — the link opens their dashboard in one tap, and your prescriptions can already wait there:</p>
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 whitespace-pre-wrap">{shared.whatsapp}</div>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" className="btn-secondary justify-center" onClick={() => { void navigator.clipboard.writeText(shared.whatsapp).then(() => setToast('Message copied')); }}><Copy className="w-4 h-4" /> Copy</button>
@@ -173,7 +193,7 @@ function AddPartner({ kind, onClose, onAdded }: { kind: PartnerKind; onClose: ()
           <div><label className="label" htmlFor="dp-name">{kind === 'lab' ? 'Lab' : 'Pharmacy'} name</label><input id="dp-name" className="input" value={f.name} onChange={e => setF(x => ({ ...x, name: e.target.value }))} placeholder={kind === 'lab' ? 'e.g. City Diagnostics' : 'e.g. Apollo Pharmacy, Lake Road'} /></div>
           <div><label className="label" htmlFor="dp-phone">Mobile</label><input id="dp-phone" className="input" inputMode="tel" value={f.phone} onChange={e => setF(x => ({ ...x, phone: e.target.value }))} placeholder="10 digits" /></div>
           <div><label className="label" htmlFor="dp-email">Email <span className="font-normal text-slate-400">(the invite goes here)</span></label><input id="dp-email" type="email" className="input" value={f.email} onChange={e => setF(x => ({ ...x, email: e.target.value }))} /></div>
-          <p className="text-xs text-slate-500">Already on Vyasa? They get a request to accept. New? They get a 2-minute sign-up with their licence. You can send once Vyasa has checked it.</p>
+          <p className="text-xs text-slate-500">They get a login link by email (and WhatsApp from you) that opens their dashboard in one tap — no sign-up form. You can send to them straight away; they show as Unverified until Vyasa checks their licence.</p>
           {err && <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-sm text-red-700">{err}</div>}
         </div>
         <div className="px-5 py-3 border-t border-slate-100 flex justify-end gap-2">
@@ -182,5 +202,69 @@ function AddPartner({ kind, onClose, onAdded }: { kind: PartnerKind; onClose: ()
         </div>
       </form>
     </div>
+  );
+}
+
+/** Search the pharmacies / labs on Vyasa (near the clinic by default) and connect — or invite one that isn't here. */
+function FindPartners({ onDone, onInvite }: { onDone: (msg: string) => void; onInvite: (k: PartnerKind) => void }) {
+  const [kind, setKind] = useState<PartnerKind>('pharmacy');
+  const [q, setQ] = useState('');
+  const [res, setRes] = useState<{ near: string; results: FoundPartner[] } | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const t = setTimeout(() => { doctorPartnersApi.search(kind, q.trim()).then(r => { if (alive) setRes(r); }).catch(() => { if (alive) setRes({ near: '', results: [] }); }); }, q ? 300 : 0);
+    return () => { alive = false; clearTimeout(t); };
+  }, [kind, q]);
+  async function connect(p: FoundPartner) {
+    setBusy(p.id);
+    try {
+      const r = await doctorPartnersApi.connect(p.id);
+      onDone(r.linked ? `Linked with ${p.name}` : `Request sent to ${p.name}`);
+      setRes(x => x && { ...x, results: x.results.map(y => (y.id === p.id ? { ...y, linkStatus: r.linked ? 'linked' : 'requested' } : y)) });
+    } catch (e) { onDone(e instanceof Error ? e.message : 'Could not connect'); }
+    finally { setBusy(null); }
+  }
+  return (
+    <section className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-xl bg-slate-100 p-1">
+          {(['pharmacy', 'lab'] as const).map(k => (
+            <button key={k} type="button" onClick={() => setKind(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-semibold inline-flex items-center gap-1.5', kind === k ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500')}>
+              {k === 'lab' ? <FlaskConical className="w-4 h-4" /> : <Pill className="w-4 h-4" />}{k === 'lab' ? 'Labs' : 'Pharmacies'}
+            </button>
+          ))}
+        </div>
+        <label className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input className="input !pl-9 !py-2 text-sm" placeholder={`Find a ${kind} — name, area, pincode or mobile`} value={q} onChange={e => setQ(e.target.value)} />
+        </label>
+      </div>
+      {res && !q && <div className="text-xs text-slate-500">{res.near ? `On Vyasa near ${res.near}` : 'Search by name, area or pincode'}</div>}
+      {!res && <div className="py-4 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
+      {res && res.results.length > 0 && (
+        <div className="divide-y divide-slate-100">
+          {res.results.map(p => (
+            <div key={p.id} className="py-2 flex items-center gap-3">
+              {kind === 'lab' ? <FlaskConical className="w-4 h-4 text-teal-600" /> : <Pill className="w-4 h-4 text-teal-600" />}
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-slate-900">{p.name} <Verified ok={p.verified} /></div>
+                <div className="text-xs text-slate-500 truncate">{p.place}{p.homeService ? ` · ${kind === 'lab' ? 'home collection' : 'home delivery'}` : ''}</div>
+              </div>
+              {p.linkStatus === 'linked' ? <span className="text-xs font-semibold text-emerald-700">Linked</span>
+                : p.linkStatus === 'requested' ? <span className="text-xs font-semibold text-amber-700">Requested</span>
+                : p.linkStatus === 'asked' ? <button type="button" className="btn-primary btn-sm" disabled={busy === p.id} onClick={() => { void connect(p); }}>Accept</button>
+                : <button type="button" className="btn-secondary btn-sm" disabled={busy === p.id} onClick={() => { void connect(p); }}>{busy === p.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Connect</button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {res && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-slate-600">{res.results.length ? 'Not in the list?' : `No ${kind === 'lab' ? 'lab' : 'pharmacy'} found.`}</span>
+          <button type="button" className="btn-primary btn-sm" onClick={() => onInvite(kind)}><Mail className="w-3.5 h-3.5" /> Invite yours by mobile & email</button>
+        </div>
+      )}
+    </section>
   );
 }

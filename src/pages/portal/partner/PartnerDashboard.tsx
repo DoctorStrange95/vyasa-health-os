@@ -14,7 +14,7 @@ const ago = (d: string) => {
 
 /** The pharmacy / lab home: what needs doing now, today's numbers, and setup left to finish. */
 export default function PartnerDashboard() {
-  const { account, partner, lab, approved, orders } = usePartner();
+  const { account, partner, lab, approved, verified, orders } = usePartner();
   const list = orders ?? [];
   const today = localDate();
   const doneToday = list.filter(o => o.status === 'completed' && o.completedAt && localDate(new Date(o.completedAt)) === today);
@@ -34,7 +34,9 @@ export default function PartnerDashboard() {
   const expiring30 = (stock ?? []).filter(i => i.stock > 0 && (daysLeft(i.nearestExpiry) ?? 999) <= 90).length;
 
   const setup = [
-    { done: approved, label: account.approvalStatus === 'rejected' ? 'Verification was not successful — write to support@vyasaa.com' : 'Verification by the Vyasa team', to: null },
+    ...(account.passwordSet === false ? [{ done: false, label: 'Choose a password, so you can sign in next time', to: '/partner/setup' }] : []),
+    { done: verified, label: account.approvalStatus === 'rejected' ? 'Verification was not successful — write to support@vyasaa.com' : 'Get the Verified badge — add your licence', to: verified ? null : '/partner/setup' },
+    { done: !!partner?.address?.trim() && !!partner?.pincode, label: 'Add your shop address — unlocks billing, stock and analytics', to: '/partner/profile' },
     { done: partner?.lat != null, label: 'Pin your location, so nearby patients find you', to: '/partner/profile' },
     { done: !!partner?.hours?.trim(), label: 'Add opening hours', to: '/partner/profile' },
     ...(lab ? [{ done: (partner?.tests ?? []).some(t => t.price > 0), label: 'Add your tests and prices', to: '/partner/tests' }]
@@ -61,7 +63,8 @@ export default function PartnerDashboard() {
       {account.approvalStatus === 'pending' && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex gap-3 text-sm text-amber-900">
           <Clock className="w-5 h-5 flex-none text-amber-600" />
-          <div><b>Waiting for verification.</b> We check your {lab ? 'registration' : 'drug licence'} before patients can see you — you'll get an email once it's done. Meanwhile, finish the setup below.</div>
+          <div className="flex-1"><b>Unverified — you can already take orders.</b> Doctors and patients see an “Unverified” badge next to your name. Add your {lab ? 'lab licence / registration' : 'drug licence'} and we'll check it for the Verified badge.</div>
+          <Link to="/partner/setup" className="btn-primary btn-sm self-center whitespace-nowrap">Get verified</Link>
         </div>
       )}
       {account.approvalStatus === 'rejected' && (

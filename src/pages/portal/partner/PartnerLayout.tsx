@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BarChart3, BellRing, Boxes, Gift, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Lock, ShieldCheck, BarChart3, BellRing, Boxes, Gift, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
@@ -59,7 +59,13 @@ export default function PartnerLayout() {
     return () => { alive = false; };
   }, []);
 
-  const approved = account?.approvalStatus === 'approved';
+  // Waiting for the licence check still works — shown as Unverified. Rejected / blocked can't.
+  const refreshAccount = useCallback(async () => {
+    try { const m = await portalApi.me(); setAccount(m.account); setPartner(m.partner ?? null); } catch { /* keep what we have */ }
+  }, []);
+  const approved = account?.approvalStatus === 'approved' || account?.approvalStatus === 'pending';
+  const verified = account?.approvalStatus === 'approved';
+  const setupDone = account?.passwordSet !== false && !!partner?.address?.trim() && !!partner?.pincode;
   const lab = (partner?.kind ?? role) === 'lab';
 
   const reloadOrders = useCallback(async () => {
@@ -101,16 +107,17 @@ export default function PartnerLayout() {
   }, [waiting]);
 
   const ctx: PartnerCtx | null = useMemo(() => account && {
-    account, partner, setPartner, lab, approved, orders, ordersError, reloadOrders,
+    account, partner, setPartner, lab, approved, verified, setupDone, orders, ordersError, reloadOrders, refreshAccount,
     replaceOrder: (o: PartnerOrder) => setOrders(xs => xs?.map(x => (x.id === o.id ? o : x)) ?? null),
-  }, [account, partner, lab, approved, orders, ordersError, reloadOrders]);
+  }, [account, partner, lab, approved, verified, setupDone, orders, ordersError, reloadOrders, refreshAccount]);
 
   const nav = [
     { to: '/partner', label: 'Dashboard', Icon: LayoutDashboard, end: true },
     { to: '/partner/orders', label: 'Orders', Icon: Inbox, badge: waiting },
     ...(lab ? [{ to: '/partner/tests', label: 'Tests & prices', Icon: FlaskConical }]
-      : [{ to: '/partner/billing', label: 'Billing', Icon: ReceiptText }, { to: '/partner/stock', label: 'Stock', Icon: Boxes }, { to: '/partner/indents', label: 'Indent', Icon: ClipboardList }]),
-    { to: '/partner/analytics', label: 'Analytics', Icon: BarChart3 },
+      : [{ to: '/partner/billing', label: 'Billing', Icon: ReceiptText, locked: !setupDone }, { to: '/partner/stock', label: 'Stock', Icon: Boxes, locked: !setupDone }, { to: '/partner/indents', label: 'Indent', Icon: ClipboardList, locked: !setupDone }]),
+    { to: '/partner/analytics', label: 'Analytics', Icon: BarChart3, locked: !setupDone },
+    ...(!setupDone || !verified ? [{ to: '/partner/setup', label: verified ? 'Finish setup' : 'Get verified', Icon: ShieldCheck }] : []),
     { to: '/partner/profile', label: 'Profile', Icon: Store },
     { to: '/partner/invite', label: 'Invite', Icon: Gift },
   ];
@@ -123,7 +130,7 @@ export default function PartnerLayout() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <PortalHeader wide subtitle={lab ? 'Lab account' : 'Pharmacy account'} />
+      <PortalHeader wide subtitle={`${lab ? 'Lab' : 'Pharmacy'} account${account && !verified ? ' · Unverified' : account ? ' · Verified ✓' : ''}`} />
       {cameFrom && (
         <div className="bg-indigo-600 text-white">
           <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -141,23 +148,28 @@ export default function PartnerLayout() {
           <div className="max-w-6xl mx-auto px-4 py-5 md:flex md:gap-6">
             <nav className="hidden md:block w-52 flex-none" aria-label="Main">
               <div className="sticky top-20 space-y-1">
-                {nav.map(({ to, label, Icon, end, badge }) => (
-                  <NavLink key={to} to={to} end={end}
+                {nav.map(({ to, label, Icon, end, badge, locked }) => (
+                  <NavLink key={to} to={locked ? '/partner/setup' : to} end={end} title={locked ? 'Finish setup to unlock' : undefined}
                     className={({ isActive }) => cn('flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold',
                       isActive ? 'bg-teal-600 text-white shadow' : 'text-slate-700 hover:bg-white')}>
                     <Icon className="w-4 h-4" /> <span className="flex-1">{label}</span>
+                    {locked && <Lock className="w-3.5 h-3.5 opacity-60" />}
                     {!!badge && <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center">{badge}</span>}
                   </NavLink>
                 ))}
               </div>
             </nav>
-            <main className="flex-1 min-w-0 pb-24 md:pb-6">{!cameFrom && <PushPrompt audience="partner" className="mb-4" />}<Outlet /></main>
+            <main className="flex-1 min-w-0 pb-24 md:pb-6">{!cameFrom && <PushPrompt audience="partner" className="mb-4" />}
+              {/* Billing, stock, indent and analytics open once setup is done (password + shop address). */}
+              {!setupDone && ['/partner/billing', '/partner/stock', '/partner/indents', '/partner/analytics'].some(p => here.pathname.startsWith(p))
+                ? <Navigate to="/partner/setup" replace /> : <Outlet />}
+            </main>
           </div>
 
           {/* Phone: bottom tabs — at most 5; the rest under "More" */}
           <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid" style={{ gridTemplateColumns: `repeat(${phoneMain.length + (phoneMore.length ? 1 : 0)}, 1fr)` }} aria-label="Main">
-            {phoneMain.map(({ to, label, Icon, end, badge }) => (
-              <NavLink key={to} to={to} end={end}
+            {phoneMain.map(({ to, label, Icon, end, badge, locked }) => (
+              <NavLink key={to} to={locked ? '/partner/setup' : to} end={end}
                 className={({ isActive }) => cn('relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', isActive ? 'text-teal-700' : 'text-slate-500')}>
                 <Icon className="w-5 h-5" /> {label}
                 {!!badge && <span className="absolute top-1 left-1/2 ml-2 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">{badge}</span>}
@@ -173,10 +185,10 @@ export default function PartnerLayout() {
           {moreOpen && (
             <div className="md:hidden fixed inset-0 z-20" onClick={() => setMoreOpen(false)}>
               <div className="absolute right-2 bottom-16 w-48 rounded-2xl bg-white shadow-2xl border border-slate-200 py-1" onClick={e => e.stopPropagation()}>
-                {phoneMore.map(({ to, label, Icon }) => (
-                  <NavLink key={to} to={to} onClick={() => setMoreOpen(false)}
+                {phoneMore.map(({ to, label, Icon, locked }) => (
+                  <NavLink key={to} to={locked ? '/partner/setup' : to} onClick={() => setMoreOpen(false)}
                     className={({ isActive }) => cn('flex items-center gap-2.5 px-4 py-2.5 text-sm font-semibold', isActive ? 'text-teal-700 bg-teal-50' : 'text-slate-700')}>
-                    <Icon className="w-4 h-4" /> {label}
+                    <Icon className="w-4 h-4" /> <span className="flex-1">{label}</span>{locked && <Lock className="w-3.5 h-3.5 opacity-60" />}
                   </NavLink>
                 ))}
               </div>
