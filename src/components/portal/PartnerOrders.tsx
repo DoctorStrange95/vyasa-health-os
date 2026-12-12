@@ -171,7 +171,9 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
             <span className="text-xs font-normal text-slate-500"> · {[o.patient.age != null ? `${o.patient.age}y` : '', o.patient.sex].filter(Boolean).join(' ')}</span>
           </div>
           <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · received {when(o.createdAt)} · Rx by {o.doctorName}</div>
-          {fromDoctor && <div className="mt-1 inline-flex text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-800 px-2 py-0.5">From {o.doctorName || 'the doctor'} — the patient agreed in the clinic</div>}
+          {fromDoctor && <div className="mt-1 inline-flex text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-800 px-2 py-0.5">
+            From {o.doctorName || 'the doctor'} — the patient agreed {o.consent?.how === 'phone_call' ? 'on a phone call' : o.consent?.how === 'video_call' ? 'on a video call' : 'in the clinic'}{o.consent?.at ? `, ${when(o.consent.at)}` : ''}
+          </div>}
         </div>
         <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full flex-none text-right', tone)}>{label}</span>
       </div>

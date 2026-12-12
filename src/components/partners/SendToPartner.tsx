@@ -13,8 +13,10 @@ const HOW: Record<PartnerKind, [string, string][]> = {
  * Send this prescription's medicines to a partner pharmacy, or its tests to a
  * partner lab — only after the patient agrees. Shows what was already sent.
  */
-export function SendToPartner({ visitId, hasDrugs, hasTests, patientName, patientPhone, onClose }: {
+export function SendToPartner({ visitId, hasDrugs, hasTests, patientName, patientPhone, onClose, onSent }: {
   visitId: string; hasDrugs: boolean; hasTests: boolean; patientName: string; patientPhone?: string; onClose: () => void;
+  /** After a send — e.g. to add the line to the printed prescription. */
+  onSent?: () => void;
 }) {
   const [links, setLinks] = useState<PartnerLink[] | null>(null);
   const [sent, setSent] = useState<Awaited<ReturnType<typeof doctorPartnersApi.forVisit>>>([]);
@@ -52,6 +54,7 @@ export function SendToPartner({ visitId, hasDrugs, hasTests, patientName, patien
       await doctorPartnersApi.send({ linkId: chosen.id, visitId, fulfilment: way, address: atHome ? address : undefined, phone, note, consent: true });
       setDone(`Sent to ${chosen.name}. You'll be told when it's ${kind === 'lab' ? 'done and the report is in' : 'dispensed'}.`);
       setSent(await doctorPartnersApi.forVisit(visitId).catch(() => sent));
+      onSent?.();
     } catch (e) {
       const m = e instanceof Error ? e.message : 'Could not send';
       setErr(/Save the prescription first/.test(m) ? 'The prescription is still saving — try again in a few seconds.' : m);

@@ -237,6 +237,8 @@ export interface PartnerOrder {
   quoteTotal: number | null; partnerNote: string; slot: string; hasReport: boolean; reportName: string;
   /** 'doctor': sent by the doctor with the patient's agreement — no quote to confirm, the doctor follows each step. */
   source?: 'doctor' | 'patient';
+  /** How and when the patient agreed to the doctor sending it. */
+  consent?: { at: string; how: 'in_clinic' | 'phone_call' | 'video_call' } | null;
   /** Compare quotes: orders sent together share a group (groupSize = how many). */
   groupId?: string | null; groupSize?: number;
   /** With the quote: has / hasn't, one per line of items (null = everything). */

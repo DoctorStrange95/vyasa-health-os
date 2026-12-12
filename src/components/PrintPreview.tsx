@@ -5,6 +5,7 @@ import { api, trackEvent } from '@/lib/api';
 import { Printer, Send, X, ChevronDown, Settings2, Share2, Handshake } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { SendToPartner } from '@/components/partners/SendToPartner';
+import { doctorPartnersApi, sentLine, type VisitSend } from '@/lib/doctorPartners';
 import { cn } from '@/lib/utils';
 import type { VaccineEntry, ProcedureEntry } from '@/types';
 import { buildExamSummary } from '@/lib/examModel';
@@ -177,6 +178,10 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
   });
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [sendingTo, setSendingTo] = useState(false);
+  // Where this prescription's medicines / tests were sent — printed on it for the patient.
+  const [sends, setSends] = useState<VisitSend[]>([]);
+  const loadSends = () => { if (sendVisitId) doctorPartnersApi.forVisit(sendVisitId).then(r => setSends(r.filter(x => !['declined', 'cancelled'].includes(x.status)))).catch(() => {}); };
+  useEffect(() => { loadSends(); }, [sendVisitId]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasDrugs = (draft.rxRows ?? []).some(r => r.drug?.trim());
   const hasTests = !!draft.investigation?.trim();
 
@@ -378,6 +383,9 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     }
     if (ps.followup && draft.followUp && draft.followUp !== 'No follow-up') {
       extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">${esc(H.followup)}</div><div style="font-size:12px;color:#374151;">After <strong>${esc(draft.followUp)}</strong></div></div>`;
+    }
+    if (sends.length) {
+      extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:12px;color:#0f766e;border:1px dashed #5eead4;border-radius:8px;padding:6px 10px;">${sends.map(x => esc(sentLine(x))).join('<br/>')}</div></div>`;
     }
     if (ps.referral && draft.referredTo) {
       extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">Referral</div><div style="font-size:12px;color:#374151;">Referred to: <strong>${esc(draft.referredTo)}</strong></div></div>`;
@@ -848,6 +856,13 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           <div style={{ fontSize: 12, color: '#374151' }}>After <strong>{draft.followUp}</strong></div>
         </div>
       )}
+      {sends.length > 0 && (
+        <div style={{ padding: '8px 20px 0' }}>
+          <div style={{ fontSize: 12, color: '#0f766e', border: '1px dashed #5eead4', borderRadius: 8, padding: '6px 10px' }}>
+            {sends.map(x => <div key={x.id}>{sentLine(x)}</div>)}
+          </div>
+        </div>
+      )}
       {ps.referral && draft.referredTo && (
         <div style={{ padding: '8px 20px 0' }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Referral</div>
@@ -1045,7 +1060,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           )}
           {sendingTo && sendVisitId && createPortal(
             <SendToPartner visitId={sendVisitId} hasDrugs={hasDrugs} hasTests={hasTests} patientName={patient?.name ?? ''}
-              patientPhone={patient?.phone ?? ''} onClose={() => setSendingTo(false)} />, document.body)}
+              patientPhone={patient?.phone ?? ''} onClose={() => setSendingTo(false)} onSent={loadSends} />, document.body)}
         </div>
 
         {/* Section toggles — dropdown (the doctor's choice; a patient's copy prints as issued) */}

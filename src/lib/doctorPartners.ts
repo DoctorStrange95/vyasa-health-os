@@ -20,6 +20,15 @@ export interface DoctorLinkRequest {
   createdAt: string; linkedAt: string | null;
 }
 
+/** What was sent from one prescription — also printed on it, so the patient knows where it went. */
+export interface VisitSend {
+  id: string; kind: PartnerKind; status: string; hasReport: boolean; partnerName: string; updatedAt: string;
+  partnerPlace?: string; partnerPhone?: string; consentAt?: string | null; consentHow?: string | null;
+}
+/** The line on the patient's paper, e.g. "Medicines sent to Apollo Pharmacy, Park Street (98300 22222) at your request." */
+export const sentLine = (s: VisitSend) =>
+  `${s.kind === 'lab' ? 'Tests' : 'Medicines'} sent to ${s.partnerName}${s.partnerPlace ? `, ${s.partnerPlace}` : ''}${s.partnerPhone ? ` (${s.partnerPhone})` : ''} at your request.`;
+
 /** What the doctor sees for each step of a sent order. */
 export const SENT_STATUS: Record<string, [string, string]> = {
   sent: ['Waiting for them to accept', 'bg-amber-100 text-amber-800'],
@@ -39,7 +48,7 @@ export const doctorPartnersApi = {
   add: (b: { kind: PartnerKind; name: string; phone: string; email: string }) => api.post<{ link: PartnerLink; whatsapp: string }>('/doctor-partners', b),
   resend: (id: number) => api.post<{ ok: boolean }>(`/doctor-partners/${id}/resend`, {}),
   remove: (id: number) => api.del<{ ok: boolean }>(`/doctor-partners/${id}`),
-  forVisit: (visitId: string) => api.get<{ id: string; kind: PartnerKind; status: string; hasReport: boolean; partnerName: string; updatedAt: string }[]>(`/doctor-partners/visit/${encodeURIComponent(visitId)}`),
+  forVisit: (visitId: string) => api.get<VisitSend[]>(`/doctor-partners/visit/${encodeURIComponent(visitId)}`),
   send: (b: { linkId: number; visitId: string; fulfilment: string; address?: string; phone?: string; note?: string; consent: boolean }) =>
     api.post<{ id: string }>('/doctor-partners/send', b),
 };
