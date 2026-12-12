@@ -218,7 +218,7 @@ export default function PartnerLayout() {
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-bold text-slate-900">{o.source === 'doctor' ? `${o.kind === 'lab' ? 'Test order' : 'Prescription'} from ${o.doctorName || 'a doctor'}` : `New ${o.kind === 'lab' ? 'test booking' : 'order'}`} · {o.patient.name}</div>
                       <div className="text-xs text-slate-500">
-                        {o.items.length} {o.kind === 'lab' ? `test${o.items.length === 1 ? '' : 's'}` : `medicine${o.items.length === 1 ? '' : 's'}`} · {FULFIL_LABEL[o.fulfilment]}
+                        {o.source === 'upload' ? 'Prescription photo' : `${o.items.length} ${o.kind === 'lab' ? `test${o.items.length === 1 ? '' : 's'}` : `medicine${o.items.length === 1 ? '' : 's'}`}`} · {FULFIL_LABEL[o.fulfilment]}
                       </div>
                     </div>
                     <button type="button" aria-label="Dismiss" className="p-1 rounded hover:bg-slate-100 text-slate-400" onClick={() => setAlerts(a => a.filter(x => x.id !== o.id))}><X className="w-4 h-4" /></button>

@@ -135,7 +135,7 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
   function quote() {
     const n = Number(total);
     if (!total.trim() || !Number.isFinite(n) || n < 0) { setErr('Enter the total price in rupees'); return; }
-    if (!have.some(Boolean)) { setErr('Nothing available? Use “Can’t take it” instead'); return; }
+    if (have.length > 0 && !have.some(Boolean)) { setErr('Nothing available? Use “Can’t take it” instead'); return; }
     void run('quote', () => ordersApi.respond(o.id, { action: 'quote', total: Math.round(n), note: note.trim(), slot: slot.trim(), available: have }));
   }
   function accept() {
@@ -170,7 +170,7 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
           <div className="font-semibold text-slate-900">{o.patient.name}
             <span className="text-xs font-normal text-slate-500"> · {[o.patient.age != null ? `${o.patient.age}y` : '', o.patient.sex].filter(Boolean).join(' ')}</span>
           </div>
-          <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · received {when(o.createdAt)} · Rx by {o.doctorName}</div>
+          <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · received {when(o.createdAt)} · {o.source === 'upload' ? 'Photo of their prescription' : `Rx by ${o.doctorName || 'a doctor'}`}</div>
           {fromDoctor && <div className="mt-1 inline-flex text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-800 px-2 py-0.5">
             From {o.doctorName || 'the doctor'} — the patient agreed {o.consent?.how === 'phone_call' ? 'on a phone call' : o.consent?.how === 'video_call' ? 'on a video call' : 'in the clinic'}{o.consent?.at ? `, ${when(o.consent.at)}` : ''}
           </div>}
@@ -193,7 +193,7 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
       </div>
 
       <div className="rounded-lg bg-white border border-slate-200 p-2.5 text-sm">
-        {quoting && <div className="text-[11px] font-semibold text-slate-500 mb-1">Untick anything you can't supply — the patient sees what you have.</div>}
+        {quoting && o.items.length > 0 && <div className="text-[11px] font-semibold text-slate-500 mb-1">Untick anything you can't supply — the patient sees what you have.</div>}
         {lab ? (
           <ul className="space-y-0.5">
             {o.items.map((i, k) => (
@@ -237,6 +237,15 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
             <FileText className="w-3.5 h-3.5" /> View the doctor's prescription
           </button>
         )}
+        {o.hasUpload && (
+          <button type="button" className="mt-2 btn-primary btn-sm" onClick={() => {
+            const w = window.open('', '_blank');
+            ordersApi.partnerUploadLink(o.id).then(r => { if (w) w.location.href = r.url; else window.location.href = r.url; }).catch(e => { w?.close(); setErr(e instanceof Error ? e.message : 'Could not open it'); });
+          }}>
+            <FileText className="w-3.5 h-3.5" /> View the prescription photo
+          </button>
+        )}
+        {o.hasUpload && quoting && <p className="text-[11px] text-slate-500 mt-1">The patient uploaded their prescription — read it, then enter your total price below.</p>}
       </div>
 
       {(o.status === 'sent' || (o.status === 'quoted' && !fromDoctor)) && (

@@ -98,7 +98,7 @@ export function MyOrders() {
           <div className="font-semibold text-slate-900 flex items-center gap-1.5">
             <Scale className="w-4 h-4 text-sky-700" /> {lab ? 'Tests' : 'Medicines'} · quotes from {u.length} {many}
           </div>
-          <div className="text-xs text-slate-500">{FULFIL_LABEL[first.fulfilment]} · sent {when(first.createdAt)} · from {first.doctorName}'s prescription</div>
+          <div className="text-xs text-slate-500">{FULFIL_LABEL[first.fulfilment]} · sent {when(first.createdAt)} · {first.source === 'upload' ? 'your prescription photo' : `from ${first.doctorName || 'your doctor'}'s prescription`}</div>
         </div>
         <div className="text-sm text-slate-700">{lab ? first.items.map(i => i.name).join(', ') : first.items.map(medicineLine).join(' · ')}</div>
 
@@ -195,7 +195,7 @@ export function MyOrders() {
             {lab ? <FlaskConical className="w-4 h-4 text-violet-600" /> : <Package className="w-4 h-4 text-teal-600" />}
             {lab ? 'Tests' : 'Medicines'} · {o.partner.name}
           </div>
-          <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · sent {when(o.createdAt)} · from {o.doctorName}'s prescription{fromQuotes ? ` · chosen from ${fromQuotes} quotes` : ''}</div>
+          <div className="text-xs text-slate-500">{FULFIL_LABEL[o.fulfilment]} · sent {when(o.createdAt)} · {o.source === 'upload' ? 'your prescription photo' : `from ${o.doctorName || 'your doctor'}'s prescription`}{fromQuotes ? ` · chosen from ${fromQuotes} quotes` : ''}</div>
         </div>
         <div className="text-sm text-slate-700">
           {lab ? o.items.map(i => i.name).join(', ') : o.items.map(medicineLine).join(' · ')}
@@ -208,7 +208,7 @@ export function MyOrders() {
           </div>
         )}
         {o.status === 'declined' && (
-          <p className="text-sm text-red-700">{o.partner.name} couldn't take it{o.partnerNote ? `: “${o.partnerNote}”` : ''}. Open the prescription in Health records to send it elsewhere.</p>
+          <p className="text-sm text-red-700">{o.partner.name} couldn't take it{o.partnerNote ? `: “${o.partnerNote}”` : ''}. {o.hasUpload ? 'Upload it again to send it elsewhere.' : 'Open the prescription in Health records to send it elsewhere.'}</p>
         )}
         <div className="flex flex-wrap items-center gap-2">
           {o.status === 'quoted' && (
@@ -220,6 +220,12 @@ export function MyOrders() {
             <button type="button" className="btn-primary btn-sm" disabled={!!busy} onClick={() => act(o, 'report')}>
               {busy === o.id + 'report' && <Loader2 className="w-4 h-4 animate-spin" />} Open report
             </button>
+          )}
+          {o.hasUpload && (
+            <button type="button" className="btn-secondary btn-sm" onClick={() => {
+              const w = window.open('', '_blank');
+              ordersApi.uploadLink(o.id).then(r => { if (w) w.location.href = r.url; else window.location.href = r.url; }).catch(() => w?.close());
+            }}>Your prescription</button>
           )}
           {['sent', 'quoted', 'confirmed'].includes(o.status) && (
             <button type="button" className="btn-secondary btn-sm" disabled={!!busy} onClick={() => act(o, 'cancel')}>Cancel</button>

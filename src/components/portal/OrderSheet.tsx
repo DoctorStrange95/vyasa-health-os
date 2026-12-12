@@ -17,9 +17,15 @@ const MAX = 3;
  * Each replies with a price (and what it has) in Orders; the patient compares
  * and confirms one — the others are closed automatically.
  */
-export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
-  kind: OrderKind; visit: RecordVisit; defaultPhone: string; onClose: () => void;
+export function OrderSheet({ kind, visit, upload, profileId, defaultPhone, onClose }: {
+  kind: OrderKind;
+  /** A Vyasa prescription — or, instead, a prescription the patient uploaded. */
+  visit?: RecordVisit;
+  upload?: { name: string; data: string; preview: string };
+  profileId?: string;
+  defaultPhone: string; onClose: () => void;
 }) {
+  const visitId = visit?.id;
   const lab = kind === 'lab';
   const [where, setWhere] = useState<{ lat?: number; lng?: number; city?: string; pincode?: string }>({});
   const [cityInput, setCityInput] = useState('');
@@ -41,20 +47,20 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
   const search = useCallback(async (q: typeof where) => {
     setLoading(true); setError('');
     try {
-      const r = await ordersApi.nearby({ kind, visitId: visit.id, ...q });
+      const r = await ordersApi.nearby({ kind, visitId, ...q });
       setList(r.partners); setTests(r.requestedTests); setPlace(r.place ?? '');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not search'); setList([]); }
     finally { setLoading(false); }
-  }, [kind, visit.id]);
+  }, [kind, visitId]);
 
   // First search: around the city on the patient's account.
   useEffect(() => {
     let alive = true;
-    ordersApi.nearby({ kind, visitId: visit.id })
+    ordersApi.nearby({ kind, visitId })
       .then(r => { if (alive) { setList(r.partners); setTests(r.requestedTests); setPlace(r.place ?? ''); } })
       .catch(e => { if (alive) { setError(e instanceof Error ? e.message : 'Could not search'); setList([]); } });
     return () => { alive = false; };
-  }, [kind, visit.id]);
+  }, [kind, visitId]);
 
   function useMyLocation() {
     if (!navigator.geolocation) { setError('This browser cannot share your location — type your city or pincode instead'); return; }
@@ -93,7 +99,11 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
     if (atHome && address.trim().length < 8) { setError('Enter the full address, with landmark and pincode'); return; }
     setSending(true); setError('');
     try {
-      await ordersApi.create({ kind, partnerIds: picked.map(p => p.id), visitId: visit.id, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim() });
+      if (upload) {
+        await ordersApi.upload({ kind, partnerIds: picked.map(p => p.id), fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim(), profileId, file: { name: upload.name, data: upload.data } });
+      } else if (visit) {
+        await ordersApi.create({ kind, partnerIds: picked.map(p => p.id), visitId: visit.id, fulfilment, address: atHome ? address.trim() : '', phone, note: note.trim() });
+      }
       setSentTo(picked.map(p => p.name));
       window.dispatchEvent(new Event(ORDERS_CHANGED));
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not send'); }
@@ -137,12 +147,21 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
       ) : (
         <div className="space-y-4">
           {/* What is being ordered */}
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm">
-            <div className="text-xs text-slate-500 mb-1">From {visit.doctorName}'s prescription · {new Date(visit.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
-            {lab
-              ? <div className="flex flex-wrap gap-1.5">{tests.map(t => <span key={t} className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-xs font-semibold">{t}</span>)}</div>
-              : <ul className="space-y-0.5">{visit.drugs.map((d, i) => <li key={i} className="text-slate-800">{medicineLine(d)}</li>)}</ul>}
-          </div>
+          {visit ? (
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm">
+              <div className="text-xs text-slate-500 mb-1">From {visit.doctorName}'s prescription · {new Date(visit.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+              {lab
+                ? <div className="flex flex-wrap gap-1.5">{tests.map(t => <span key={t} className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-xs font-semibold">{t}</span>)}</div>
+                : <ul className="space-y-0.5">{visit.drugs.map((d, i) => <li key={i} className="text-slate-800">{medicineLine(d)}</li>)}</ul>}
+            </div>
+          ) : upload ? (
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm flex items-center gap-3">
+              {upload.preview
+                ? <img src={upload.preview} alt="Your prescription" className="w-16 h-16 rounded-lg object-cover border border-white" />
+                : <span className="w-16 h-16 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-xs font-bold text-slate-500">PDF</span>}
+              <div className="min-w-0"><div className="font-semibold text-slate-900">Your prescription</div><div className="text-xs text-slate-500 truncate">{upload.name} · they read it and reply with a price</div></div>
+            </div>
+          ) : null}
 
           {step === 'pick' ? (
             <>
@@ -253,7 +272,7 @@ export function OrderSheet({ kind, visit, defaultPhone, onClose }: {
                   <input id="ord-note" className="input" placeholder={lab ? 'e.g. fasting from 8 pm' : 'e.g. generic is fine'} value={note} onChange={e => setNote(e.target.value)} />
                 </div>
               </div>
-              <p className="text-xs text-slate-500">{picked.length > 1 ? `These ${picked.length} ${many} each` : picked[0]?.name} will see {lab ? 'the tests' : 'this prescription'}, your name, age and phone{atHome ? ' and address' : ''} — nothing else from your records. You pay {picked.length > 1 ? 'only the one you choose' : 'them'}, directly.</p>
+              <p className="text-xs text-slate-500">{picked.length > 1 ? `These ${picked.length} ${many} each` : picked[0]?.name} will see {upload ? 'your prescription photo' : lab ? 'the tests' : 'this prescription'}, your name, age and phone{atHome ? ' and address' : ''} — nothing else from your records. You pay {picked.length > 1 ? 'only the one you choose' : 'them'}, directly.</p>
             </>
           )}
           {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}

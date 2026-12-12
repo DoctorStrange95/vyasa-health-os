@@ -238,7 +238,9 @@ export interface PartnerOrder {
   items: OrderItem[]; fulfilment: Fulfilment; note: string; address: string; phone: string;
   quoteTotal: number | null; partnerNote: string; slot: string; hasReport: boolean; reportName: string;
   /** 'doctor': sent by the doctor with the patient's agreement — no quote to confirm, the doctor follows each step. */
-  source?: 'doctor' | 'patient';
+  source?: 'doctor' | 'patient' | 'upload';
+  /** The patient uploaded a prescription photo / PDF instead (opened through a short-lived link). */
+  hasUpload?: boolean; uploadName?: string;
   /** How and when the patient agreed to the doctor sending it. */
   consent?: { at: string; how: 'in_clinic' | 'phone_call' | 'video_call' } | null;
   /** Compare quotes: orders sent together share a group (groupSize = how many). */
@@ -311,6 +313,12 @@ export const ordersApi = {
     return api.get<{ requestedTests: string[]; partners: NearbyPartner[]; place?: string }>(`/portal/partners/nearby?${p.toString()}`);
   },
   /** To one business, or up to 3 at once to compare their quotes. */
+  /** Send an uploaded prescription (photo / PDF) to up to 3 nearby pharmacies or labs. */
+  upload: (b: { kind: OrderKind; partnerIds: number[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string; file: { name: string; data: string } }) =>
+    api.post<{ orders: PartnerOrder[] }>('/portal/orders/upload', b),
+  /** A short-lived link to an uploaded prescription (patient / partner). */
+  uploadLink: (id: string) => api.get<{ url: string }>(`/portal/orders/${encodeURIComponent(id)}/upload`),
+  partnerUploadLink: (id: string) => api.get<{ url: string }>(`/portal/partner/orders/${encodeURIComponent(id)}/upload`),
   create: (b: { kind: OrderKind; partnerIds: number[]; visitId: string; fulfilment: Fulfilment; address: string; phone: string; note: string }) =>
     api.post<{ orders: PartnerOrder[] }>('/portal/orders', b),
   mine: () => api.get<PartnerOrder[]>('/portal/orders'),

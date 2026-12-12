@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { PortalHeader } from './PortalParts';
 import { MyOrders } from '@/components/portal/MyOrders';
+import { UploadPrescription } from '@/components/portal/UploadPrescription';
 
 /** All medicine and test orders on the account, for every family member. */
 export default function PatientOrdersPage() {
@@ -16,6 +17,7 @@ export default function PatientOrdersPage() {
             <p className="text-xs text-slate-500">Medicines and tests for everyone on your account</p>
           </div>
         </div>
+        <UploadPrescription />
         <MyOrders />
       </main>
     </div>
