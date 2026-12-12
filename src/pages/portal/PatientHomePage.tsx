@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { UploadPrescription } from '@/components/portal/UploadPrescription';
+import { BookTestsCard } from '@/components/portal/BookTests';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CalendarPlus, ChevronRight, FolderHeart, Gift, Loader2, MapPin, Pencil, Plus, Video } from 'lucide-react';
 import { portalApi, type PatientProfile, type PortalMe } from '@/lib/portal';
@@ -109,7 +110,11 @@ export default function PatientHomePage() {
           </>} />
         )}
 
-        <UploadPrescription />
+        {/* Medicines or tests: from a prescription photo, or tests chosen from a nearby lab's list. */}
+        <div className="grid sm:grid-cols-2 gap-3">
+          <UploadPrescription />
+          <BookTestsCard />
+        </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {tiles.map(({ to, Icon, title, text }) => (

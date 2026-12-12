@@ -243,7 +243,8 @@ export interface PartnerOrder {
   items: OrderItem[]; fulfilment: Fulfilment; note: string; address: string; phone: string;
   quoteTotal: number | null; partnerNote: string; slot: string; hasReport: boolean; reportName: string;
   /** 'doctor': sent by the doctor with the patient's agreement — no quote to confirm, the doctor follows each step. */
-  source?: 'doctor' | 'patient' | 'upload';
+  /** 'self': tests the patient chose from the lab's own list (no prescription). */
+  source?: 'doctor' | 'patient' | 'upload' | 'self';
   /** The patient uploaded a prescription photo / PDF instead (opened through a short-lived link). */
   hasUpload?: boolean; uploadName?: string;
   /** How and when the patient agreed to the doctor sending it. */
@@ -264,6 +265,13 @@ export interface NearbyPartner {
   matches: { requested: string; name: string | null; price: number | null }[]; knownTotal: number; missing: number;
   /** Vyasa has checked the licence (else shown as Unverified). */
   verified?: boolean;
+  /** Nobody near: one of the nearest elsewhere on Vyasa. */
+  far?: boolean;
+}
+/** A lab near the patient with its own test list and prices. */
+export interface LabWithTests {
+  id: number; name: string; address: string; city: string; hours: string; homeService: boolean; verified: boolean; far: boolean; km: number | null;
+  tests: { name: string; price: number; tat: string }[];
 }
 export const FULFIL_LABEL: Record<Fulfilment, string> = {
   pickup: 'Pickup from pharmacy', delivery: 'Home delivery', visit: 'Visit the lab', home_collection: 'Home sample collection',
@@ -317,6 +325,18 @@ export const ordersApi = {
     if (q.pincode) p.set('pincode', q.pincode);
     return api.get<{ requestedTests: string[]; partners: NearbyPartner[]; place?: string }>(`/portal/partners/nearby?${p.toString()}`);
   },
+  /** Labs near me with their test lists (search by test or lab name). */
+  labs: (q: { lat?: number; lng?: number; city?: string; pincode?: string; q?: string }) => {
+    const p = new URLSearchParams();
+    if (q.lat != null && q.lng != null) { p.set('lat', String(q.lat)); p.set('lng', String(q.lng)); }
+    if (q.city) p.set('city', q.city);
+    if (q.pincode) p.set('pincode', q.pincode);
+    if (q.q) p.set('q', q.q);
+    return api.get<{ place: string; labs: LabWithTests[] }>(`/portal/labs?${p.toString()}`);
+  },
+  /** Book tests chosen from one lab's list. */
+  bookTests: (b: { partnerId: number; tests: string[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string }) =>
+    api.post<PartnerOrder>('/portal/orders/tests', b),
   /** To one business, or up to 3 at once to compare their quotes. */
   /** Send an uploaded prescription (photo / PDF) to up to 3 nearby pharmacies or labs. */
   upload: (b: { kind: OrderKind; partnerIds: number[]; fulfilment: Fulfilment; address: string; phone: string; note: string; profileId?: string; file: { name: string; data: string } }) =>

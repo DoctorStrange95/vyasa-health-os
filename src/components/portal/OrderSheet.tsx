@@ -186,6 +186,9 @@ export function OrderSheet({ kind, visit, upload, profileId, defaultPhone, onClo
                   <p>Or search another city or pincode above.</p>
                 </ComingSoon>
               )}
+              {!loading && list && list.length > 0 && list[0].far && (
+                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No {lab ? 'lab' : 'pharmacy'} on Vyasa near you yet — these are the nearest ones. Check they can serve you before sending.</p>
+              )}
               {!loading && list && list.length > 0 && (
                 <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-1">
                   {list.map(p => {

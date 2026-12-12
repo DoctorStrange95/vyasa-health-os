@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { PortalHeader } from './PortalParts';
 import { MyOrders } from '@/components/portal/MyOrders';
 import { UploadPrescription } from '@/components/portal/UploadPrescription';
+import { BookTestsCard } from '@/components/portal/BookTests';
 
 /** All medicine and test orders on the account, for every family member. */
 export default function PatientOrdersPage() {
@@ -17,7 +18,10 @@ export default function PatientOrdersPage() {
             <p className="text-xs text-slate-500">Medicines and tests for everyone on your account</p>
           </div>
         </div>
-        <UploadPrescription />
+        <div className="grid sm:grid-cols-2 gap-3">
+          <UploadPrescription />
+          <BookTestsCard />
+        </div>
         <MyOrders />
       </main>
     </div>
