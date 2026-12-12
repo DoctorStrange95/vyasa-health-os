@@ -47,7 +47,7 @@ const CLINIC_ADMIN_GROUPS: NavGroup[] = [
     items: [
       { icon: DollarSign,      label: 'Billing',          to: '/app/billing' },
       { icon: BarChart3,       label: 'Analytics',        to: '/app/analytics' },
-      { icon: UserCheck,       label: 'My Staff',         to: '/app/settings?tab=staff' },
+      { icon: UserCheck,       label: 'My Team',          to: '/app/team' },
       { icon: Building2,       label: 'Pharmacy & Lab',   to: '/app/clinic-partners' },
       { icon: Settings2,       label: 'Settings',         to: '/app/settings' },
     ],
@@ -67,7 +67,7 @@ const CLINIC_MANAGER_GROUPS: NavGroup[] = [
   {
     label: 'Operations',
     items: [
-      { icon: UserCheck,       label: 'Staff',            to: '/app/org/staff' },
+      { icon: UserCheck,       label: 'My Team',          to: '/app/team' },
       { icon: Building2,       label: 'Pharmacy & Lab',   to: '/app/clinic-partners' },
       { icon: BedDouble,       label: 'Beds & Wards',     to: '/app/beds' },
       { icon: DollarSign,      label: 'Billing',          to: '/app/billing' },
