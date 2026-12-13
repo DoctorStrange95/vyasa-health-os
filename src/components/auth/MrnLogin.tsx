@@ -71,11 +71,8 @@ export function MrnLogin({ onDone }: { onDone: () => void }) {
       {step === 'find' && (
         <form onSubmit={e => { e.preventDefault(); void go(); }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
-            <label style={label} htmlFor="mrn-no">MRN number (on your hospital card)</label>
-            <div style={{ display: 'flex', alignItems: 'stretch' }}>
-              <span style={{ display: 'flex', alignItems: 'center', padding: '0 12px', background: '#f1f5f9', border: '1.5px solid #e2e8f0', borderRight: 'none', borderRadius: '10px 0 0 10px', fontWeight: 700, color: '#475569' }}>MRN-</span>
-              <input id="mrn-no" inputMode="numeric" autoComplete="off" value={mrn} onChange={e => setMrn(e.target.value.replace(/[^\d]/g, '').slice(0, 7))} placeholder="0042" style={{ ...input, borderRadius: '0 10px 10px 0' }} />
-            </div>
+            <label style={label} htmlFor="mrn-no">MRN (as on your hospital card)</label>
+            <input id="mrn-no" autoComplete="off" autoCapitalize="characters" value={mrn} onChange={e => setMrn(e.target.value.toUpperCase().replace(/[^A-Z0-9\- /]/g, '').slice(0, 24))} placeholder="e.g. MRN-0042 or BK1234" style={input} />
           </div>
           <div>
             <label style={label} htmlFor="mrn-who">Last name, phone number or email</label>

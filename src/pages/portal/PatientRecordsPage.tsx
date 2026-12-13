@@ -169,8 +169,8 @@ function AddHospitalRecord({ profileId, name, onAdded }: { profileId: string; na
     <div className="w-full rounded-2xl border border-teal-200 bg-teal-50/50 p-3 space-y-2">
       <p className="text-sm font-semibold text-slate-800">Records from a hospital or clinic visit</p>
       <div className="grid grid-cols-2 gap-2">
-        <label className="block"><span className="text-xs font-semibold text-slate-600">MRN number (on the card)</span>
-          <span className="flex"><span className="px-2.5 flex items-center bg-white border border-r-0 border-slate-200 rounded-l-xl text-sm font-bold text-slate-500">MRN-</span><input className="input !rounded-l-none !py-2" inputMode="numeric" value={mrn} onChange={e => setMrn(e.target.value.replace(/[^\d]/g, '').slice(0, 7))} placeholder="0042" /></span>
+        <label className="block"><span className="text-xs font-semibold text-slate-600">MRN (as on the card)</span>
+          <input className="input !py-2" autoCapitalize="characters" value={mrn} onChange={e => setMrn(e.target.value.toUpperCase().replace(/[^A-Z0-9\- /]/g, '').slice(0, 24))} placeholder="MRN-0042 or BK1234" />
         </label>
         <label className="block"><span className="text-xs font-semibold text-slate-600">Mobile number given there</span>
           <input className="input !py-2" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value.replace(/[^\d]/g, '').slice(0, 10))} placeholder="10-digit mobile" />
