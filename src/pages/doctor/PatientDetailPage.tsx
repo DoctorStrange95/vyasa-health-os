@@ -26,6 +26,7 @@ import { IpdCarePanel } from '@/components/ipd/IpdCarePanel';
 import { canTreat } from '@/lib/ipd';
 import { MedicationChart } from '@/components/ipd/MedicationChart';
 import { LabChart } from '@/components/ipd/LabChart';
+import { PatientContactLine } from '@/components/patient/PatientProfileEditor';
 
 type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments' | 'docs';
 
@@ -246,6 +247,9 @@ export default function PatientDetailPage() {
           <div className="flex items-center gap-4 mt-1 text-xs text-slate-500 flex-wrap">
             <span>{patient.age}y · {patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : 'Other'}</span>
             <span>MRN: {showMrn(patient.mrn)}</span>
+            <PatientContactLine patient={patient} />
+            {patient.locality && <span>{patient.locality}</span>}
+            {patient.email && <span>{patient.email}</span>}
             {patient.bloodGroup && <span>Blood: {patient.bloodGroup}</span>}
             {isIPD && patient.ward && <span>Ward: {patient.ward} · Bed: {patient.bed}</span>}
             {isIPD && patient.admitDate && <span>Admitted: {patient.admitDate}</span>}

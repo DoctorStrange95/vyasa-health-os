@@ -35,6 +35,7 @@ import type { VaccineEntry, ProcedureEntry, AttachmentEntry, VisitRecord, LabOrd
 import { tempMrn, showMrn } from '@/lib/mrn';
 import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
 import { whatsAppWithLink } from '@/lib/patientLink';
+import { PatientProfileEditor } from '@/components/patient/PatientProfileEditor';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -414,6 +415,8 @@ export default function ConsultPage() {
 
   const [draft, setDraft] = useState<ConsultDraft>({ ...BLANK_DRAFT });
   const [editingPatient, setEditingPatient] = useState(false);
+  // The full patient details editor (name, age, sex, phone, email, blood group, allergies…).
+  const [profileOpen, setProfileOpen] = useState<null | 'all' | 'phone'>(null);
   const [patientEdit, setPatientEdit] = useState({ name: '', age: '', gender: 'M' as 'M' | 'F' | 'Other' });
   const [saving, setSaving] = useState(false);
   const [autoSaved, setAutoSaved] = useState(false);
@@ -1064,9 +1067,13 @@ export default function ConsultPage() {
               </div>
               <div className="min-w-0 flex-auto">
                 <div className="font-semibold text-slate-900 text-sm truncate leading-tight">{patient.name}</div>
-                <div className="text-[11px] text-slate-500 leading-tight truncate">{patientAge}y · {patient.gender} · {showMrn(patient.mrn)}</div>
+                <div className="text-[11px] text-slate-500 leading-tight truncate">{patientAge}y · {patient.gender} · {showMrn(patient.mrn)}{' · '}
+                  {patient.phone
+                    ? <a href={`tel:${patient.phone}`} className="text-teal-700 font-semibold">{patient.phone}</a>
+                    : <button type="button" onClick={() => setProfileOpen('phone')} className="text-amber-700 font-semibold hover:underline">+ Add phone</button>}
+                </div>
               </div>
-              <button onClick={() => { setPatientEdit({ name: patient.name, age: String(patientAge), gender: (patient.gender as 'M'|'F'|'Other') ?? 'M' }); setEditingPatient(true); }}
+              <button onClick={() => setProfileOpen('all')}
                 className="ml-auto p-1 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex-shrink-0" title="Edit patient details">
                 <Pencil className="w-3 h-3" />
               </button>
@@ -2497,6 +2504,7 @@ export default function ConsultPage() {
       )}
 
       {/* ─── Clinical Calculators ──────────────────────────────────────────── */}
+      {profileOpen && patient && <PatientProfileEditor patient={patient} focusPhone={profileOpen === 'phone'} onClose={() => setProfileOpen(null)} />}
       {askingSpecialist && patient && <AskSpecialist patient={patient} onClose={() => setAskingSpecialist(false)} onDone={() => showToast('The specialist has been asked — their opinion shows on the patient page', 'success')} />}
       {showCalc && (
         <ClinicalCalculators
