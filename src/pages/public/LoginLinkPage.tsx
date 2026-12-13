@@ -8,7 +8,7 @@ import { loginLinkApi } from '@/lib/doctorPartners';
 const opening = new Map<string, ReturnType<typeof loginLinkApi.open>>();
 const openOnce = (token: string) => { if (!opening.has(token)) opening.set(token, loginLinkApi.open(token)); return opening.get(token)!; };
 
-/** A one-tap login link (a doctor's invite to a pharmacy / lab): sign in and go straight to the dashboard. */
+/** A one-tap login link (a doctor's invite to a pharmacy / lab, or a clinic admin's link for a team member): sign in and go straight in. */
 export default function LoginLinkPage() {
   const { token = '' } = useParams();
   const navigate = useNavigate();
@@ -17,7 +17,16 @@ export default function LoginLinkPage() {
   useEffect(() => {
     let alive = true;
     openOnce(token)
-      .then(d => { if (!alive) return; portalSignIn(d); navigate('/partner', { replace: true }); })
+      .then(d => {
+        if (!alive) return;
+        portalSignIn(d);
+        const role = d.user.role;
+        if (role === 'pharmacy' || role === 'lab') { navigate('/partner', { replace: true }); return; }
+        // Clinic / hospital staff: load their clinic and pad, then their home (a doctor waiting for approval sees their application).
+        void import('@/store/usePadStore').then(({ usePadStore }) => { usePadStore.getState().syncPadFromApi(); usePadStore.getState().syncClinicsFromApi(); });
+        const st = d.user.approvalStatus;
+        navigate((role === 'doctor' || role === 'clinic_admin') && (st === 'pending' || st === 'rejected') ? '/pending-approval' : '/app', { replace: true });
+      })
       .catch(e => { if (alive) setErr(e instanceof Error ? e.message : 'This link is not valid'); });
     return () => { alive = false; };
   }, [token, portalSignIn, navigate]);
@@ -27,8 +36,8 @@ export default function LoginLinkPage() {
       <div className="max-w-md rounded-3xl bg-white border border-slate-200 p-6 text-center space-y-3">
         <h1 className="text-lg font-bold text-slate-900">This link can't be used</h1>
         <p className="text-sm text-slate-600">{err}</p>
-        <Link to="/login?as=pharmacy" className="btn-primary inline-flex">Sign in</Link>
-        <p className="text-xs text-slate-500">No password yet? Use “Forgot password” with your email, or ask the doctor to send the link again.</p>
+        <Link to="/login" className="btn-primary inline-flex">Sign in</Link>
+        <p className="text-xs text-slate-500">No password yet? Use “Forgot password” with your email, or ask whoever sent it for a new link.</p>
       </div>
     </div>
   );

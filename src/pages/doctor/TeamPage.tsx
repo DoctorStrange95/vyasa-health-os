@@ -237,10 +237,22 @@ export default function TeamPage() {
                               .catch(e => setToast({ text: e instanceof Error ? e.message : 'Could not reset', bad: true })).finally(() => setBusy(null)); }}>
                             <KeyRound className="w-3.5 h-3.5" /> New password
                           </button>
+                          <button type="button" className="btn-secondary btn-sm" disabled={busy === m.id} title="A one-time link that signs them in — send it on WhatsApp"
+                            onClick={() => {
+                              const w = window.open('', '_blank'); // open now so phones don't block it
+                              setBusy(m.id);
+                              teamApi.loginLink(m.id).then(r => {
+                                const text = `Hi ${r.name.replace(/^dr\.?\s+/i, '')}, tap to sign in to ${data?.clinics[0]?.name ?? 'our clinic'} on Vyasa (works once, 14 days):\n${r.url}\n\nThen choose your own password from My Profile.`;
+                                const url = `https://wa.me/${r.phone.length === 10 ? `91${r.phone}` : ''}?text=${encodeURIComponent(text)}`;
+                                if (w) w.location.href = url; else window.open(url, '_blank');
+                              }).catch(e => { w?.close(); setToast({ text: e instanceof Error ? e.message : 'Could not make a link', bad: true }); }).finally(() => setBusy(null));
+                            }}>
+                            <Link2 className="w-3.5 h-3.5" /> Sign-in link
+                          </button>
                           {confirmRemove === m.id ? (
                             <span className="inline-flex items-center gap-1">
                               <button type="button" className="btn-secondary btn-sm !text-white !bg-red-600 !border-red-600" disabled={busy === m.id}
-                                onClick={() => { void act(m.id, () => teamApi.remove(m.id), `${m.name} removed from your clinic`); }}>Remove</button>
+                                onClick={() => { void act(m.id, () => teamApi.remove(m.id), `${m.name} removed — if they never signed in, you can add them again with the right email or mobile`); }}>Remove</button>
                               <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmRemove(null)}>Keep</button>
                             </span>
                           ) : (

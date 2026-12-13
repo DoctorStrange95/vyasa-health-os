@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
-  Bell, BellRing, Building2, CalendarClock, Check, CheckCircle2, FileText, Loader2, LogIn, Mail, MessageCircle,
+  Bell, BellRing, Building2, CalendarClock, KeyRound, Check, CheckCircle2, FileText, Loader2, LogIn, Mail, MessageCircle,
   ExternalLink, MapPin, Package, Pencil, Phone, ShoppingBag, StickyNote, Tag, Trash2, UserPlus, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ago, crmApi, isPlaceholderEmail, ROLE_ONE, STAGE, type CrmClinic, type CrmDetail, type CrmEditable, type CrmPerson, type CrmProfile } from '@/lib/crm';
 import { NotifySheet } from './NotifySheet';
-import { ConvertToHospital } from './HospitalSetup';
+import { AddDoctor, ConvertToHospital, TempPassword } from './HospitalSetup';
 
 const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const dateLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -222,6 +222,8 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
   const [notifying, setNotifying] = useState(false);
   const [editing, setEditing] = useState(false);
   const [converting, setConverting] = useState(false);
+  const [passwording, setPasswording] = useState(false);
+  const [addingDoctor, setAddingDoctor] = useState(false);
   const [saved, setSaved] = useState('');
 
   useEffect(() => {
@@ -308,10 +310,19 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
                     {p.group === 'doctor' && (
                       <button type="button" className="btn-secondary btn-sm" title="A hospital or clinic that signed up as a doctor" onClick={() => setConverting(true)}><Building2 className="w-3.5 h-3.5" /> Switch to hospital</button>
                     )}
+                    {p.role === 'clinic_manager' && (
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => setAddingDoctor(true)}><UserPlus className="w-3.5 h-3.5" /> Add a doctor</button>
+                    )}
+                    <button type="button" className="btn-secondary btn-sm" title="Make a temporary password to share" onClick={() => setPasswording(true)}><KeyRound className="w-3.5 h-3.5" /> Login &amp; password</button>
                     <button type="button" className="btn-secondary btn-sm" onClick={() => { setSaved(''); setEditing(true); }}><Pencil className="w-3.5 h-3.5" /> Edit details</button>
                   </span>
                 </div>
               ))}
+            {passwording && <TempPassword id={id} onClose={() => setPasswording(false)} />}
+            {addingDoctor && (() => {
+              const item = (label: string) => d.profile?.sections.flatMap(x => x.items).find(i => i.label === label)?.value ?? '';
+              return <AddDoctor id={id} reg={{ regNo: item('Registration no.'), council: item('Medical council') }} onClose={() => { setAddingDoctor(false); crmApi.person(id).then(setD).catch(() => {}); onChanged(); }} />;
+            })()}
             {converting && (() => {
               const item = (label: string) => d.profile?.sections.flatMap(x => x.items).find(i => i.label === label)?.value ?? '';
               return <ConvertToHospital id={id} name={p.name} reg={{ regNo: item('Registration no.'), council: item('Medical council'), phone: p.phone, email: mail ?? '' }}

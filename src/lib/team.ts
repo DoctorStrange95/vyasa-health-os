@@ -24,7 +24,9 @@ export const teamApi = {
   access: (id: number, on: boolean) => api.post<{ ok: boolean; status: TeamStatus }>(`/team/${id}/access`, { on }),
   resetPassword: (id: number) => api.post<{ ok: boolean; tempPassword: string; email: string }>(`/team/${id}/reset-password`, {}),
   setRole: (id: number, role: string) => api.patch<{ ok: boolean }>(`/team/${id}`, { role }),
-  remove: (id: number) => api.del<{ ok: boolean }>(`/team/${id}`),
+  remove: (id: number) => api.del<{ ok: boolean; freed?: boolean }>(`/team/${id}`),
+  /** A one-time sign-in link (14 days) for a team member, to send on WhatsApp. */
+  loginLink: (id: number) => api.post<{ url: string; name: string; phone: string }>(`/team/${id}/login-link`, {}),
   add: (b: { name: string; email: string; phone: string; role: string; clinicId: string; regNo?: string; council?: string }) =>
     api.post<{ id: number; name: string; email: string; tempPassword: string }>('/team', b),
   /** Admin turns on / off how patients reach a doctor (listed, clinic bookings, phone, video). */

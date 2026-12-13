@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { crmApi, type CrmHospitalLogin } from '@/lib/crm';
 
 /** One account's sign-in details, shown once, with Copy and WhatsApp. */
-function LoginCard({ who, name, login, password }: { who: string; name: string; login: string; password: string }) {
+export function LoginCard({ who, name, login, password, phone }: { who: string; name: string; login: string; password: string; phone?: string }) {
   const [copied, setCopied] = useState(false);
   const isMobile = !login.includes('@');
   const message = `Hello ${name}, your Vyasa account is ready.\n\nSign in: https://app.vyasaa.com/login\n${isMobile ? 'Mobile' : 'Email'}: ${login}\nTemporary password: ${password}\n\nYou'll be asked to choose your own password after signing in.`;
@@ -20,7 +20,7 @@ function LoginCard({ who, name, login, password }: { who: string; name: string; 
         <button type="button" className="btn-secondary btn-sm justify-center" onClick={() => { void navigator.clipboard.writeText(message).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }); }}>
           {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />} {copied ? 'Copied' : 'Copy'}
         </button>
-        <a className="btn-primary btn-sm justify-center" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle className="w-4 h-4" /> WhatsApp</a>
+        <a className="btn-primary btn-sm justify-center" href={`https://wa.me/${(phone ?? '').replace(/\D/g, '').length === 10 ? `91${(phone ?? '').replace(/\D/g, '')}` : ''}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle className="w-4 h-4" /> {phone ? `WhatsApp ${phone}` : 'WhatsApp'}</a>
       </div>
     </div>
   );
@@ -75,10 +75,13 @@ export function ConvertToHospital({ id, name, reg, onClose, onDone }: {
   const [done, setDone] = useState<{ hospital: CrmHospitalLogin; doctor: CrmHospitalLogin | null } | null>(null);
 
   async function go() {
+    if (addDoctor && (doc.name.trim().length < 2 || !doc.regNo.trim() || (!doc.email.trim() && doc.phone.replace(/\D/g, '').length !== 10))) {
+      setErr('For the doctor: name, registration no., and their own mobile or email. Or untick "Add the doctor".'); return;
+    }
     setBusy(true); setErr('');
     try {
       const r = await crmApi.convertToHospital(id, { orgType, orgName: orgName.trim(), doctor: addDoctor ? doc : undefined });
-      setDone({ hospital: { name: r.hospital.orgName, login: r.hospital.login, tempPassword: r.hospital.tempPassword }, doctor: r.doctor });
+      setDone({ hospital: { name: r.hospital.orgName, login: r.hospital.login, tempPassword: r.hospital.tempPassword, phone: r.hospital.phone }, doctor: r.doctor });
       onDone();
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not switch the account'); }
     finally { setBusy(false); }
@@ -87,8 +90,8 @@ export function ConvertToHospital({ id, name, reg, onClose, onDone }: {
   if (done) return (
     <Shell title="Account switched" onClose={onClose}>
       <p className="text-sm text-slate-600">Share each sign-in on WhatsApp. These passwords are shown only now; each person is asked to choose their own at first sign-in.</p>
-      <LoginCard who={`${orgType === 'clinic' ? 'Clinic' : 'Hospital'} admin login`} name={done.hospital.name} login={done.hospital.login} password={done.hospital.tempPassword} />
-      {done.doctor && <LoginCard who="Doctor login" name={done.doctor.name} login={done.doctor.login} password={done.doctor.tempPassword} />}
+      <LoginCard who={`${orgType === 'clinic' ? 'Clinic' : 'Hospital'} admin login`} name={done.hospital.name} login={done.hospital.login} password={done.hospital.tempPassword} phone={done.hospital.phone} />
+      {done.doctor && <LoginCard who="Doctor login" name={done.doctor.name} login={done.doctor.login} password={done.doctor.tempPassword} phone={done.doctor.phone} />}
       <button type="button" className="btn-secondary w-full justify-center" onClick={onClose}>Done</button>
     </Shell>
   );
@@ -128,14 +131,14 @@ export function NewHospital({ onClose, onDone }: { onClose: () => void; onDone: 
   const [done, setDone] = useState<CrmHospitalLogin | null>(null);
   async function go() {
     setBusy(true); setErr('');
-    try { const r = await crmApi.createHospital(f); setDone({ name: f.adminName, login: r.login, tempPassword: r.tempPassword }); onDone(); }
+    try { const r = await crmApi.createHospital(f); setDone({ name: f.adminName, login: r.login, tempPassword: r.tempPassword, phone: r.phone }); onDone(); }
     catch (e) { setErr(e instanceof Error ? e.message : 'Could not create it'); }
     finally { setBusy(false); }
   }
   if (done) return (
     <Shell title={`${f.orgName} is ready`} onClose={onClose}>
       <p className="text-sm text-slate-600">Share the admin's sign-in. They add their doctors, nurses and staff from My Team.</p>
-      <LoginCard who="Admin login" name={done.name} login={done.login} password={done.tempPassword} />
+      <LoginCard who="Admin login" name={done.name} login={done.login} password={done.tempPassword} phone={done.phone} />
       <button type="button" className="btn-secondary w-full justify-center" onClick={onClose}>Done</button>
     </Shell>
   );
@@ -159,6 +162,76 @@ export function NewHospital({ onClose, onDone }: { onClose: () => void; onDone: 
       {err && <p className="text-sm font-semibold text-red-600">{err}</p>}
       <button type="button" className="btn-primary w-full justify-center" disabled={busy} onClick={() => { void go(); }}>
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Building2 className="w-4 h-4" />} Create {f.orgType}
+      </button>
+    </Shell>
+  );
+}
+
+/** A new temporary password for this person, shown once with their login, to share on WhatsApp. */
+export function TempPassword({ id, onClose }: { id: number; onClose: () => void }) {
+  const [r, setR] = useState<CrmHospitalLogin | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function link() {
+    const w = window.open('', '_blank'); // open now so phones don't block it
+    setBusy(true); setErr('');
+    try {
+      const r = await crmApi.loginLink(id);
+      const text = `Hello ${r.name}, tap to sign in to Vyasa (works once, 14 days):\n${r.url}\n\nThen choose your own password from My Profile.`;
+      const url = `https://wa.me/${r.phone.length === 10 ? `91${r.phone}` : ''}?text=${encodeURIComponent(text)}`;
+      if (w) w.location.href = url; else window.open(url, '_blank');
+      onClose();
+    } catch (e) { w?.close(); setErr(e instanceof Error ? e.message : 'Could not make a link'); } finally { setBusy(false); }
+  }
+  async function make() {
+    setBusy(true); setErr('');
+    try { setR(await crmApi.tempPassword(id)); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not make a password'); } finally { setBusy(false); }
+  }
+  return (
+    <Shell title="Login & temporary password" onClose={onClose}>
+      {r ? <>
+        <p className="text-sm text-slate-600">Share it now — it is shown only once. They choose their own password after signing in; any old password stops working.</p>
+        <LoginCard who="Login" name={r.name} login={r.login} password={r.tempPassword} phone={r.phone} />
+        <button type="button" className="btn-secondary w-full justify-center" onClick={onClose}>Done</button>
+      </> : <>
+        <p className="text-sm text-slate-600">Makes a new temporary password for this account. Their old password stops working and they are signed out of other devices.</p>
+        {err && <p className="text-sm font-semibold text-red-600">{err}</p>}
+        <button type="button" className="btn-primary w-full justify-center" disabled={busy} onClick={() => { void make(); }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Make a temporary password</button>
+        <button type="button" className="btn-secondary w-full justify-center" disabled={busy} onClick={() => { void link(); }}><MessageCircle className="w-4 h-4" /> Or send a one-time sign-in link</button>
+        <p className="text-xs text-slate-500">The link signs them in once (14 days) — handy when the email on the account is wrong. Correct the email in Edit details.</p>
+      </>}
+    </Shell>
+  );
+}
+
+/** Add a doctor to a hospital account: name and registration no. from the certificate, and their own mobile or email. */
+export function AddDoctor({ id, reg, onClose }: { id: number; reg: { regNo: string; council: string }; onClose: () => void }) {
+  const [d, setD] = useState({ name: '', regNo: reg.regNo, council: reg.council, phone: '', email: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState<CrmHospitalLogin | null>(null);
+  async function go() {
+    setBusy(true); setErr('');
+    try { setDone(await crmApi.addHospitalDoctor(id, d)); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not add the doctor'); } finally { setBusy(false); }
+  }
+  if (done) return (
+    <Shell title="Doctor added" onClose={onClose}>
+      <LoginCard who="Doctor login" name={done.name} login={done.login} password={done.tempPassword} phone={done.phone} />
+      <button type="button" className="btn-secondary w-full justify-center" onClick={onClose}>Done</button>
+    </Shell>
+  );
+  return (
+    <Shell title="Add a doctor to this hospital" onClose={onClose}>
+      <div className="grid grid-cols-2 gap-2">
+        <Input label="Doctor's name (as on certificate)" value={d.name} onChange={v => setD(x => ({ ...x, name: v }))} placeholder="Dr. …" wide />
+        <Input label="Registration no." value={d.regNo} onChange={v => setD(x => ({ ...x, regNo: v }))} />
+        <Input label="Medical council" value={d.council} onChange={v => setD(x => ({ ...x, council: v }))} />
+        <Input label="Doctor's mobile" value={d.phone} onChange={v => setD(x => ({ ...x, phone: v }))} inputMode="tel" />
+        <Input label="Doctor's email (optional)" value={d.email} onChange={v => setD(x => ({ ...x, email: v }))} inputMode="email" />
+      </div>
+      {err && <p className="text-sm font-semibold text-red-600">{err}</p>}
+      <button type="button" className="btn-primary w-full justify-center" disabled={busy || d.name.trim().length < 2 || !d.regNo.trim()} onClick={() => { void go(); }}>
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Add doctor
       </button>
     </Shell>
   );
