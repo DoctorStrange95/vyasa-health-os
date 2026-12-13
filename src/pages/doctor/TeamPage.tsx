@@ -201,6 +201,8 @@ export default function TeamPage() {
                 const phone = m.phone.replace(/\D/g, '');
                 const wa = phone ? `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}` : '';
                 const off = m.status === 'suspended';
+                // Added without a login (e.g. a doctor listed by the Vyasa team): they get in with a Sign-in link.
+                const noLogin = (m.email ?? '').endsWith('.invalid') && !phone;
                 return (
                   <div key={m.id} className={cn('py-3', off && 'opacity-70')}>
                   <div className="flex flex-col lg:flex-row lg:items-center gap-3">
@@ -215,7 +217,7 @@ export default function TeamPage() {
                     </div>
                     <div className="flex-1 min-w-0 space-y-0.5 text-xs">
                       <div className={cn('font-semibold', m.online ? 'text-emerald-700' : 'text-slate-600')}>
-                        {off ? <span className="text-red-700">Access off</span> : m.online ? 'Online now' : m.lastSeen ? `Active ${ago(m.lastSeen)}` : m.lastLogin ? `Signed in ${ago(m.lastLogin)}` : 'Never signed in'}
+                        {off ? <span className="text-red-700">Access off</span> : noLogin ? <span className="text-amber-700">No login yet — send a Sign-in link</span> : m.online ? 'Online now' : m.lastSeen ? `Active ${ago(m.lastSeen)}` : m.lastLogin ? `Signed in ${ago(m.lastLogin)}` : 'Never signed in'}
                       </div>
                       <div className="text-slate-600">{todayText(m)}</div>
                     </div>
@@ -232,17 +234,17 @@ export default function TeamPage() {
                             onClick={() => { void act(m.id, () => teamApi.access(m.id, off), off ? `${m.name} can sign in again` : `${m.name} is signed out and can't sign in`); }}>
                             {busy === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Power className="w-3.5 h-3.5" />} {off ? 'Turn access on' : 'Turn access off'}
                           </button>
-                          <button type="button" className="btn-secondary btn-sm" disabled={busy === m.id}
+                          {!noLogin && <button type="button" className="btn-secondary btn-sm" disabled={busy === m.id}
                             onClick={() => { setBusy(m.id); teamApi.resetPassword(m.id).then(r => setSecret({ name: m.name, email: r.email, password: r.tempPassword, isNew: false }))
                               .catch(e => setToast({ text: e instanceof Error ? e.message : 'Could not reset', bad: true })).finally(() => setBusy(null)); }}>
                             <KeyRound className="w-3.5 h-3.5" /> New password
-                          </button>
-                          <button type="button" className="btn-secondary btn-sm" disabled={busy === m.id} title="A one-time link that signs them in — send it on WhatsApp"
+                          </button>}
+                          <button type="button" className={noLogin ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} disabled={busy === m.id} title="A one-time link that signs them in — send it on WhatsApp"
                             onClick={() => {
                               const w = window.open('', '_blank'); // open now so phones don't block it
                               setBusy(m.id);
                               teamApi.loginLink(m.id).then(r => {
-                                const text = `Hi ${r.name.replace(/^dr\.?\s+/i, '')}, tap to sign in to ${data?.clinics[0]?.name ?? 'our clinic'} on Vyasa (works once, 14 days):\n${r.url}\n\nThen choose your own password from My Profile.`;
+                                const text = `Hi ${r.name.replace(/^dr\.?\s+/i, '')}, tap to sign in to ${data?.clinics[0]?.name ?? 'our clinic'} on Vyasa (works once, 14 days):\n${r.url}\n\n${noLogin ? 'You will choose your own mobile number and password.' : 'Then choose your own password from My Profile.'}`;
                                 const url = `https://wa.me/${r.phone.length === 10 ? `91${r.phone}` : ''}?text=${encodeURIComponent(text)}`;
                                 if (w) w.location.href = url; else window.open(url, '_blank');
                               }).catch(e => { w?.close(); setToast({ text: e instanceof Error ? e.message : 'Could not make a link', bad: true }); }).finally(() => setBusy(null));

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, Check, Copy, Loader2, MessageCircle, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { crmApi, type CrmHospitalLogin } from '@/lib/crm';
+import { crmApi, type CrmHospitalDoctor, type CrmHospitalLogin } from '@/lib/crm';
 
 /** One account's sign-in details, shown once, with Copy and WhatsApp. */
 export function LoginCard({ who, name, login, password, phone }: { who: string; name: string; login: string; password: string; phone?: string }) {
@@ -58,6 +58,58 @@ function TypePick({ value, onChange }: { value: 'hospital' | 'clinic'; onChange:
   );
 }
 
+/** The new doctor's sign-in: their login and password, or — added without one — how they get in. */
+function DoctorLoginCard({ d }: { d: CrmHospitalLogin }) {
+  if (d.hasLogin === false) return (
+    <div className="rounded-2xl border border-slate-200 p-3 space-y-1">
+      <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Doctor · listed in the hospital</div>
+      <div className="text-sm font-semibold text-slate-800">{d.name}</div>
+      <p className="text-xs text-slate-500">No login yet. The hospital admin sends them a Sign-in link from My Team; on first sign-in they choose their own mobile / email and password.</p>
+    </div>
+  );
+  return <LoginCard who="Doctor login" name={d.name} login={d.login} password={d.tempPassword} phone={d.phone} />;
+}
+
+const EMPTY_DOCTOR: CrmHospitalDoctor = { name: '', regNo: '', council: '', degrees: '', specialty: '', phone: '', email: '' };
+
+/** The doctor details on this account (from their sign-up / certificate), to carry over to the doctor. */
+function useDoctorPrefill(id: number, fallback: { regNo: string; council: string }) {
+  const [doc, setDoc] = useState<CrmHospitalDoctor>({ ...EMPTY_DOCTOR, ...fallback });
+  const [hasAny, setHasAny] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    crmApi.doctorDetails(id).then(x => {
+      if (!alive) return;
+      setHasAny(x.hasAny);
+      setDoc(d => ({ ...d, name: d.name || x.name, regNo: d.regNo || x.regNo, council: d.council || x.council, degrees: d.degrees || x.degrees, specialty: d.specialty || x.specialty }));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [id]);
+  return { doc, setDoc, hasAny };
+}
+
+function DoctorFields({ doc, setDoc, adminLogin }: { doc: CrmHospitalDoctor; setDoc: (f: (d: CrmHospitalDoctor) => CrmHospitalDoctor) => void; adminLogin?: string }) {
+  const set = (k: keyof CrmHospitalDoctor) => (v: string) => setDoc(d => ({ ...d, [k]: v }));
+  return (
+    <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3">
+      <Input label="Doctor's name (as on certificate)" value={doc.name} onChange={set('name')} placeholder="Dr. …" wide />
+      <Input label="Registration no." value={doc.regNo} onChange={set('regNo')} />
+      <Input label="Medical council" value={doc.council} onChange={set('council')} />
+      <Input label="Degrees" value={doc.degrees ?? ''} onChange={set('degrees')} placeholder="MBBS, MD" />
+      <Input label="Specialty" value={doc.specialty ?? ''} onChange={set('specialty')} />
+      <div className="col-span-2 pt-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">Doctor's own login — optional</div>
+      <Input label="Doctor's mobile" value={doc.phone} onChange={set('phone')} inputMode="tel" placeholder="Their own number" />
+      <Input label="Doctor's email" value={doc.email} onChange={set('email')} inputMode="email" />
+      <p className="col-span-2 text-[11px] text-slate-500">
+        Leave blank if you don't have it: the doctor is listed in the hospital now, and the admin sends them a Sign-in link later from My Team.
+        {adminLogin ? ` Don't use the hospital's own login (${adminLogin}) — that stays the admin's.` : ''}
+      </p>
+    </div>
+  );
+}
+
+const doctorReady = (d: CrmHospitalDoctor) => d.name.trim().length >= 2 && !!d.regNo.trim();
+
 /**
  * A doctor sign-up that is really a hospital: switch it to the hospital's admin
  * login, and add the doctor named on the uploaded certificate under it.
@@ -69,15 +121,15 @@ export function ConvertToHospital({ id, name, reg, onClose, onDone }: {
   const [orgType, setOrgType] = useState<'hospital' | 'clinic'>('hospital');
   const [orgName, setOrgName] = useState(name);
   const [addDoctor, setAddDoctor] = useState(true);
-  const [doc, setDoc] = useState({ name: '', regNo: reg.regNo, council: reg.council, phone: '', email: '' });
+  const { doc, setDoc } = useDoctorPrefill(id, { regNo: reg.regNo, council: reg.council });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState<{ hospital: CrmHospitalLogin; doctor: CrmHospitalLogin | null } | null>(null);
 
   async function go() {
-    if (addDoctor && (doc.name.trim().length < 2 || !doc.regNo.trim() || (!doc.email.trim() && doc.phone.replace(/\D/g, '').length !== 10))) {
-      setErr('For the doctor: name, registration no., and their own mobile or email. Or untick "Add the doctor".'); return;
-    }
+    if (addDoctor && !doctorReady(doc)) { setErr('For the doctor: name and registration no. (as on the certificate). Or untick "Move the doctor details".'); return; }
+    const phone = doc.phone.replace(/\D/g, '');
+    if (addDoctor && phone && phone.length !== 10) { setErr("The doctor's mobile should be 10 digits — or leave it blank"); return; }
     setBusy(true); setErr('');
     try {
       const r = await crmApi.convertToHospital(id, { orgType, orgName: orgName.trim(), doctor: addDoctor ? doc : undefined });
@@ -89,31 +141,22 @@ export function ConvertToHospital({ id, name, reg, onClose, onDone }: {
 
   if (done) return (
     <Shell title="Account switched" onClose={onClose}>
-      <p className="text-sm text-slate-600">Share each sign-in on WhatsApp. These passwords are shown only now; each person is asked to choose their own at first sign-in.</p>
+      <p className="text-sm text-slate-600">Share the sign-in on WhatsApp. Passwords are shown only now; each person chooses their own at first sign-in. Signing in with this login now opens the {orgType} admin.</p>
       <LoginCard who={`${orgType === 'clinic' ? 'Clinic' : 'Hospital'} admin login`} name={done.hospital.name} login={done.hospital.login} password={done.hospital.tempPassword} phone={done.hospital.phone} />
-      {done.doctor && <LoginCard who="Doctor login" name={done.doctor.name} login={done.doctor.login} password={done.doctor.tempPassword} phone={done.doctor.phone} />}
+      {done.doctor && <DoctorLoginCard d={done.doctor} />}
       <button type="button" className="btn-secondary w-full justify-center" onClick={onClose}>Done</button>
     </Shell>
   );
 
   return (
     <Shell title="Switch to a hospital account" onClose={onClose}>
-      <p className="text-sm text-slate-600">This login becomes the admin account of the hospital. It leaves the public doctor list, and the doctor on the certificate gets a login of their own under the hospital.</p>
+      <p className="text-sm text-slate-600">This login becomes the hospital's admin account (no doctor details, off the public doctor list). The doctor details — name, degrees, specialty, registration — move to a doctor listed inside the hospital.</p>
       <TypePick value={orgType} onChange={setOrgType} />
       <Input label={orgType === 'clinic' ? 'Clinic name' : 'Hospital name'} value={orgName} onChange={setOrgName} wide />
       <label className="flex items-center gap-2 text-sm font-semibold text-slate-800 pt-1">
-        <input type="checkbox" checked={addDoctor} onChange={e => setAddDoctor(e.target.checked)} /> Add the doctor from the uploaded certificate
+        <input type="checkbox" checked={addDoctor} onChange={e => setAddDoctor(e.target.checked)} /> Move the doctor details to a doctor in the hospital
       </label>
-      {addDoctor && (
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3">
-          <Input label="Doctor's name (as on certificate)" value={doc.name} onChange={v => setDoc(d => ({ ...d, name: v }))} placeholder="Dr. …" wide />
-          <Input label="Registration no." value={doc.regNo} onChange={v => setDoc(d => ({ ...d, regNo: v }))} />
-          <Input label="Medical council" value={doc.council} onChange={v => setDoc(d => ({ ...d, council: v }))} />
-          <Input label="Doctor's mobile" value={doc.phone} onChange={v => setDoc(d => ({ ...d, phone: v }))} inputMode="tel" placeholder="Their own number" />
-          <Input label="Doctor's email (optional)" value={doc.email} onChange={v => setDoc(d => ({ ...d, email: v }))} inputMode="email" />
-          <p className="col-span-2 text-[11px] text-slate-500">Use the doctor's own mobile or email — not the hospital's ({reg.phone || reg.email}), which stays the admin login. The certificate moves to the doctor's account.</p>
-        </div>
-      )}
+      {addDoctor && <DoctorFields doc={doc} setDoc={setDoc} adminLogin={reg.email || reg.phone} />}
       {err && <p className="text-sm font-semibold text-red-600">{err}</p>}
       <button type="button" className="btn-primary w-full justify-center" disabled={busy || orgName.trim().length < 2} onClick={() => { void go(); }}>
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Building2 className="w-4 h-4" />} Switch to {orgType} account
@@ -204,34 +247,34 @@ export function TempPassword({ id, onClose }: { id: number; onClose: () => void 
   );
 }
 
-/** Add a doctor to a hospital account: name and registration no. from the certificate, and their own mobile or email. */
+/**
+ * Add a doctor to a hospital account: name and registration no. from the certificate; login optional.
+ * When the account still carries doctor details (a half-finished switch), they are prefilled and moved.
+ */
 export function AddDoctor({ id, reg, onClose }: { id: number; reg: { regNo: string; council: string }; onClose: () => void }) {
-  const [d, setD] = useState({ name: '', regNo: reg.regNo, council: reg.council, phone: '', email: '' });
+  const { doc: d, setDoc: setD, hasAny } = useDoctorPrefill(id, reg);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState<CrmHospitalLogin | null>(null);
   async function go() {
+    const phone = d.phone.replace(/\D/g, '');
+    if (phone && phone.length !== 10) { setErr("The doctor's mobile should be 10 digits — or leave it blank"); return; }
     setBusy(true); setErr('');
     try { setDone(await crmApi.addHospitalDoctor(id, d)); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not add the doctor'); } finally { setBusy(false); }
   }
   if (done) return (
     <Shell title="Doctor added" onClose={onClose}>
-      <LoginCard who="Doctor login" name={done.name} login={done.login} password={done.tempPassword} phone={done.phone} />
+      <DoctorLoginCard d={done} />
       <button type="button" className="btn-secondary w-full justify-center" onClick={onClose}>Done</button>
     </Shell>
   );
   return (
-    <Shell title="Add a doctor to this hospital" onClose={onClose}>
-      <div className="grid grid-cols-2 gap-2">
-        <Input label="Doctor's name (as on certificate)" value={d.name} onChange={v => setD(x => ({ ...x, name: v }))} placeholder="Dr. …" wide />
-        <Input label="Registration no." value={d.regNo} onChange={v => setD(x => ({ ...x, regNo: v }))} />
-        <Input label="Medical council" value={d.council} onChange={v => setD(x => ({ ...x, council: v }))} />
-        <Input label="Doctor's mobile" value={d.phone} onChange={v => setD(x => ({ ...x, phone: v }))} inputMode="tel" />
-        <Input label="Doctor's email (optional)" value={d.email} onChange={v => setD(x => ({ ...x, email: v }))} inputMode="email" />
-      </div>
+    <Shell title={hasAny ? 'Move the doctor details to a doctor' : 'Add a doctor to this hospital'} onClose={onClose}>
+      {hasAny && <p className="text-sm text-slate-600">This hospital login still carries a doctor's details. They move to a doctor listed in the hospital, and the hospital login keeps none.</p>}
+      <DoctorFields doc={d} setDoc={setD} />
       {err && <p className="text-sm font-semibold text-red-600">{err}</p>}
-      <button type="button" className="btn-primary w-full justify-center" disabled={busy || d.name.trim().length < 2 || !d.regNo.trim()} onClick={() => { void go(); }}>
-        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Add doctor
+      <button type="button" className="btn-primary w-full justify-center" disabled={busy || !doctorReady(d)} onClick={() => { void go(); }}>
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {hasAny ? 'Move to a doctor' : 'Add doctor'}
       </button>
     </Shell>
   );

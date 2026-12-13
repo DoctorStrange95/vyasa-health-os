@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Link, useNavigate, useParams, type NavigateFunction } from 'react-router-dom';
+import { KeyRound, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { loginLinkApi } from '@/lib/doctorPartners';
 
@@ -8,12 +8,23 @@ import { loginLinkApi } from '@/lib/doctorPartners';
 const opening = new Map<string, ReturnType<typeof loginLinkApi.open>>();
 const openOnce = (token: string) => { if (!opening.has(token)) opening.set(token, loginLinkApi.open(token)); return opening.get(token)!; };
 
+type Opened = Awaited<ReturnType<typeof loginLinkApi.open>>;
+
+/** Clinic / hospital staff go to their home; a doctor waiting for approval sees their application. */
+function goHome(d: Opened, navigate: NavigateFunction) {
+  const st = d.user.approvalStatus;
+  const role = d.user.role;
+  navigate((role === 'doctor' || role === 'clinic_admin') && (st === 'pending' || st === 'rejected') ? '/pending-approval' : '/app', { replace: true });
+}
+
 /** A one-tap login link (a doctor's invite to a pharmacy / lab, or a clinic admin's link for a team member): sign in and go straight in. */
 export default function LoginLinkPage() {
   const { token = '' } = useParams();
   const navigate = useNavigate();
   const portalSignIn = useAuthStore(s => s.portalSignIn);
   const [err, setErr] = useState('');
+  const [setup, setSetup] = useState<Opened | null>(null);
+
   useEffect(() => {
     let alive = true;
     openOnce(token)
@@ -22,14 +33,16 @@ export default function LoginLinkPage() {
         portalSignIn(d);
         const role = d.user.role;
         if (role === 'pharmacy' || role === 'lab') { navigate('/partner', { replace: true }); return; }
-        // Clinic / hospital staff: load their clinic and pad, then their home (a doctor waiting for approval sees their application).
         void import('@/store/usePadStore').then(({ usePadStore }) => { usePadStore.getState().syncPadFromApi(); usePadStore.getState().syncClinicsFromApi(); });
-        const st = d.user.approvalStatus;
-        navigate((role === 'doctor' || role === 'clinic_admin') && (st === 'pending' || st === 'rejected') ? '/pending-approval' : '/app', { replace: true });
+        // Added by their hospital without a login: they choose their own mobile / email and password first.
+        if (d.passwordSet === false) { setSetup(d); return; }
+        goHome(d, navigate);
       })
       .catch(e => { if (alive) setErr(e instanceof Error ? e.message : 'This link is not valid'); });
     return () => { alive = false; };
   }, [token, portalSignIn, navigate]);
+
+  if (setup) return <ChooseLogin opened={setup} onDone={() => goHome(setup, navigate)} />;
   if (!err) return <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-slate-600"><Loader2 className="w-8 h-8 animate-spin text-teal-500" /> Opening your dashboard…</div>;
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
@@ -38,6 +51,76 @@ export default function LoginLinkPage() {
         <p className="text-sm text-slate-600">{err}</p>
         <Link to="/login" className="btn-primary inline-flex">Sign in</Link>
         <p className="text-xs text-slate-500">No password yet? Use “Forgot password” with your email, or ask whoever sent it for a new link.</p>
+      </div>
+    </div>
+  );
+}
+
+/** First time in: the person picks how they'll sign in next time — their own mobile and/or email, and a password. */
+function ChooseLogin({ opened, onDone }: { opened: Opened; onDone: () => void }) {
+  const known = opened.login ?? { email: '', phone: '' };
+  const [phone, setPhone] = useState(known.phone);
+  const [email, setEmail] = useState(known.email);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState('');
+  const mobile = phone.replace(/\D/g, '').slice(-10);
+  const ready = password.length >= 8 && (!!mobile || !!email.trim());
+
+  async function save() {
+    setBusy(true); setErr('');
+    try {
+      const r = await loginLinkApi.setLogin({
+        password,
+        ...(mobile && mobile !== known.phone ? { phone: mobile } : {}),
+        ...(email.trim() && !known.email ? { email: email.trim() } : {}),
+      });
+      setDone(r.login);
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save'); }
+    setBusy(false);
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center"><KeyRound className="w-5 h-5" /></div>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">Welcome, {opened.user.name}</h1>
+            <p className="text-xs text-slate-500">Choose how you'll sign in next time.</p>
+          </div>
+        </div>
+        {done ? (
+          <>
+            <p className="text-sm text-slate-700">All set. Next time sign in with <b>{done}</b> and your password.</p>
+            <button className="btn-primary w-full" onClick={onDone}>Open my dashboard</button>
+          </>
+        ) : (
+          <>
+            <label className="block text-sm">
+              <span className="text-slate-600">Your mobile number</span>
+              <input className="input mt-1 w-full" inputMode="numeric" placeholder="10-digit mobile" value={phone} onChange={e => setPhone(e.target.value)} />
+            </label>
+            {known.email ? (
+              <p className="text-xs text-slate-500">Login email: <b>{known.email}</b></p>
+            ) : (
+              <label className="block text-sm">
+                <span className="text-slate-600">Your email <span className="text-slate-400">(optional)</span></span>
+                <input className="input mt-1 w-full" type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} />
+              </label>
+            )}
+            <label className="block text-sm">
+              <span className="text-slate-600">Choose a password</span>
+              <input className="input mt-1 w-full" type="password" placeholder="At least 8 characters" value={password} onChange={e => setPassword(e.target.value)} />
+            </label>
+            {err && <p className="text-sm text-rose-600">{err}</p>}
+            <button className="btn-primary w-full disabled:opacity-50" disabled={!ready || busy} onClick={save}>
+              {busy ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Save and continue'}
+            </button>
+            <button className="w-full text-xs text-slate-500 underline" onClick={onDone}>Later — ask my hospital for a new link next time</button>
+          </>
+        )}
       </div>
     </div>
   );

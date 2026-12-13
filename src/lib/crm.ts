@@ -28,7 +28,10 @@ export interface CrmClinic {
   id: string; name: string; address: string; place: string; phone: string; fee: number | null; pinned: boolean; public: boolean;
   schedule: { day: number; open: boolean; sessions?: { start: string; end: string }[] }[];
 }
-export interface CrmHospitalLogin { name: string; login: string; tempPassword: string; phone?: string }
+export interface CrmHospitalLogin { name: string; login: string; tempPassword: string; phone?: string; hasLogin?: boolean; id?: number }
+/** Doctor details still sitting on an account (a hospital that signed up as a doctor). */
+export interface CrmDoctorDetails { name: string; degrees: string; specialty: string; regNo: string; council: string; regState: string; hasAny: boolean }
+export interface CrmHospitalDoctor { name: string; regNo: string; council: string; phone: string; email: string; degrees?: string; specialty?: string }
 export interface CrmEditable {
   group: RoleGroup;
   fields: { key: string; label: string; max: number; kind: 'text' | 'int' }[];
@@ -74,14 +77,15 @@ export const crmApi = {
   saveDetails: (id: number, values: Record<string, string>, reason: string, notify: boolean) =>
     api.patch<{ ok: true; changed: number }>(`/admin/crm/people/${id}/details`, { values, reason, notify }),
   /** A doctor sign-up that is really a hospital → the hospital's admin login (+ the certificate's doctor). */
-  convertToHospital: (id: number, b: { orgType: 'hospital' | 'clinic'; orgName: string; doctor?: { name: string; regNo: string; council: string; phone: string; email: string } }) =>
+  convertToHospital: (id: number, b: { orgType: 'hospital' | 'clinic'; orgName: string; doctor?: CrmHospitalDoctor }) =>
     api.post<{ hospital: { orgName: string; login: string; tempPassword: string; phone?: string }; doctor: CrmHospitalLogin | null }>(`/admin/crm/people/${id}/convert-to-hospital`, b),
   /** A new temporary password for someone, to share (they choose their own at sign-in). */
   tempPassword: (id: number) => api.post<CrmHospitalLogin>(`/admin/crm/people/${id}/temp-password`, {}),
   /** A one-time sign-in link for someone (14 days). */
   loginLink: (id: number) => api.post<{ url: string; name: string; phone: string }>(`/admin/crm/people/${id}/login-link`, {}),
   /** Add a doctor (certificate name + registration no.) to a hospital account. */
-  addHospitalDoctor: (id: number, d: { name: string; regNo: string; council: string; phone: string; email: string }) => api.post<CrmHospitalLogin>(`/admin/crm/people/${id}/hospital-doctor`, d),
+  addHospitalDoctor: (id: number, d: CrmHospitalDoctor) => api.post<CrmHospitalLogin>(`/admin/crm/people/${id}/hospital-doctor`, d),
+  doctorDetails: (id: number) => api.get<CrmDoctorDetails>(`/admin/crm/people/${id}/doctor-details`),
   /** A new hospital / clinic account with an admin login. */
   createHospital: (b: Record<string, string>) => api.post<{ userId: number; login: string; tempPassword: string; phone?: string }>('/admin/crm/hospitals', b),
   /** How many of this person's devices have phone alerts on. */

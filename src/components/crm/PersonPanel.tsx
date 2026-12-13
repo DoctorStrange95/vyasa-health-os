@@ -8,6 +8,10 @@ import { ago, crmApi, isPlaceholderEmail, ROLE_ONE, STAGE, type CrmClinic, type 
 import { NotifySheet } from './NotifySheet';
 import { AddDoctor, ConvertToHospital, TempPassword } from './HospitalSetup';
 
+/** "Doctor", "Staff · nurse", or — for a hospital's own login — "Hospital / clinic admin". */
+const roleLine = (p: CrmPerson) =>
+  p.role === 'clinic_manager' ? 'Hospital / clinic admin' : `${ROLE_ONE[p.group]}${p.group === 'staff' ? ` · ${p.role.replace('_', ' ')}` : ''}`;
+
 const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const dateLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('') || '?';
@@ -21,7 +25,7 @@ export function PersonRow({ p, onOpen, onNotify }: { p: CrmPerson; onOpen: () =>
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-semibold text-slate-900">{p.name || '—'}</span>
-          <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">{ROLE_ONE[p.group]}{p.group === 'staff' ? ` · ${p.role.replace('_', ' ')}` : ''}</span>
+          <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">{roleLine(p)}</span>
           <span className={cn('text-[11px] font-semibold rounded-full px-2 py-0.5', tone)}>{stage}</span>
           {p.dueFollowups > 0 && <span className="text-[11px] font-bold text-amber-800 bg-amber-100 rounded-full px-2 py-0.5">Follow-up due</span>}
           {p.tags.map(t => <span key={t} className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 rounded-full px-1.5 py-0.5">#{t}</span>)}
@@ -241,6 +245,8 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
   const mail = p?.email && !isPlaceholderEmail(p.email) ? p.email : '';
   const phone = (p?.phone ?? '').replace(/\D/g, '');
   const wa = phone ? `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}` : '';
+  // A hospital login that still carries a doctor's details (a switch not finished).
+  const leftover = !!d?.profile?.sections.some(x => x.title.startsWith('Doctor details still'));
   const saveTags = (tags: string[]) => run('tags', async () => { const r = await crmApi.setTags(id, tags); setD(x => x && { ...x, person: { ...x.person, tags: r.tags } }); });
 
   return (
@@ -256,7 +262,7 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
                 : <div className="w-12 h-12 rounded-full bg-teal-600 text-white flex items-center justify-center font-bold flex-none">{initials(p.name)}</div>}
               <div className="flex-1 min-w-0">
                 <h2 className="text-lg font-extrabold text-slate-900">{p.name}</h2>
-                <div className="text-sm text-slate-600">{ROLE_ONE[p.group]}{p.group === 'staff' ? ` · ${p.role.replace('_', ' ')}` : ''}{p.business && p.business !== p.name ? ` · ${p.business}` : ''}{p.specialty ? ` · ${p.specialty}` : ''}</div>
+                <div className="text-sm text-slate-600">{roleLine(p)}{p.business && p.business !== p.name ? ` · ${p.business}` : ''}{p.specialty && p.role !== 'clinic_manager' ? ` · ${p.specialty}` : ''}</div>
                 <div className="flex flex-wrap gap-1.5 mt-1">
                   <span className={cn('text-[11px] font-semibold rounded-full px-2 py-0.5', STAGE[p.stage][1])}>{STAGE[p.stage][0]}</span>
                   <span className="text-[11px] text-slate-500">Joined {ago(p.joinedAt)} · active {ago(p.lastLogin)} · {p.logins} sign-ins</span>
@@ -311,7 +317,9 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
                       <button type="button" className="btn-secondary btn-sm" title="A hospital or clinic that signed up as a doctor" onClick={() => setConverting(true)}><Building2 className="w-3.5 h-3.5" /> Switch to hospital</button>
                     )}
                     {p.role === 'clinic_manager' && (
-                      <button type="button" className="btn-secondary btn-sm" onClick={() => setAddingDoctor(true)}><UserPlus className="w-3.5 h-3.5" /> Add a doctor</button>
+                      <button type="button" className={leftover ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} onClick={() => setAddingDoctor(true)}>
+                        <UserPlus className="w-3.5 h-3.5" /> {leftover ? 'Move to a doctor' : 'Add a doctor'}
+                      </button>
                     )}
                     <button type="button" className="btn-secondary btn-sm" title="Make a temporary password to share" onClick={() => setPasswording(true)}><KeyRound className="w-3.5 h-3.5" /> Login &amp; password</button>
                     <button type="button" className="btn-secondary btn-sm" onClick={() => { setSaved(''); setEditing(true); }}><Pencil className="w-3.5 h-3.5" /> Edit details</button>

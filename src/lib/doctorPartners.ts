@@ -89,7 +89,9 @@ export const partnerLinksApi = {
 
 /** A one-tap login link from a doctor's invite. */
 export const loginLinkApi = {
-  open: (token: string) => api.post<BackendAuthResponse>(`/public/login-link/${encodeURIComponent(token)}`, {}),
+  open: (token: string) => api.post<BackendAuthResponse & { passwordSet?: boolean; login?: { email: string; phone: string } }>(`/public/login-link/${encodeURIComponent(token)}`, {}),
+  /** First sign-in of a hospital team member added without a login: their own mobile / email and a password. */
+  setLogin: (b: { password: string; phone?: string; email?: string }) => api.post<{ ok: boolean; login: string }>('/auth/set-login', b),
 };
 
 /** The invite link a new pharmacy / lab opens (no account yet). */
