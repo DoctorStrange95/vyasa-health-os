@@ -1052,7 +1052,7 @@ function ClinicsTab() {
                       <div className="text-[10px] text-slate-400">Open days</div>
                     </div>
                     <div className="bg-slate-50 rounded-xl px-2 py-2">
-                      <div className="text-sm font-bold text-slate-900">{openDays.length > 0 ? Math.max(...openDays.map(d => d.maxPatients)) : '—'}</div>
+                      <div className="text-sm font-bold text-slate-900">{(() => { const caps = openDays.map(d => Number(d.maxPatients)).filter(n => Number.isFinite(n) && n > 0); return caps.length ? Math.max(...caps) : '—'; })()}</div>
                       <div className="text-[10px] text-slate-400">Max cap</div>
                     </div>
                     <div className="bg-slate-50 rounded-xl px-2 py-2">
