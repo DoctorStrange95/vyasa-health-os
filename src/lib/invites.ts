@@ -65,12 +65,15 @@ export const inviteApi = {
   practice: () => api.get<{ patientsSeen: number; patientsOnVyasa: number; fromPrescriptions: number; patientsInvited: number; bookedOnline30d: number; reminders30d: number }>('/invites/practice'),
 };
 
+/** The universal join line: the invite page lets patients, doctors, pharmacies and labs sign up. */
+export const joinLine = (joinUrl: string) => `New to Vyasa? Join free (patients, doctors, pharmacies and labs):\n${joinUrl}`;
+
 /** Ready-to-send words for WhatsApp / SMS. */
 export const shareText = {
   colleague: (link: string) => `I use Vyasa for prescriptions, patient records and online bookings — it's free for doctors. Join here: ${link}`,
   friend: (link: string) => `I use Vyasa to see doctors, keep my family's health records and order medicines. Try it: ${link}`,
-  /** The booking link stays first, so WhatsApp's preview card is the doctor's. Then each clinic. */
-  booking: (link: string, name: string, about = '', clinics: NonNullable<MyInvites['clinics']> = []) => [
+  /** The booking link stays first, so WhatsApp's preview card is the doctor's. Then each clinic, then the join link. */
+  booking: (link: string, name: string, about = '', clinics: NonNullable<MyInvites['clinics']> = [], joinUrl = '') => [
     `You can now book an appointment with ${name}${about ? ` (${about})` : ''} online:\n${link}`,
     ...clinics.map(c => [
       `📍 ${c.name}${c.address ? `\n${c.address}` : ''}`,
@@ -78,7 +81,8 @@ export const shareText = {
       c.phone && `📞 ${c.phone}`,
       c.directions && `🧭 Directions: ${c.directions}`,
     ].filter(Boolean).join('\n')),
-  ].join('\n\n'),
+    joinUrl && joinLine(joinUrl),
+  ].filter(Boolean).join('\n\n'),
   partner: (link: string, name: string) => `Order from ${name} on Vyasa — send your prescription and get a quote: ${link}`,
 };
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, Loader2, Mail, Pencil, QrCode, RotateCcw, Send, Share2, Stethoscope, UserPlus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { aboutDoctor, cardImage, inviteApi, shareText, type MyInvites } from '@/lib/invites';
+import { aboutDoctor, cardImage, inviteApi, joinLine, shareText, type MyInvites } from '@/lib/invites';
 
 type Variant = 'doctor' | 'staff' | 'patient' | 'partner';
 
@@ -27,11 +27,13 @@ function savedMessage(url: string): string | null {
 /** The link always goes in — at the end if they took it out of their wording. */
 const withLink = (text: string, url: string) => (text.includes(url) ? text.trim() : `${text.trim()}\n${url}`);
 
-function ShareLink({ url, message: suggested, label }: { url: string; message: string; label: string }) {
+function ShareLink({ url, message: suggested, label, joinUrl }: { url: string; message: string; label: string; joinUrl?: string }) {
   const [copied, setCopied] = useState(false);
   const [custom, setCustom] = useState<string | null>(() => savedMessage(url));
   const [editing, setEditing] = useState(false);
-  const message = withLink(custom ?? suggested, url);
+  const linked = withLink(custom ?? suggested, url);
+  // Your own wording keeps the join link too, so the message works for anyone.
+  const message = joinUrl && !linked.includes(joinUrl) ? `${linked}\n\n${joinLine(joinUrl)}` : linked;
   const save = (text: string | null) => {
     setCustom(text);
     try { if (text == null) localStorage.removeItem(msgKey(url)); else localStorage.setItem(msgKey(url), text); } catch { /* private mode */ }
@@ -206,7 +208,7 @@ export function InviteHub({ variant, name }: { variant: Variant; name: string })
               <p className="text-sm text-slate-500">{d.bookingUrl ? 'Your booking page — patients can book you, see your clinic hours, and keep their prescriptions on their phone.' : 'Your booking page appears once your account is approved and your public profile is on.'}</p>
             </div>
           </div>
-          {d.bookingUrl && <ShareLink url={d.bookingUrl} label="booking page" message={shareText.booking(d.bookingUrl, name, aboutDoctor(d.me), d.clinics)} />}
+          {d.bookingUrl && <ShareLink url={d.bookingUrl} label="booking page" joinUrl={d.joinUrl} message={shareText.booking(d.bookingUrl, name, aboutDoctor(d.me), d.clinics, d.joinUrl)} />}
           {d.bookingUrl && (d.clinics?.length ?? 0) === 0 && (
             <p className="text-xs text-amber-700">Add your clinic's address and hours in Settings → Clinics — they'll be added to this message with a directions link.</p>
           )}
