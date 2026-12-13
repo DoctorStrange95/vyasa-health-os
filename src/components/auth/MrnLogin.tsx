@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { useGoogleLogin } from '@react-oauth/google';
 import { api } from '@/lib/api';
+import { clearRef, pendingRef, pendingRefSource } from '@/lib/invites';
 import { useAuthStore } from '@/store/useAuthStore';
 
 type Step = 'find' | 'code' | 'password' | 'noAccount';
@@ -24,6 +26,24 @@ export function MrnLogin({ onDone }: { onDone: () => void }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // The mobile number the hospital has: needed to open the records with a new account.
+  const [mobile, setMobile] = useState('');
+  const whoMobile = who.replace(/\D/g, '').length >= 10 ? who.replace(/\D/g, '').slice(-10) : '';
+  const google = useGoogleLogin({
+    flow: 'implicit',
+    onSuccess: t => { void createWithGoogle(t.access_token); },
+    onError: () => setErr('Google sign-in did not work. Please try again.'),
+  });
+  async function createWithGoogle(accessToken: string) {
+    setBusy(true); setErr('');
+    try {
+      const r = await api.post<Reply & { records?: { linked: number } | null }>('/portal/google-signup', { accessToken, mrn, phone: whoMobile || mobile, refCode: pendingRef(), refSource: pendingRefSource() });
+      clearRef();
+      portalSignIn(r as Parameters<typeof portalSignIn>[0]);
+      onDone();
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not create the account'); }
+    finally { setBusy(false); }
+  }
 
   async function go(extra: Record<string, string> = {}) {
     setBusy(true); setErr('');
@@ -84,11 +104,24 @@ export function MrnLogin({ onDone }: { onDone: () => void }) {
         </form>
       )}
       {step === 'noAccount' && (
-        <div style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 12, padding: 14, fontSize: 13.5, color: '#134e4a', lineHeight: 1.5 }}>
-          {msg}
-          <div style={{ marginTop: 10, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <Link to="/signup/patient" style={{ background: '#0d9488', color: 'white', borderRadius: 10, padding: '8px 14px', fontWeight: 700, textDecoration: 'none' }}>Create my account</Link>
-            <button type="button" onClick={() => setStep('find')} style={{ background: 'none', border: 'none', color: '#0f766e', fontWeight: 600, cursor: 'pointer' }}>Back</button>
+        <div style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 12, padding: 14, fontSize: 14, color: '#134e4a', lineHeight: 1.5, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>{msg}</div>
+          {!whoMobile && (
+            <div>
+              <label style={label} htmlFor="mrn-mobile">Mobile number you gave the hospital</label>
+              <input id="mrn-mobile" inputMode="tel" value={mobile} onChange={e => setMobile(e.target.value.replace(/[^\d]/g, '').slice(0, 10))} placeholder="10-digit mobile" style={input} />
+              <p style={{ fontSize: 11.5, color: '#64748b', margin: '4px 0 0' }}>So we open only your records.</p>
+            </div>
+          )}
+          <button type="button" disabled={busy || (!whoMobile && mobile.length !== 10)} onClick={() => google()}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, border: '1.5px solid #e5e7eb', borderRadius: 12, padding: 13, background: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 700, color: '#374151', opacity: busy || (!whoMobile && mobile.length !== 10) ? 0.6 : 1 }}>
+            {busy ? <Loader2 style={{ width: 18, height: 18, animation: 'spin 1s linear infinite' }} /> : <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M16.51 8H8.98v3h4.3c-.18 1-.74 1.48-1.6 2.04v2.01h2.6a7.8 7.8 0 0 0 2.38-5.88c0-.57-.05-.66-.15-1.18z"/><path fill="#34A853" d="M8.98 17c2.16 0 3.97-.72 5.3-1.94l-2.6-2a4.8 4.8 0 0 1-7.18-2.54H1.83v2.07A8 8 0 0 0 8.98 17z"/><path fill="#FBBC05" d="M4.5 10.52a4.8 4.8 0 0 1 0-3.04V5.41H1.83a8 8 0 0 0 0 7.18z"/><path fill="#EA4335" d="M8.98 4.18c1.17 0 2.23.4 3.06 1.2l2.3-2.3A8 8 0 0 0 1.83 5.4L4.5 7.49a4.77 4.77 0 0 1 4.48-3.31z"/></svg>}
+            Continue with Google
+          </button>
+          {err && <p style={{ fontSize: 13, color: '#dc2626', fontWeight: 600, margin: 0 }}>{err}</p>}
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', fontSize: 13 }}>
+            <Link to="/signup/patient" style={{ color: '#0f766e', fontWeight: 600 }}>No Google account? Sign up with email</Link>
+            <button type="button" onClick={() => setStep('find')} style={{ background: 'none', border: 'none', color: '#64748b', fontWeight: 600, cursor: 'pointer', padding: 0 }}>Back</button>
           </div>
         </div>
       )}

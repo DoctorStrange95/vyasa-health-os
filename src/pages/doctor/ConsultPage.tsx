@@ -34,6 +34,7 @@ import { connectSocket, joinPatientRoom, leavePatientRoom } from '@/lib/socket';
 import type { VaccineEntry, ProcedureEntry, AttachmentEntry, VisitRecord, LabOrder, Vitals } from '@/types';
 import { tempMrn, showMrn } from '@/lib/mrn';
 import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
+import { whatsAppWithLink } from '@/lib/patientLink';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -658,9 +659,8 @@ export default function ConsultPage() {
     if (draft.followUp && draft.followUp !== 'No follow-up') msg += `*Follow-up:* After ${draft.followUp}\n`;
     msg += `\n_Sent via Vyasa Health OS_`;
 
-    const phone = patient.phone?.replace(/\D/g, '') ?? '';
-    const url = `https://wa.me/${phone ? `91${phone}` : ''}?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank');
+    // With the patient's own sign-in link, so their records open on their phone without a form.
+    void whatsAppWithLink(patient.id, patient.phone, msg);
   }
 
   async function handleFinalize() {

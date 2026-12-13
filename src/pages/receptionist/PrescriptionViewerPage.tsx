@@ -6,6 +6,7 @@ import type { Patient, VisitRecord, AppointmentEntry } from '@/types';
 import { PrintPreview } from '@/components/PrintPreview';
 import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
+import { whatsAppWithLink } from '@/lib/patientLink';
 
 // ─── WhatsApp text formatter ──────────────────────────────────────────────────
 
@@ -286,11 +287,7 @@ export default function PrescriptionViewerPage() {
 
   function handleWhatsApp(patient: Patient, visit: VisitRecord) {
     const text = buildRxText(patient, visit, settings.doctorName, settings.clinicName, settings.address);
-    const phone = patient.phone?.replace(/\D/g, '') ?? '';
-    const url = phone
-      ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(text)}`
-      : `https://wa.me/?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank', 'noopener');
+    void whatsAppWithLink(patient.id, patient.phone, text);
   }
 
   function handleCollectPayment(amountPaid: number, mode: 'cash' | 'upi' | 'card', _isAdvance: boolean) {

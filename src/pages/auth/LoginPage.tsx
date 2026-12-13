@@ -9,7 +9,8 @@ import { isPortalRole, portalHome, safeNext } from '@/lib/portal';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
-import { trackEvent } from '@/lib/api';
+import { api, trackEvent } from '@/lib/api';
+import { clearRef, pendingRef, pendingRefSource } from '@/lib/invites';
 import { INDIAN_MEDICAL_COUNCILS } from '@/lib/medicalCouncils';
 import type { Role } from '@/types';
 import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
@@ -33,7 +34,7 @@ type SignInAs = 'patient' | 'solo' | 'hospital' | 'pharmacy' | 'lab';
 // Who is signing in. The account itself decides where they land; this choice
 // sets the hints, the sign-up link and whether Google sign-in is offered.
 const SIGN_IN_AS: { key: SignInAs; Icon: typeof Stethoscope; title: string; desc: string; placeholder: string; register: string; registerLabel: string }[] = [
-  { key: 'patient',  Icon: HeartPulse,  title: 'Patient',           desc: 'Book & consult',          placeholder: 'you@gmail.com',       register: '/signup/patient',  registerLabel: 'Create patient account' },
+  { key: 'patient',  Icon: HeartPulse,  title: 'Patient',           desc: 'Book & consult',          placeholder: 'you@gmail.com or 98300 12345',       register: '/signup/patient',  registerLabel: 'Create patient account' },
   // Doctors and hospital teams share one login; the choice only sets the hints and the sign-up link.
   { key: 'solo',     Icon: Stethoscope, title: 'Doctor',            desc: 'Your own clinic or practice', placeholder: 'doctor@clinic.com', register: '/register', registerLabel: 'Create doctor account' },
   { key: 'hospital', Icon: Building2,   title: 'Hospital or clinic', desc: 'Admin, doctors, nurses & staff · OPD, IPD, beds, pharmacy, lab, billing', placeholder: 'you@hospital.com', register: '/org-register', registerLabel: 'Register your hospital' },
@@ -156,7 +157,7 @@ export default function LoginPage() {
   const [gCertificate, setGCertificate] = useState<CertificateFile | null>(null);
   const certRequired = useAppSettings().doctorCertificateRequired;
 
-  const { login, loginWithGoogle, completeGoogleRegister, loginAsDemo } = useAuthStore();
+  const { login, loginWithGoogle, completeGoogleRegister, loginAsDemo, portalSignIn } = useAuthStore();
   const { loadDemo } = useAppStore();
   const navigate = useNavigate();
 
@@ -229,7 +230,13 @@ export default function LoginPage() {
           result = await loginWithGoogle(accessToken, geoPos ?? undefined);
         } else { throw firstErr; }
       }
-      if (result.isNewUser) {
+      if (result.isNewUser && signInAs === 'patient') {
+        // A new patient: the account is made from their Google name and email — no form, no code.
+        const r = await api.post<Parameters<typeof portalSignIn>[0]>('/portal/google-signup', { accessToken, refCode: pendingRef(), refSource: pendingRefSource() });
+        clearRef();
+        portalSignIn(r);
+        afterLogin();
+      } else if (result.isNewUser) {
         setGoogleNewUser({ email: result.googleEmail, name: result.googleName });
         setGRegForm(f => ({ ...f, name: result.googleName }));
       } else {
@@ -479,7 +486,7 @@ export default function LoginPage() {
             {signInAs === 'patient' && mrnMode ? <MrnLogin onDone={afterLogin} /> : (
             <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <Field
-                label={staffSide ? 'Email or Phone' : 'Email'}
+                label={staffSide || signInAs === 'patient' ? 'Email or mobile number' : 'Email'}
                 value={email} onChange={setEmail}
                 placeholder={current.placeholder}
                 required autoComplete="username"
@@ -521,7 +528,7 @@ export default function LoginPage() {
             </form>
             )}
 
-            {staffSide && <>
+            {(staffSide || (signInAs === 'patient' && !mrnMode)) && <>
             {/* Divider */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '16px 0' }}>
               <div style={{ flex: 1, height: 1, background: '#f3f4f6' }} />

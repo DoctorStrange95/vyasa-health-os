@@ -11,6 +11,7 @@ import { ConsultationList, RecordsLoading, ReportList } from '@/components/porta
 import { MyUploads } from '@/components/portal/MyUploads';
 import { useRecords } from '@/hooks/usePortalRecords';
 import { printDischarge } from '@/lib/dischargeDoc';
+import { api } from '@/lib/api';
 
 type Tab = 'consultations' | 'reports';
 const TABS: { key: Tab; label: string; Icon: typeof FileText }[] = [
@@ -24,7 +25,7 @@ export default function PatientRecordsPage() {
   const [profiles, setProfiles] = useState<PatientProfile[] | null>(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<PatientProfile | 'new' | null>(null);
-  const { data, error: recError } = useRecords();
+  const { data, error: recError, reload } = useRecords();
 
   useEffect(() => {
     let alive = true;
@@ -97,6 +98,7 @@ export default function PatientRecordsPage() {
         {member && (
           <ProfileCard member={member} mrns={mrns} actions={<>
             <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(member)}><Pencil className="w-3.5 h-3.5" /> Edit profile</button>
+            <AddHospitalRecord profileId={member.id} name={member.name} onAdded={reload} />
             {member.relation !== 'self' && <button type="button" className="btn-ghost btn-sm text-red-600" onClick={() => remove(member)}>Remove from account</button>}
           </>} />
         )}
@@ -142,6 +144,43 @@ function DischargeList({ items }: { items: RecordDischarge[] }) {
           <button type="button" className="btn-secondary btn-sm flex-none" onClick={() => { if (!printDischarge(d.doc)) window.alert('Allow pop-ups to open the summary'); }}><Printer className="w-4 h-4" /> View / print</button>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Records from a hospital visit: the MRN on the card + the mobile number the hospital has. */
+function AddHospitalRecord({ profileId, name, onAdded }: { profileId: string; name: string; onAdded: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [mrn, setMrn] = useState('');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function add() {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.post<{ linked: number; hospitals: string[] }>('/portal/claim-record', { profileId, mrn, phone });
+      setMsg({ ok: true, text: `Added: ${r.hospitals.join(', ')}. ${name.split(' ')[0]}'s records are below.` });
+      setMrn(''); onAdded();
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not add' }); }
+    finally { setBusy(false); }
+  }
+  if (!open) return <button type="button" className="btn-secondary btn-sm" onClick={() => setOpen(true)}><Plus className="w-3.5 h-3.5" /> Add hospital records</button>;
+  return (
+    <div className="w-full rounded-2xl border border-teal-200 bg-teal-50/50 p-3 space-y-2">
+      <p className="text-sm font-semibold text-slate-800">Records from a hospital or clinic visit</p>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block"><span className="text-xs font-semibold text-slate-600">MRN number (on the card)</span>
+          <span className="flex"><span className="px-2.5 flex items-center bg-white border border-r-0 border-slate-200 rounded-l-xl text-sm font-bold text-slate-500">MRN-</span><input className="input !rounded-l-none !py-2" inputMode="numeric" value={mrn} onChange={e => setMrn(e.target.value.replace(/[^\d]/g, '').slice(0, 7))} placeholder="0042" /></span>
+        </label>
+        <label className="block"><span className="text-xs font-semibold text-slate-600">Mobile number given there</span>
+          <input className="input !py-2" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value.replace(/[^\d]/g, '').slice(0, 10))} placeholder="10-digit mobile" />
+        </label>
+      </div>
+      {msg && <p className={cn('text-sm font-semibold', msg.ok ? 'text-emerald-700' : 'text-red-600')}>{msg.text}</p>}
+      <div className="flex gap-2">
+        <button type="button" className="btn-primary btn-sm" disabled={busy || !mrn || phone.length !== 10} onClick={() => { void add(); }}>Add records</button>
+        <button type="button" className="btn-secondary btn-sm" onClick={() => { setOpen(false); setMsg(null); }}>Close</button>
+      </div>
     </div>
   );
 }
