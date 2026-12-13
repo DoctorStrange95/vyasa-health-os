@@ -7,6 +7,7 @@ import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
 import { clearRef, pendingRef, pendingRefSource } from '@/lib/invites';
 import { CertificateUpload, type CertificateFile } from '@/components/auth/CertificateUpload';
 import { useAppSettings } from '@/hooks/useAppSettings';
+import { looksLikeOrgName, ORG_NAME_HINT } from '@/lib/orgName';
 
 type Mode = 'choose' | 'doctor' | 'hospital';
 
@@ -173,6 +174,7 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
 
     if (!nameClean)                                      e.name = 'Required';
     else if (nameClean.length > 100)                     e.name = 'Name too long (max 100 chars)';
+    else if (looksLikeOrgName(nameClean))                e.name = ORG_NAME_HINT;
     // RFC-compliant basic email check
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailClean)) e.email = 'Enter a valid email address';
     if (phoneDigits.length < 10)                         e.phone = 'Enter a valid 10-digit number';
@@ -263,6 +265,11 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
           <Field label="Full Name (as per MCI)" error={errors.name}>
             <input className={cn('input', errors.name && 'border-red-400')} placeholder="Dr. Arjun Mehta" value={form.name} onChange={e => set('name', e.target.value)} />
           </Field>
+          {looksLikeOrgName(form.name) && (
+            <p className="-mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              Registering a hospital or clinic? <Link to="/org-register" className="font-bold text-teal-700 underline">Register it here</Link> instead, then add your doctors to it. This form is for one doctor, in their own name.
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Email" error={errors.email}>
               <input type="email" className={cn('input', errors.email && 'border-red-400')} placeholder="you@hospital.com" value={form.email} onChange={e => set('email', e.target.value)} />

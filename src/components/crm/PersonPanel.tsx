@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
-  Bell, BellRing, CalendarClock, CheckCircle2, FileText, Loader2, LogIn, Mail, MessageCircle,
-  ExternalLink, MapPin, Package, Phone, ShoppingBag, StickyNote, Tag, Trash2, UserPlus, X,
+  Bell, BellRing, Building2, CalendarClock, Check, CheckCircle2, FileText, Loader2, LogIn, Mail, MessageCircle,
+  ExternalLink, MapPin, Package, Pencil, Phone, ShoppingBag, StickyNote, Tag, Trash2, UserPlus, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ago, crmApi, isPlaceholderEmail, ROLE_ONE, STAGE, type CrmClinic, type CrmDetail, type CrmPerson, type CrmProfile } from '@/lib/crm';
+import { ago, crmApi, isPlaceholderEmail, ROLE_ONE, STAGE, type CrmClinic, type CrmDetail, type CrmEditable, type CrmPerson, type CrmProfile } from '@/lib/crm';
 import { NotifySheet } from './NotifySheet';
+import { ConvertToHospital } from './HospitalSetup';
 
 const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const dateLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -110,6 +111,76 @@ function ProfileDetails({ profile }: { profile: CrmProfile }) {
   );
 }
 
+const REASONS = ['as per your registration certificate', 'as per your licence', 'to correct a typing mistake'];
+
+/** Super admin corrects what was typed wrongly; saved on the server and the person is told. */
+function EditDetails({ id, onSaved, onCancel }: { id: number; onSaved: (changed: number) => void; onCancel: () => void }) {
+  const [e, setE] = useState<CrmEditable | null>(null);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState(REASONS[0]);
+  const [notify, setNotify] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let alive = true;
+    crmApi.details(id).then(r => { if (alive) { setE(r); setVals(r.values); } }).catch(x => { if (alive) setErr(x instanceof Error ? x.message : 'Could not load'); });
+    return () => { alive = false; };
+  }, [id]);
+  const changed = e ? e.fields.filter(f => (vals[f.key] ?? '') !== (e.values[f.key] ?? '')) : [];
+  async function save() {
+    if (!e || !changed.length) return;
+    setBusy(true); setErr('');
+    try {
+      const r = await crmApi.saveDetails(id, Object.fromEntries(changed.map(f => [f.key, vals[f.key] ?? ''])), reason, notify);
+      onSaved(r.changed);
+    } catch (x) { setErr(x instanceof Error ? x.message : 'Could not save'); setBusy(false); }
+  }
+  return (
+    <section className="rounded-2xl border-2 border-teal-200 bg-teal-50/40 p-3 space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">Correct details</h3>
+        <button type="button" className="text-xs font-semibold text-slate-500 hover:text-slate-800" onClick={onCancel}>Cancel</button>
+      </div>
+      {!e && !err && <div className="py-4 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-600" /></div>}
+      {e && (
+        <>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+            {e.fields.map(f => {
+              const edited = (vals[f.key] ?? '') !== (e.values[f.key] ?? '');
+              return (
+                <label key={f.key} className={cn('min-w-0', ['address', 'degrees', 'languages', 'medical_council', 'clinic_name'].includes(f.key) && 'col-span-2')}>
+                  <span className="text-[11px] font-semibold text-slate-600">{f.label}{edited && <span className="text-teal-700"> · changed</span>}</span>
+                  <input className={cn('input !py-1.5 text-sm', edited && '!border-teal-500 !bg-white')} value={vals[f.key] ?? ''} maxLength={f.max}
+                    inputMode={f.kind === 'int' || f.key === 'pincode' || f.key === 'phone' ? 'numeric' : undefined}
+                    onChange={ev => setVals(v => ({ ...v, [f.key]: ev.target.value }))} />
+                  {edited && <span className="block text-[11px] text-slate-500 truncate">was: {e.values[f.key] || '(empty)'}</span>}
+                </label>
+              );
+            })}
+          </div>
+          <label className="block">
+            <span className="text-[11px] font-semibold text-slate-600">Why (shown to them)</span>
+            <select className="input !py-1.5 text-sm" value={reason} onChange={ev => setReason(ev.target.value)}>
+              {REASONS.map(r => <option key={r} value={r}>Updated {r}</option>)}
+            </select>
+          </label>
+          <label className="flex items-start gap-2 text-xs text-slate-700">
+            <input type="checkbox" className="mt-0.5" checked={notify} onChange={ev => setNotify(ev.target.checked)} />
+            <span>Tell them what changed: bell, phone alert and email</span>
+          </label>
+        </>
+      )}
+      {err && <p className="text-xs font-semibold text-red-600">{err}</p>}
+      {e && (
+        <button type="button" className="btn-primary w-full justify-center" disabled={busy || !changed.length} onClick={() => { void save(); }}>
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+          {changed.length ? `Save ${changed.length} change${changed.length === 1 ? '' : 's'}${notify ? ' & notify' : ''}` : 'No changes yet'}
+        </button>
+      )}
+    </section>
+  );
+}
+
 /** Remove a test / fake account — type DELETE to confirm. */
 function DeleteAccount({ id, name, onDone }: { id: number; name: string; onDone: () => void }) {
   const [open, setOpen] = useState(false);
@@ -149,6 +220,9 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
   const [fu, setFu] = useState({ due: todayIst(), note: '' });
   const [busy, setBusy] = useState('');
   const [notifying, setNotifying] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const [saved, setSaved] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -220,6 +294,29 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
               </div>
             )}
 
+            {p.group !== 'patient' && (editing
+              ? <EditDetails id={id} onCancel={() => setEditing(false)} onSaved={changed => {
+                  setEditing(false);
+                  setSaved(changed ? `${changed} detail${changed === 1 ? '' : 's'} corrected and saved` : '');
+                  crmApi.person(id).then(setD).catch(() => {});
+                  onChanged();
+                }} />
+              : (
+                <div className="flex items-center justify-between gap-2">
+                  {saved ? <span className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1"><Check className="w-3.5 h-3.5" /> {saved}</span> : <span />}
+                  <span className="flex gap-1.5">
+                    {p.group === 'doctor' && (
+                      <button type="button" className="btn-secondary btn-sm" title="A hospital or clinic that signed up as a doctor" onClick={() => setConverting(true)}><Building2 className="w-3.5 h-3.5" /> Switch to hospital</button>
+                    )}
+                    <button type="button" className="btn-secondary btn-sm" onClick={() => { setSaved(''); setEditing(true); }}><Pencil className="w-3.5 h-3.5" /> Edit details</button>
+                  </span>
+                </div>
+              ))}
+            {converting && (() => {
+              const item = (label: string) => d.profile?.sections.flatMap(x => x.items).find(i => i.label === label)?.value ?? '';
+              return <ConvertToHospital id={id} name={p.name} reg={{ regNo: item('Registration no.'), council: item('Medical council'), phone: p.phone, email: mail ?? '' }}
+                onClose={() => setConverting(false)} onDone={() => { crmApi.person(id).then(setD).catch(() => {}); onChanged(); }} />;
+            })()}
             {d.profile && <ProfileDetails profile={d.profile} />}
 
             {/* Tags */}

@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { lazyPage } from '@/lib/staleBuild';
 import { Suspense, useEffect, useState } from 'react';
 import { useAuthStore, subscriptionIsActive, PAYWALL_DISMISSED_KEY } from '@/store/useAuthStore';
@@ -75,7 +75,7 @@ const RoundPage = lazyPage(() => import('@/pages/doctor/RoundPage'));
 const PadSettingsPage = lazyPage(() => import('@/pages/shared/PadSettingsPage'));
 const SettingsPage = lazyPage(() => import('@/pages/shared/SettingsPage'));
 const NursePatientsPage = lazyPage(() => import('@/pages/nurse/NursePatientsPage'));
-const PublicBookingPage = lazyPage(() => import('@/pages/public/PublicBookingPage'));
+const PublicBookingPage = lazyPage(() => import('@/pages/public/ClinicBookingPage'));
 const DoctorPublicPage = lazyPage(() => import('@/pages/public/DoctorPublicPage'));
 const DoctorsDirectoryPage = lazyPage(() => import('@/pages/public/DoctorsDirectoryPage'));
 const BookingRequestsPage = lazyPage(() => import('@/pages/doctor/BookingRequestsPage'));
@@ -267,6 +267,18 @@ function DoctorOnly({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Examining, prescribing and rounds are for doctors. The hospital admin, nurses
+// and desk staff land on the patient's page instead (view, ask a specialist, transfer).
+function ClinicalOnly({ children }: { children: React.ReactNode }) {
+  const { user } = useAuthStore();
+  const { patientId, id } = useParams();
+  if (user && user.role !== 'doctor' && user.role !== 'clinic_admin') {
+    const pid = patientId ?? id;
+    return <Navigate to={pid ? `/app/patients/${pid}` : '/app/patients'} replace />;
+  }
+  return <>{children}</>;
+}
+
 // Superadmin-only guard — any non-superadmin hitting /app/admin gets redirected
 function SuperAdminOnly({ children }: { children: React.ReactNode }) {
   const { user } = useAuthStore();
@@ -359,7 +371,7 @@ export default function App() {
             <Route path="prescriptions" element={<Suspense fallback={<Spinner />}><PrescriptionsPage /></Suspense>} />
             <Route path="labs" element={<Suspense fallback={<Spinner />}><LabOrdersPage /></Suspense>} />
             <Route path="admit" element={<Suspense fallback={<Spinner />}><AdmitPage /></Suspense>} />
-            <Route path="discharge" element={<Suspense fallback={<Spinner />}><DischargePage /></Suspense>} />
+            <Route path="discharge" element={<Suspense fallback={<Spinner />}><ClinicalOnly><DischargePage /></ClinicalOnly></Suspense>} />
             <Route path="network" element={<Suspense fallback={<Spinner />}><NetworkPage /></Suspense>} />
             <Route path="referrals" element={<Suspense fallback={<Spinner />}><ReferralsPage /></Suspense>} />
             <Route path="invite" element={<Suspense fallback={<Spinner />}><InvitePage /></Suspense>} />
@@ -367,8 +379,8 @@ export default function App() {
             <Route path="analytics" element={<Suspense fallback={<Spinner />}><AnalyticsPage /></Suspense>} />
             <Route path="profile" element={<Suspense fallback={<Spinner />}><ProfilePage /></Suspense>} />
             <Route path="feedback" element={<Suspense fallback={<Spinner />}><FeedbackPage /></Suspense>} />
-            <Route path="consult/:patientId" element={<Suspense fallback={<Spinner />}><DoctorOnly><ConsultPage /></DoctorOnly></Suspense>} />
-            <Route path="round/:id" element={<Suspense fallback={<Spinner />}><DoctorOnly><RoundPage /></DoctorOnly></Suspense>} />
+            <Route path="consult/:patientId" element={<Suspense fallback={<Spinner />}><ClinicalOnly><ConsultPage /></ClinicalOnly></Suspense>} />
+            <Route path="round/:id" element={<Suspense fallback={<Spinner />}><ClinicalOnly><RoundPage /></ClinicalOnly></Suspense>} />
             <Route path="pad-settings" element={<Suspense fallback={<Spinner />}><PadSettingsPage /></Suspense>} />
             <Route path="settings" element={<Suspense fallback={<Spinner />}><SettingsPage /></Suspense>} />
             <Route path="schedule" element={<Navigate to="/app/bookings?view=schedule" replace />} />

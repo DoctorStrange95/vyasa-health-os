@@ -110,6 +110,16 @@ export default function ClinicPartnersPage() {
                     {p.waiting > 0 && (
                       <div className="text-xs font-semibold text-amber-800 bg-amber-50 rounded-xl px-2.5 py-1.5">{p.waiting} new {p.waiting === 1 ? K.orders.replace(/s$/, '') : K.orders} waiting for a quote</div>
                     )}
+                    {p.canManage ? (
+                      <label className="flex items-start gap-2 rounded-xl border border-slate-200 px-3 py-2 cursor-pointer">
+                        <input type="checkbox" className="mt-0.5 w-4 h-4 accent-teal-600" checked={p.patientOrders !== false}
+                          onChange={e => { const on = e.target.checked; clinicPartnersApi.patientOrders(p.id, on).then(load).catch(err => setOpenError(err instanceof Error ? err.message : 'Could not change it')); }} />
+                        <span className="text-xs">
+                          <span className="block font-semibold text-slate-800">Take orders from patients</span>
+                          <span className="block text-slate-500">{p.patientOrders !== false ? `Patients nearby can find this ${K.title.toLowerCase()} and send ${p.kind === 'lab' ? 'test bookings' : 'prescriptions'}.` : 'Only your doctors send orders here.'}</span>
+                        </span>
+                      </label>
+                    ) : p.patientOrders === false ? <p className="text-xs text-slate-500">Only your doctors send orders here.</p> : null}
                     <button type="button" className="btn-primary w-full justify-center" disabled={opening !== null} onClick={() => { void open(p); }}>
                       {opening === p.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />} Open {K.title.toLowerCase()} workspace
                     </button>

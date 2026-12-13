@@ -28,7 +28,8 @@ export default function BillingPage() {
   const org = usePadStore(s => s.org);
   const patients = useAppStore(s => s.patients);
   const showToast = useAppStore(s => s.showToast);
-  const canEditPrices = user?.role === 'clinic_manager' || (!!org && org.owner_id === user?.id) || (!org && (user?.role === 'doctor' || user?.role === 'clinic_admin'));
+  // The owner / manager, and the cashier and reception desk, keep the price list.
+  const canEditPrices = ['clinic_manager', 'admin', 'billing', 'receptionist'].includes(user?.role ?? '') || (!!org && org.owner_id === user?.id) || (!org && (user?.role === 'doctor' || user?.role === 'clinic_admin'));
 
   const [days, setDays] = useState(30);
   const [status, setStatus] = useState<'due' | 'paid' | 'all'>('all');

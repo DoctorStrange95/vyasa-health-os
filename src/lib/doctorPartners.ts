@@ -16,7 +16,7 @@ export interface PartnerLink {
   /** Has a password of their own (else the resend is a new one-tap login link). */
   passwordSet?: boolean;
   /** The clinic's own pharmacy / lab. */
-  ownClinic?: boolean; partnerId: number | null; partnerStatus: string | null;
+  ownClinic?: boolean; /** Shared from the hospital / clinic this doctor works at. */ viaClinic?: boolean; partnerId: number | null; partnerStatus: string | null;
   address: string; homeService: boolean; inviteLink: string; createdAt: string; linkedAt: string | null;
 }
 export interface FoundPartner { id: number; name: string; place: string; homeService: boolean; verified: boolean; linkStatus: string | null; nearby?: boolean; ownClinic?: boolean }

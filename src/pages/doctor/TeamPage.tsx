@@ -11,6 +11,7 @@ import { usePadStore } from '@/store/usePadStore';
 import { teamApi, type TeamData, type TeamMember } from '@/lib/team';
 import { ROLE_ICON, ROLE_LABEL } from '@/components/staff/roles';
 import { InviteLinkModal } from '@/components/staff/InviteLinkModal';
+import { ClinicBookingLink } from '@/components/admin/ClinicBookingLink';
 
 const ROLE_CHOICES = ['doctor', 'nurse', 'receptionist', 'pharmacist', 'labtech', 'billing'];
 const FILTERS: [string, string][] = [['all', 'Everyone'], ['doctor', 'Doctors'], ['nurse', 'Nurses'], ['receptionist', 'Reception'], ['pharmacist', 'Pharmacy'], ['labtech', 'Lab'], ['off', 'Access off']];
@@ -102,6 +103,9 @@ export default function TeamPage() {
           <Link to="/app/settings?tab=clinics" className="btn-secondary btn-sm">Finish clinic setup</Link>
         </div>
       )}
+
+      {/* The clinic's / hospital's own booking page, listing every doctor there. */}
+      {(data?.clinics ?? []).map(c => <ClinicBookingLink key={c.id} clinicId={c.id} name={c.name} />)}
 
       {s && (
         <>
@@ -198,7 +202,8 @@ export default function TeamPage() {
                 const wa = phone ? `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}` : '';
                 const off = m.status === 'suspended';
                 return (
-                  <div key={m.id} className={cn('py-3 flex flex-col lg:flex-row lg:items-center gap-3', off && 'opacity-70')}>
+                  <div key={m.id} className={cn('py-3', off && 'opacity-70')}>
+                  <div className="flex flex-col lg:flex-row lg:items-center gap-3">
                     <div className="flex items-center gap-3 min-w-0 lg:w-72">
                       <Avatar m={m} />
                       <div className="min-w-0">
@@ -244,6 +249,8 @@ export default function TeamPage() {
                         </>
                       )}
                     </div>
+                  </div>
+                  {m.consult && m.canManage && m.status === 'approved' && <ConsultSwitches m={m} onSaved={c => setData(d => d && { ...d, members: d.members.map(x => x.id === m.id ? { ...x, consult: c } : x) })} />}
                   </div>
                 );
               })}
@@ -291,11 +298,45 @@ function Avatar({ m }: { m: TeamMember }) {
   );
 }
 
+/** How patients can reach this doctor — the admin turns each on; the doctor can change them too. */
+function ConsultSwitches({ m, onSaved }: { m: TeamMember; onSaved: (c: NonNullable<TeamMember['consult']>) => void }) {
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const c = m.consult!;
+  const items: { key: 'listed' | 'booking' | 'phone' | 'video'; label: string }[] = [
+    { key: 'listed', label: 'Listed for patients' },
+    { key: 'booking', label: 'Clinic bookings' },
+    { key: 'phone', label: 'Phone consults' },
+    { key: 'video', label: 'Video consults' },
+  ];
+  async function flip(key: typeof items[number]['key']) {
+    setBusy(key); setErr('');
+    try { const r = await teamApi.consult(m.id, { [key]: !c[key] }); onSaved(r.consult); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not save'); }
+    finally { setBusy(''); }
+  }
+  return (
+    <div className="mt-2 lg:ml-[3.25rem] flex flex-wrap items-center gap-1.5">
+      <span className="text-[11px] font-semibold text-slate-500 mr-1">Patients can:</span>
+      {items.map(it => (
+        <button key={it.key} type="button" role="switch" aria-checked={c[it.key]} disabled={!!busy} onClick={() => { void flip(it.key); }}
+          className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold',
+            c[it.key] ? 'bg-teal-50 border-teal-300 text-teal-800' : 'bg-white border-slate-200 text-slate-500')}>
+          {busy === it.key ? <Loader2 className="w-3 h-3 animate-spin" /> : <span className={cn('w-2 h-2 rounded-full', c[it.key] ? 'bg-teal-500' : 'bg-slate-300')} />}
+          {it.label}
+        </button>
+      ))}
+      {c.page && (c.listed || c.booking) && <a href={c.page} target="_blank" rel="noreferrer" className="text-[11px] font-semibold text-teal-700 hover:underline ml-1">Booking page ↗</a>}
+      {err && <span className="text-[11px] font-semibold text-red-600">{err}</span>}
+    </div>
+  );
+}
+
 function AddMember({ clinics, onClose, onAdded }: {
   clinics: { id: string; name: string }[]; onClose: () => void;
   onAdded: (r: { name: string; email: string; tempPassword: string }) => void;
 }) {
-  const [f, setF] = useState({ name: '', email: '', phone: '', role: 'nurse', clinicId: clinics[0]?.id ?? '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', role: 'nurse', clinicId: clinics[0]?.id ?? '', regNo: '', council: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   async function submit(e: React.FormEvent) {
@@ -323,9 +364,16 @@ function AddMember({ clinics, onClose, onAdded }: {
               ))}
             </div>
           </div>
-          <div><label className="label" htmlFor="tm-name">Full name</label><input id="tm-name" className="input" value={f.name} onChange={e => setF(x => ({ ...x, name: e.target.value }))} placeholder={f.role === 'doctor' ? 'Dr. …' : ''} /></div>
-          <div><label className="label" htmlFor="tm-email">Email <span className="font-normal text-slate-400">(they sign in with it)</span></label><input id="tm-email" type="email" className="input" value={f.email} onChange={e => setF(x => ({ ...x, email: e.target.value }))} /></div>
-          <div><label className="label" htmlFor="tm-phone">Phone</label><input id="tm-phone" className="input" inputMode="tel" value={f.phone} onChange={e => setF(x => ({ ...x, phone: e.target.value }))} /></div>
+          <div><label className="label" htmlFor="tm-name">{f.role === 'doctor' ? 'Name as on the registration certificate' : 'Full name'}</label><input id="tm-name" className="input" value={f.name} onChange={e => setF(x => ({ ...x, name: e.target.value }))} placeholder={f.role === 'doctor' ? 'Dr. …' : ''} /></div>
+          {f.role === 'doctor' && (
+            <div className="grid grid-cols-2 gap-2">
+              <div><label className="label" htmlFor="tm-reg">Registration no.</label><input id="tm-reg" className="input" value={f.regNo} onChange={e => setF(x => ({ ...x, regNo: e.target.value }))} placeholder="From the certificate" /></div>
+              <div><label className="label" htmlFor="tm-council">Medical council</label><input id="tm-council" className="input" value={f.council} onChange={e => setF(x => ({ ...x, council: e.target.value }))} placeholder="e.g. West Bengal" /></div>
+            </div>
+          )}
+          <div><label className="label" htmlFor="tm-phone">Mobile</label><input id="tm-phone" className="input" inputMode="tel" value={f.phone} onChange={e => setF(x => ({ ...x, phone: e.target.value }))} placeholder="10-digit mobile" /></div>
+          <div><label className="label" htmlFor="tm-email">Email <span className="font-normal text-slate-400">(optional if mobile given)</span></label><input id="tm-email" type="email" className="input" value={f.email} onChange={e => setF(x => ({ ...x, email: e.target.value }))} /></div>
+          <p className="text-xs text-slate-500">They sign in with the email or mobile and a temporary password you share with them; they choose their own at first sign-in.</p>
           {clinics.length > 1 && (
             <div>
               <label className="label" htmlFor="tm-clinic">Works at</label>
@@ -348,14 +396,14 @@ function AddMember({ clinics, onClose, onAdded }: {
 /** The temporary password, shown once, with a ready-to-send WhatsApp message. */
 function PasswordCard({ name, email, password, isNew, clinic, onClose }: { name: string; email: string; password: string; isNew: boolean; clinic: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const message = `Hi ${name.replace(/^dr\.?\s+/i, '')}, ${isNew ? `you've been added to ${clinic} on Vyasa` : 'your Vyasa password has been reset'}.\n\nSign in: https://app.vyasaa.com/login\nEmail: ${email}\nTemporary password: ${password}\n\nPlease change it from My Profile after you sign in.`;
+  const message = `Hi ${name.replace(/^dr\.?\s+/i, '')}, ${isNew ? `you've been added to ${clinic} on Vyasa` : 'your Vyasa password has been reset'}.\n\nSign in: https://app.vyasaa.com/login\n${email.includes("@") ? "Email" : "Mobile"}: ${email}\nTemporary password: ${password}\n\nPlease change it from My Profile after you sign in.`;
   return (
     <div className="fixed inset-0 z-[65] bg-slate-900/40 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div onClick={e => e.stopPropagation()} className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md shadow-2xl p-5 space-y-3">
         <h2 className="font-bold text-slate-900">{isNew ? `${name} is in your team` : `New password for ${name}`}</h2>
         <p className="text-sm text-slate-600">Send them these sign-in details. The password is shown only now{isNew ? '' : ' — they have been signed out everywhere'}.</p>
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm space-y-1">
-          <div><span className="text-slate-500">Email:</span> <span className="font-semibold">{email}</span></div>
+          <div><span className="text-slate-500">{email.includes("@") ? "Email" : "Mobile"}:</span> <span className="font-semibold">{email}</span></div>
           <div><span className="text-slate-500">Password:</span> <span className="font-mono font-bold tracking-wide">{password}</span></div>
         </div>
         <div className="grid grid-cols-2 gap-2">

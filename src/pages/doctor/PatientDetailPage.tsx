@@ -21,12 +21,17 @@ import type { AppointmentEntry, LabOrder, VisitRecord } from '@/types';
 import { isAuthor } from '@/lib/visitEdit';
 import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
+import { PatientDocsTab } from '@/components/patient/PatientDocsTab';
+import { IpdCarePanel } from '@/components/ipd/IpdCarePanel';
+import { canTreat } from '@/lib/ipd';
+import { MedicationChart } from '@/components/ipd/MedicationChart';
+import { LabChart } from '@/components/ipd/LabChart';
 
-type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments';
+type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments' | 'docs';
 
 export default function PatientDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, voidedVisits, appointments, nursingPhotos, addVitals, addPrescription, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits, setNursingNotes, setMAREntries } = useAppStore();
+  const { patients, vitals, prescriptions, labOrders, nursingNotes, chatMessages, visits, voidedVisits, appointments, nursingPhotos, addVitals, setChatMessages, addNursingPhoto, upsertPatient, updateAppointment, showToast, setVitals, setPrescriptions, setLabOrders, setPatientVisits, setNursingNotes, setMAREntries } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -151,8 +156,8 @@ export default function PatientDetailPage() {
       prescribedBy: v.doctorName ?? 'Doctor',
     }))
   ).filter(d => !rawRxIds.has(d.id));
-  const ptRx = [...rawRx, ...visitDrugs]
-    .sort((a: any, b: any) => new Date(b.time).getTime() - new Date(a.time).getTime());
+  // Medicines written in OPD consultations (the ward chart has the in-patient orders).
+  const consultRx = [...visitDrugs].sort((a: any, b: any) => new Date(b.time).getTime() - new Date(a.time).getTime());
 
   // Merge investigation text from visits into Labs tab
   const rawLabs = labOrders[id!] || [];
@@ -174,6 +179,8 @@ export default function PatientDetailPage() {
   const isIPD = patient.status === 'IPD' || patient.status === 'Critical';
   // Nurses are vitals + "given" only — no consult / prescribe / print / discharge.
   const isNurse = user?.role === 'nurse';
+  // Only doctors examine, prescribe, take rounds, discharge or certify death; the admin and desk staff view.
+  const treats = canTreat(user?.role);
 
   const ALL_TABS: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }>; ipdOnly?: boolean }[] = [
     { id: 'overview', label: 'Overview', icon: Info },
@@ -182,6 +189,7 @@ export default function PatientDetailPage() {
     { id: 'prescriptions', label: 'Rx', icon: Pill },
     { id: 'labs', label: 'Labs', icon: FlaskConical },
     { id: 'appointments', label: 'Appointments', icon: Calendar },
+    { id: 'docs', label: 'Bills & discharge', icon: Receipt },
     { id: 'notes', label: 'Notes', icon: ClipboardList, ipdOnly: true },
     { id: 'chat', label: 'Care Team Chat', icon: MessageSquare, ipdOnly: true },
   ];
@@ -257,7 +265,7 @@ export default function PatientDetailPage() {
               <span className="hidden sm:inline">Schedule</span>
             </button>
           )}
-          {patient.status !== 'Deceased' && patient.status !== 'Discharged' && (
+          {treats && patient.status !== 'Deceased' && patient.status !== 'Discharged' && (
             <Link to={`/app/consult/${id}`} className="btn-primary btn-sm">
               <FileText className="w-3.5 h-3.5" /> Consult
             </Link>
@@ -266,12 +274,12 @@ export default function PatientDetailPage() {
             <Receipt className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Bill</span>
           </Link>
           {/* Desktop: show buttons inline */}
-          {isIPD && (
+          {treats && isIPD && (
             <Link to={`/app/discharge?pid=${id}`} className="btn-secondary btn-sm hidden sm:flex">
               <FileText className="w-3.5 h-3.5" /> Discharge
             </Link>
           )}
-          {patient.status !== 'Deceased' && (
+          {treats && patient.status !== 'Deceased' && (
             <button onClick={() => setDeathModal(true)} className="btn-sm bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-200 transition-colors hidden sm:flex">
               <Skull className="w-3.5 h-3.5" />
             </button>
@@ -294,7 +302,7 @@ export default function PatientDetailPage() {
                     <Printer className="w-4 h-4 text-slate-400" />
                     Print Prescription
                   </button>
-                  {isIPD && (
+                  {treats && isIPD && (
                     <Link to={`/app/discharge?pid=${id}`}
                       onClick={() => setIpdMenuOpen(false)}
                       className="flex items-center gap-3 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50 border-t border-slate-100">
@@ -302,7 +310,7 @@ export default function PatientDetailPage() {
                       Discharge Patient
                     </Link>
                   )}
-                  {patient.status !== 'Deceased' && (
+                  {treats && patient.status !== 'Deceased' && (
                     <button onClick={() => { setDeathModal(true); setIpdMenuOpen(false); }}
                       className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-600 hover:bg-red-50 border-t border-slate-100">
                       <Skull className="w-4 h-4" />
@@ -343,6 +351,7 @@ export default function PatientDetailPage() {
       </div>
 
       {/* Tab content */}
+      {tab === 'overview' && <div className="mb-4"><IpdCarePanel patient={patient} /></div>}
       {tab === 'overview' && (
         <PatientOverview
           patient={patient}
@@ -350,14 +359,27 @@ export default function PatientDetailPage() {
           vitals={ptVitals}
           labs={ptLabs as LabOrder[]}
           appointments={appointments.filter(a => a.patientId === id)}
-          canConsult={!isNurse}
+          canConsult={treats}
           onOpenTab={t => setTab(t)}
           onSchedule={() => setShowSchedule(true)}
         />
       )}
+      {tab === 'docs' && <PatientDocsTab patient={patient} canBill={!isNurse} />}
       {tab === 'history' && <VisitsTab visits={visits[id!] ?? []} duplicates={voidedVisits[id!] ?? []} patient={patient} />}
       {tab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} />}
-      {tab === 'prescriptions' && <PrescriptionsTab rx={ptRx} patientId={id!} doctorName={user?.name || ''} onAdd={addPrescription} showToast={showToast} readOnly={isNurse} />}
+      {tab === 'prescriptions' && <div className="card p-4 space-y-4"><MedicationChart patientId={id!} />
+        {consultRx.length > 0 && (
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">Prescribed in consultations</h3>
+            <ul className="divide-y divide-slate-100 text-sm">
+              {consultRx.map((d: any) => (
+                <li key={d.id} className="py-1.5 flex flex-wrap gap-x-2"><b className="text-slate-800">{d.form ? `${d.form}. ` : ''}{d.drug}</b><span className="text-slate-600">{[d.dose, d.route, d.frequency, d.duration].filter(Boolean).join(' · ')}</span><span className="text-xs text-slate-400 ml-auto">{new Date(d.time).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} · {d.prescribedBy}</span></li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>}
+      {tab === 'labs' && <div className="card p-4 mb-4"><LabChart patientId={id!} /></div>}
       {tab === 'labs' && <LabsPanel labs={ptLabs as LabOrder[]} patientId={id!} doctorName={user?.name || ''} readOnly={isNurse} />}
       {tab === 'appointments' && (
         <AppointmentsTab
@@ -1032,127 +1054,6 @@ function VitalsTab({ vitals, patientId, onAdd, showToast }: { vitals: any[]; pat
 }
 
 // ─── Tab: Prescriptions ───────────────────────────────────────────────────────
-
-function PrescriptionsTab({ rx, patientId, doctorName, onAdd, showToast, readOnly }: { rx: any[]; patientId: string; doctorName: string; onAdd: (r: any) => void; showToast: (m: string, t?: any) => void; readOnly?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ drug: '', dose: '', route: 'Oral', frequency: 'OD', duration: '', instructions: '' });
-
-  const routes = ['Oral', 'IV', 'IM', 'SC', 'SL', 'Topical', 'Inhaled', 'Rectal'];
-  const freqs = ['OD', 'BD', 'TDS', 'QID', 'Q6H', 'Q8H', 'Q12H', 'SOS', 'Stat', 'Per sliding scale'];
-
-  function submit() {
-    if (!form.drug || !form.dose) return;
-    onAdd({ id: uid(), patientId, ...form, prescribedBy: doctorName, time: nowIso(), status: 'active' });
-    showToast('Prescription added', 'success');
-    setOpen(false);
-    setForm({ drug: '', dose: '', route: 'Oral', frequency: 'OD', duration: '', instructions: '' });
-  }
-
-  // Group by date (YYYY-MM-DD)
-  const grouped = rx.reduce((acc: Record<string, any[]>, r: any) => {
-    const day = (r.time || r.date || '').slice(0, 10);
-    (acc[day] = acc[day] || []).push(r);
-    return acc;
-  }, {});
-  const sortedDays = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
-
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <p className="text-xs text-slate-400">{rx.length} prescription{rx.length !== 1 ? 's' : ''}</p>
-        {!readOnly && (
-          <button onClick={() => setOpen(true)} className="btn-primary btn-sm">
-            <Plus className="w-4 h-4" /> Add Rx
-          </button>
-        )}
-      </div>
-
-      {rx.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-14 text-center">
-          <Pill className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-          <p className="text-sm text-slate-400">No prescriptions yet</p>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {sortedDays.map(day => (
-            <div key={day}>
-              <div className="flex items-center gap-2 mb-2.5">
-                <span className="text-xs font-bold text-slate-600 bg-slate-100 rounded-lg px-2.5 py-1">
-                  {new Date(day).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-                </span>
-                <span className="text-[10px] text-slate-400">{grouped[day].length} drug{grouped[day].length !== 1 ? 's' : ''}</span>
-              </div>
-              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden divide-y divide-slate-100">
-                {grouped[day].map((r: any, i: number) => (
-                  <div key={r.id} className="flex items-start gap-3 px-4 py-3">
-                    <div className="w-6 h-6 rounded-full bg-teal-500 text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5">
-                      {i + 1}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2 flex-wrap">
-                        <span className="text-sm font-bold text-slate-900">
-                          {r.form && r.form !== 'Tab' ? `${r.form}. ` : 'Tab. '}{r.drug}
-                          {r.dose && <span className="font-normal text-slate-600"> · {r.dose}</span>}
-                        </span>
-                        <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0', r.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
-                          {r.status || 'active'}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1">
-                        <span className="text-xs bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded-full">{r.route || 'Oral'}</span>
-                        <span className="text-xs text-slate-500">{r.frequency}{r.duration ? ` · ${r.duration}` : ''}</span>
-                        {r.instructions && <span className="text-xs text-slate-400 italic">{r.instructions}</span>}
-                      </div>
-                      <div className="text-[10px] text-slate-400 mt-1">by {r.prescribedBy}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <Modal open={open} onClose={() => setOpen(false)} title="Add Prescription"
-        footer={<><button onClick={() => setOpen(false)} className="btn-secondary">Cancel</button><button onClick={submit} className="btn-primary">Add</button></>}>
-        <div className="space-y-4">
-          <div>
-            <label className="label">Drug Name *</label>
-            <input className="input" placeholder="e.g. Tab. Amlodipine" value={form.drug} onChange={e => setForm(f => ({ ...f, drug: e.target.value }))} />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="label">Dose *</label>
-              <input className="input" placeholder="e.g. 5mg" value={form.dose} onChange={e => setForm(f => ({ ...f, dose: e.target.value }))} />
-            </div>
-            <div>
-              <label className="label">Route</label>
-              <select className="input" value={form.route} onChange={e => setForm(f => ({ ...f, route: e.target.value }))}>
-                {routes.map(r => <option key={r}>{r}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="label">Frequency</label>
-              <select className="input" value={form.frequency} onChange={e => setForm(f => ({ ...f, frequency: e.target.value }))}>
-                {freqs.map(f => <option key={f}>{f}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="label">Duration</label>
-              <input className="input" placeholder="e.g. 5 days, Continued" value={form.duration} onChange={e => setForm(f => ({ ...f, duration: e.target.value }))} />
-            </div>
-          </div>
-          <div>
-            <label className="label">Instructions</label>
-            <input className="input" placeholder="e.g. With food, After meals" value={form.instructions} onChange={e => setForm(f => ({ ...f, instructions: e.target.value }))} />
-          </div>
-        </div>
-      </Modal>
-    </div>
-  );
-}
-
-// ─── Tab: Notes ───────────────────────────────────────────────────────────────
 
 function NoteComposer({ patientId }: { patientId: string }) {
   const [text, setText] = useState('');

@@ -5,6 +5,7 @@ import {
 import { cn } from '@/lib/utils';
 import { ago, clinicsApi, type CrmClinicDetail, type CrmClinicRow } from '@/lib/crm';
 import { PersonPanel } from '@/components/crm/PersonPanel';
+import { NewHospital } from '@/components/crm/HospitalSetup';
 
 const TONE: Record<CrmClinicRow['activity']['tone'], string> = {
   high: 'bg-emerald-600 text-white', active: 'bg-emerald-100 text-emerald-800', starting: 'bg-amber-100 text-amber-800', quiet: 'bg-slate-100 text-slate-600',
@@ -24,12 +25,14 @@ export default function ClinicsView() {
   const [sort, setSort] = useState('busy');
   const [open, setOpen] = useState<string | null>(null);
   const [person, setPerson] = useState<number | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let alive = true;
     clinicsApi.list().then(r => { if (alive) setList(r); }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load clinics'); });
     return () => { alive = false; };
-  }, []);
+  }, [reload]);
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -50,10 +53,14 @@ export default function ClinicsView() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">Clinics</h1>
-        <p className="text-sm text-slate-500">Every clinic and hospital on Vyasa — who runs it, its team, the patients it serves and how busy it is. Patient numbers are counts; records stay with the clinic.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex-1 min-w-[240px]">
+          <h1 className="text-2xl font-extrabold text-slate-900">Clinics</h1>
+          <p className="text-sm text-slate-500">Every clinic and hospital on Vyasa — who runs it, its team, the patients it serves and how busy it is. Patient numbers are counts; records stay with the clinic.</p>
+        </div>
+        <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Building2 className="w-4 h-4" /> New hospital</button>
       </div>
+      {creating && <NewHospital onClose={() => setCreating(false)} onDone={() => setReload(n => n + 1)} />}
 
       <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Stat icon={Building2} label="Clinics & hospitals" value={totals.clinics} />

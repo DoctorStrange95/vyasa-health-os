@@ -15,6 +15,8 @@ import type { Role } from '@/types';
 import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
 import { CertificateUpload, type CertificateFile } from '@/components/auth/CertificateUpload';
 import { useAppSettings } from '@/hooks/useAppSettings';
+import { looksLikeOrgName, ORG_NAME_HINT } from '@/lib/orgName';
+import { MrnLogin } from '@/components/auth/MrnLogin';
 
 // ─── Static data ──────────────────────────────────────────────────────────────
 
@@ -26,14 +28,15 @@ const STATES = [
   'Uttarakhand','West Bengal',
 ];
 
-type SignInAs = 'patient' | 'solo' | 'pharmacy' | 'lab';
+type SignInAs = 'patient' | 'solo' | 'hospital' | 'pharmacy' | 'lab';
 
 // Who is signing in. The account itself decides where they land; this choice
 // sets the hints, the sign-up link and whether Google sign-in is offered.
 const SIGN_IN_AS: { key: SignInAs; Icon: typeof Stethoscope; title: string; desc: string; placeholder: string; register: string; registerLabel: string }[] = [
   { key: 'patient',  Icon: HeartPulse,  title: 'Patient',           desc: 'Book & consult',          placeholder: 'you@gmail.com',       register: '/signup/patient',  registerLabel: 'Create patient account' },
-  // One sign-in for everyone who works in care: doctors, clinic managers and staff.
-  { key: 'solo',     Icon: Stethoscope, title: 'Doctor or clinic team', desc: 'Doctors, managers & staff', placeholder: 'doctor@clinic.com', register: '/register', registerLabel: 'Create doctor account' },
+  // Doctors and hospital teams share one login; the choice only sets the hints and the sign-up link.
+  { key: 'solo',     Icon: Stethoscope, title: 'Doctor',            desc: 'Your own clinic or practice', placeholder: 'doctor@clinic.com', register: '/register', registerLabel: 'Create doctor account' },
+  { key: 'hospital', Icon: Building2,   title: 'Hospital or clinic', desc: 'Admin, doctors, nurses & staff · OPD, IPD, beds, pharmacy, lab, billing', placeholder: 'you@hospital.com', register: '/org-register', registerLabel: 'Register your hospital' },
   { key: 'pharmacy', Icon: Pill,        title: 'Pharmacy',          desc: 'Medicine orders',         placeholder: 'store@pharmacy.com',  register: '/signup/pharmacy', registerLabel: 'Register your pharmacy' },
   { key: 'lab',      Icon: FlaskConical, title: 'Lab',              desc: 'Tests & reports',         placeholder: 'contact@lab.com',     register: '/signup/lab',      registerLabel: 'Register your lab' },
 ];
@@ -122,10 +125,12 @@ export default function LoginPage() {
   // Who is signing in — changes hints, Google sign-in and the register link
   const [signInAs, setSignInAs] = useState<SignInAs>(() => {
     const as = params.get('as');
-    return SIGN_IN_AS.some(x => x.key === as) ? (as as SignInAs) : 'solo'; // old ?as=clinic links land here too
+    if (as === 'clinic' || as === 'org') return 'hospital';
+    return SIGN_IN_AS.some(x => x.key === as) ? (as as SignInAs) : 'solo';
   });
   const current = SIGN_IN_AS.find(x => x.key === signInAs)!;
-  const staffSide = signInAs === 'solo';
+  const staffSide = signInAs === 'solo' || signInAs === 'hospital';
+  const [mrnMode, setMrnMode] = useState(false);
 
   // Login form
   const [email, setEmail] = useState('');
@@ -240,6 +245,7 @@ export default function LoginPage() {
   function validateGReg() {
     const e: Record<string, string> = {};
     if (!gRegForm.name.trim())                                         e.name = 'Required';
+    else if (looksLikeOrgName(gRegForm.name))                          e.name = ORG_NAME_HINT;
     if (!gRegForm.specialty.trim())                                    e.specialty = 'Required';
     if (!gRegForm.degrees.trim())                                      e.degrees = 'Required';
     if (!gRegForm.phone || gRegForm.phone.replace(/\D/g,'').length < 10) e.phone = 'Enter a valid 10-digit number';
@@ -340,7 +346,7 @@ export default function LoginPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {[
               { icon: <FileText size={16} strokeWidth={2} />, label: 'Digital Prescriptions', desc: 'Create, print & share in seconds' },
-              { icon: <Users size={16} strokeWidth={2} />, label: 'Clinic & Staff Management', desc: 'Manage your clinic and team effortlessly' },
+              { icon: <Building2 size={16} strokeWidth={2} />, label: 'Hospitals & clinics (HMIS)', desc: 'OPD, admissions, beds, nursing, pharmacy, lab & billing' },
               { icon: <BarChart2 size={16} strokeWidth={2} />, label: 'Smart Insights', desc: 'Track performance & improve patient outcomes' },
               { icon: <Shield size={16} strokeWidth={2} />, label: 'Secure & Compliant', desc: 'Your data is safe, private & protected' },
             ].map(f => (
@@ -392,24 +398,51 @@ export default function LoginPage() {
             {/* Portal selector */}
             <p style={{ fontSize: 12, fontWeight: 600, color: '#6b7280', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.4px' }}>I want to sign in as</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 20 }} role="radiogroup" aria-label="Sign in as">
-              {SIGN_IN_AS.map(({ key, Icon, title, desc }) => (
-                <button
-                  key={key} type="button" role="radio" aria-checked={signInAs === key}
-                  onClick={() => { setSignInAs(key); setError(''); }}
-                  style={{
-                    border: `2px solid ${signInAs === key ? '#0d9488' : '#e5e7eb'}`,
-                    borderRadius: 12, padding: '10px 10px',
-                    background: signInAs === key ? '#f0fdfa' : 'white',
-                    cursor: 'pointer', textAlign: 'left', transition: 'all 0.15s', minWidth: 0,
-                  }}
-                >
-                  <div style={{ marginBottom: 4, color: signInAs === key ? '#0d9488' : '#9ca3af' }}>
-                    <Icon size={18} strokeWidth={1.8} />
-                  </div>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#111827', lineHeight: 1.2 }}>{title}</div>
-                  <div style={{ fontSize: 10.5, color: '#9ca3af', marginTop: 2, lineHeight: 1.3 }}>{desc}</div>
-                </button>
-              ))}
+              {SIGN_IN_AS.map(({ key, Icon, title, desc }) => {
+                const on = signInAs === key;
+                // Hospitals get a full-width tile so teams setting up Vyasa find it at once.
+                if (key === 'hospital') return (
+                  <button
+                    key={key} type="button" role="radio" aria-checked={on}
+                    onClick={() => { setSignInAs(key); setError(''); }}
+                    style={{
+                      gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 12,
+                      border: `2px solid ${on ? '#0d9488' : '#99f6e4'}`, borderRadius: 12, padding: '11px 12px',
+                      background: on ? '#f0fdfa' : 'linear-gradient(90deg, #f0fdfa, #ffffff)',
+                      cursor: 'pointer', textAlign: 'left', transition: 'all 0.15s', minWidth: 0,
+                    }}
+                  >
+                    <span style={{ width: 36, height: 36, borderRadius: 10, background: on ? '#0d9488' : '#ccfbf1', color: on ? 'white' : '#0f766e', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Icon size={18} strokeWidth={1.9} />
+                    </span>
+                    <span style={{ minWidth: 0 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 800, color: '#111827', lineHeight: 1.2 }}>
+                        {title}
+                        <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.06em', color: '#0f766e', background: '#ccfbf1', borderRadius: 999, padding: '2px 6px' }}>HMIS</span>
+                      </span>
+                      <span style={{ display: 'block', fontSize: 11, color: '#64748b', marginTop: 3, lineHeight: 1.35 }}>{desc}</span>
+                    </span>
+                  </button>
+                );
+                return (
+                  <button
+                    key={key} type="button" role="radio" aria-checked={on}
+                    onClick={() => { setSignInAs(key); setError(''); }}
+                    style={{
+                      border: `2px solid ${on ? '#0d9488' : '#e5e7eb'}`,
+                      borderRadius: 12, padding: '10px 10px',
+                      background: on ? '#f0fdfa' : 'white',
+                      cursor: 'pointer', textAlign: 'left', transition: 'all 0.15s', minWidth: 0,
+                    }}
+                  >
+                    <div style={{ marginBottom: 4, color: on ? '#0d9488' : '#9ca3af' }}>
+                      <Icon size={18} strokeWidth={1.8} />
+                    </div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#111827', lineHeight: 1.2 }}>{title}</div>
+                    <div style={{ fontSize: 10.5, color: '#9ca3af', marginTop: 2, lineHeight: 1.3 }}>{desc}</div>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Errors */}
@@ -433,7 +466,17 @@ export default function LoginPage() {
               </div>
             )}
 
-            {/* Login form */}
+            {/* Patients: email & password, or the MRN from their hospital card */}
+            {signInAs === 'patient' && (
+              <div role="tablist" aria-label="Sign in with" style={{ display: 'flex', gap: 4, background: '#f1f5f9', borderRadius: 10, padding: 3, marginBottom: 14 }}>
+                {([['email', 'Email & password'], ['mrn', 'MRN number']] as const).map(([k, l]) => (
+                  <button key={k} type="button" role="tab" aria-selected={(k === 'mrn') === mrnMode} onClick={() => { setMrnMode(k === 'mrn'); setError(''); }}
+                    style={{ flex: 1, border: 'none', borderRadius: 8, padding: '8px 6px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+                      background: (k === 'mrn') === mrnMode ? 'white' : 'transparent', color: (k === 'mrn') === mrnMode ? '#0f172a' : '#64748b', boxShadow: (k === 'mrn') === mrnMode ? '0 1px 3px rgba(0,0,0,0.08)' : 'none' }}>{l}</button>
+                ))}
+              </div>
+            )}
+            {signInAs === 'patient' && mrnMode ? <MrnLogin onDone={afterLogin} /> : (
             <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <Field
                 label={staffSide ? 'Email or Phone' : 'Email'}
@@ -476,6 +519,7 @@ export default function LoginPage() {
                 {loading ? 'Signing in…' : 'Sign in →'}
               </button>
             </form>
+            )}
 
             {staffSide && <>
             {/* Divider */}
@@ -504,8 +548,8 @@ export default function LoginPage() {
           </div>
 
           {/* ── NEW TO VYASA ── */}
-          <div className="lp-card" style={{ marginTop: 12, padding: '18px 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="lp-card" style={{ marginTop: 12, padding: '18px 22px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '1 1 150px', minWidth: 0 }}>
               <div style={{ width: 38, height: 38, borderRadius: '50%', background: '#f0fdfa', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0d9488', flexShrink: 0 }}>
                 <UserCircle size={20} strokeWidth={1.8} />
               </div>
@@ -521,11 +565,19 @@ export default function LoginPage() {
               {registerLabel} <ChevronRight size={14} />
             </Link>
           </div>
-          {staffSide && (
+          {signInAs === 'solo' && (
+            <Link to="/org-register" className="lp-card" style={{ marginTop: 10, padding: '14px 22px', display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', border: '1.5px solid #99f6e4' }}>
+              <span style={{ width: 38, height: 38, borderRadius: '50%', background: '#ccfbf1', color: '#0f766e', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Building2 size={18} strokeWidth={1.9} /></span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: '#111827' }}>Setting up a hospital or clinic?</span>
+                <span style={{ display: 'block', fontSize: 12, color: '#64748b', marginTop: 1 }}>OPD, admissions, beds, nursing, pharmacy, lab and billing for your whole team.</span>
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#0d9488', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 2 }}>Register <ChevronRight size={14} /></span>
+            </Link>
+          )}
+          {signInAs === 'hospital' && (
             <div style={{ marginTop: 8, padding: '0 6px', fontSize: 12, color: '#6b7280', lineHeight: 1.6 }}>
-              Run a clinic or hospital but don't see patients yourself?{' '}
-              <Link to="/org-register" style={{ color: '#0d9488', fontWeight: 700, textDecoration: 'none' }}>Register your clinic / hospital</Link>
-              <br />Nurse, reception, pharmacist or lab staff? Ask your clinic for an invite link.
+              Doctor, nurse, reception, pharmacist or lab staff? Sign in with the email or phone your hospital added you with, or ask them for an invite link.
             </div>
           )}
 

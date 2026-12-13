@@ -133,7 +133,7 @@ export interface Vitals {
 
 // ─── Prescription ─────────────────────────────────────────────────────────────
 
-export type RxStatus = 'active' | 'discontinued' | 'completed';
+export type RxStatus = 'active' | 'held' | 'discontinued' | 'completed';
 
 export interface Medication {
   id: string;
@@ -147,6 +147,10 @@ export interface Medication {
   prescribedBy: string;
   time: string;
   status: RxStatus;
+  /** Why it was held / stopped, by whom and when (medicine chart). */
+  statusNote?: string; statusBy?: string; statusAt?: string | null;
+  /** A dose change: the order this one replaced. */
+  replaces?: string | null;
 }
 
 // ─── Lab ─────────────────────────────────────────────────────────────────────

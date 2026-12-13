@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { api, isApiEnabled } from '@/lib/api';
+import { HospitalSetupChecklist } from '@/components/admin/HospitalSetupChecklist';
+import { ClinicBookingLink } from '@/components/admin/ClinicBookingLink';
 import {
   Users, Building2, CalendarDays, DollarSign, BarChart3,
   UserPlus, ClipboardCheck, BedDouble, Settings2, TrendingUp,
@@ -123,6 +125,9 @@ export default function ClinicAdminDashboard() {
           Organisation details not found. <Link to="/org-register" style={{ color: '#d97706', fontWeight: 700 }}>Complete registration →</Link>
         </div>
       )}
+
+      {user?.hospital && <ClinicBookingLink clinicId={user.hospital} name={org?.name ?? 'Your hospital'} />}
+      {staffSummary && <HospitalSetupChecklist doctors={staffSummary.doctors} others={staffSummary.nurses + staffSummary.other} />}
 
       {/* ── KPI tiles ── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>

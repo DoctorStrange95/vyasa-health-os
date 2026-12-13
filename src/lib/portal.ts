@@ -133,7 +133,8 @@ export interface RecordLab {
   id: string; profileId: string | null; testName: string; orderedAt: string; status: string; result: string; unit: string; refRange: string;
   params: { name: string; value: string; unit?: string; ref?: string }[] | null; resultTime: string | null; labName: string; hasReport: boolean;
 }
-export interface PortalRecords { issuers?: Record<string, PrescriptionIssuer>; visits: RecordVisit[]; labs: RecordLab[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string }[] }
+export interface RecordDischarge { id: string; profileId: string | null; admitDate: string; dischargeDate: string; finalDiagnosis: string; doc: import('@/lib/dischargeDoc').DischargeDoc }
+export interface PortalRecords { issuers?: Record<string, PrescriptionIssuer>; visits: RecordVisit[]; labs: RecordLab[]; discharges?: RecordDischarge[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string }[] }
 
 // Public doctor directory (same data as vyasaa.com/doctors)
 export interface DirectoryDoctor {

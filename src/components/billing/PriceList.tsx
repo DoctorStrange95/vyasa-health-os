@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Loader2, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useClinicLocations } from '@/lib/useClinicLocations';
-import { billingApi, CATEGORIES, CATEGORY_LABEL, newId, rupees, starterTariff, type ChargeCategory, type ClinicTariff, type TariffItem } from '@/lib/billing';
+import { billingApi, CATEGORIES, CATEGORY_LABEL, newId, rupees, starterTariff, type ChargeCategory, type ClinicTariff, type TariffItem, GST_SLABS } from '@/lib/billing';
 
 /**
  * Each clinic's price list: consultation, bed per day by bed type, tests,
- * procedures, services. Bills pick rates from here; the manager edits it.
+ * procedures, services. Bills pick rates (and GST) from here; the manager, cashier and reception edit it.
  */
 export function PriceList({ tariffs, canEdit, onSaved }: { tariffs: ClinicTariff[]; canEdit: boolean; onSaved: (t: ClinicTariff) => void }) {
   const showToast = useAppStore(s => s.showToast);
@@ -91,10 +91,13 @@ export function PriceList({ tariffs, canEdit, onSaved }: { tariffs: ClinicTariff
                     <input className="input !py-1 flex-1 text-sm" placeholder="Name" value={i.name} onChange={e => setItem(i.id, { name: e.target.value })} aria-label="Name" />
                     <input className="input !py-1 !w-24 text-sm text-right" type="number" min={0} value={i.rate} onChange={e => setItem(i.id, { rate: Number(e.target.value) || 0 })} aria-label="Rate" />
                     <input className="input !py-1 !w-20 text-sm" placeholder="per" value={i.unit ?? ''} onChange={e => setItem(i.id, { unit: e.target.value })} aria-label="Unit" />
+                    <select className="input !py-1 !w-20 text-xs" value={i.gst ?? 0} onChange={e => setItem(i.id, { gst: Number(e.target.value) })} aria-label="GST rate">
+                      {GST_SLABS.map(g => <option key={g} value={g}>{g ? `GST ${g}%` : 'No GST'}</option>)}
+                    </select>
                     <button type="button" aria-label="Remove" className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg" onClick={() => edit(items.filter(x => x.id !== i.id))}><Trash2 className="w-3.5 h-3.5" /></button>
                   </> : <>
                     <span className="flex-1 text-sm text-slate-800">{i.name}</span>
-                    <span className="text-sm font-semibold tabular-nums">{rupees(i.rate)}{i.unit ? <span className="text-xs text-slate-500 font-normal"> / {i.unit}</span> : null}</span>
+                    <span className="text-sm font-semibold tabular-nums">{rupees(i.rate)}{i.unit ? <span className="text-xs text-slate-500 font-normal"> / {i.unit}</span> : null}{i.gst ? <span className="text-[10px] text-slate-500 font-normal"> + {i.gst}% GST</span> : null}</span>
                   </>}
                 </div>
               ))}

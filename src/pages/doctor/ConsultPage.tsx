@@ -5,10 +5,7 @@ import { useClinicLocations } from '@/lib/useClinicLocations';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { editTimeLeft, formatTimeLeft } from '@/lib/visitEdit';
 import {
-  ChevronDown, ChevronUp, CheckCircle2, Printer, Send, Save,
-  Plus, ArrowLeft, FileText, Loader2,
-  Activity, Pill, FlaskConical, ClipboardList, MessageCircle, X,
-  BedDouble, Share2, Syringe, Scissors, Upload, Camera, Calculator, Pencil, GripVertical
+  ChevronDown, ChevronUp, CheckCircle2, Printer, Send, Save, Plus, ArrowLeft, FileText, Loader2, Activity, Pill, FlaskConical, ClipboardList, MessageCircle, X, BedDouble, Share2, Syringe, Scissors, Upload, Camera, Calculator, Pencil, GripVertical, UserPlus,
 } from 'lucide-react';
 import {
   DndContext, closestCenter, KeyboardSensor, PointerSensor,
@@ -36,6 +33,7 @@ import { api, isApiEnabled, trackEvent } from '@/lib/api';
 import { connectSocket, joinPatientRoom, leavePatientRoom } from '@/lib/socket';
 import type { VaccineEntry, ProcedureEntry, AttachmentEntry, VisitRecord, LabOrder, Vitals } from '@/types';
 import { tempMrn, showMrn } from '@/lib/mrn';
+import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -430,6 +428,7 @@ export default function ConsultPage() {
   };
   const [printFromSave, setPrintFromSave] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
+  const [askingSpecialist, setAskingSpecialist] = useState(false);
   const [showAdmit, setShowAdmit] = useState(false);
   const [showRefer, setShowRefer] = useState(false);
   const [admitTab, setAdmitTab] = useState<'admit'|'refer'>('admit');
@@ -1095,6 +1094,12 @@ export default function ConsultPage() {
           )}
 
           <div className="flex items-center gap-1.5 flex-shrink-0">
+            {isIPD && patient && (
+              <button onClick={() => setAskingSpecialist(true)} title="Ask a specialist of the hospital for an opinion"
+                className="flex items-center gap-2 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs flex-shrink-0">
+                <UserPlus className="w-4 h-4" /><span className="hidden md:inline">Ask specialist</span>
+              </button>
+            )}
             <button
               onClick={() => setShowCalc(true)}
               className="flex items-center gap-2 px-3 py-2 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-700 font-semibold text-xs transition-all flex-shrink-0"
@@ -2492,6 +2497,7 @@ export default function ConsultPage() {
       )}
 
       {/* ─── Clinical Calculators ──────────────────────────────────────────── */}
+      {askingSpecialist && patient && <AskSpecialist patient={patient} onClose={() => setAskingSpecialist(false)} onDone={() => showToast('The specialist has been asked — their opinion shows on the patient page', 'success')} />}
       {showCalc && (
         <ClinicalCalculators
           onClose={() => setShowCalc(false)}

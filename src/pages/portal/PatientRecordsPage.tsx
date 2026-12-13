@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, FileText, FlaskConical, Pencil, Plus, UserRound } from 'lucide-react';
-import { portalApi, type PatientProfile } from '@/lib/portal';
+import { ArrowLeft, FileText, FlaskConical, Pencil, Plus, UserRound, Printer } from 'lucide-react';
+import { portalApi, type PatientProfile, type RecordDischarge } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 import { ProfileModal } from '@/components/portal/ProfileModal';
@@ -10,6 +10,7 @@ import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
 import { ConsultationList, RecordsLoading, ReportList } from '@/components/portal/HealthRecords';
 import { MyUploads } from '@/components/portal/MyUploads';
 import { useRecords } from '@/hooks/usePortalRecords';
+import { printDischarge } from '@/lib/dischargeDoc';
 
 type Tab = 'consultations' | 'reports';
 const TABS: { key: Tab; label: string; Icon: typeof FileText }[] = [
@@ -116,12 +117,31 @@ export default function PatientRecordsPage() {
               })}
             </div>
             {!data ? <RecordsLoading error={recError} />
-              : tab === 'consultations' ? <ConsultationList data={data} profiles={list} profileId={member.id} />
+              : tab === 'consultations' ? <><DischargeList items={(data.discharges ?? []).filter(d => d.profileId === member.id)} /><ConsultationList data={data} profiles={list} profileId={member.id} /></>
               : <div className="space-y-4"><ReportList data={data} profileId={member.id} /><MyUploads profileId={member.id} name={member.name} /></div>}
           </section>
         )}
       </main>
       {editing && <ProfileModal profile={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={saved} />}
+    </div>
+  );
+}
+
+/** Hospital stays: the discharge summary the treating doctor signed, ready to print. */
+function DischargeList({ items }: { items: RecordDischarge[] }) {
+  if (!items.length) return null;
+  return (
+    <div className="mb-4 rounded-2xl border border-teal-200 bg-teal-50/50 p-3 space-y-2">
+      <h3 className="text-sm font-bold text-teal-900 flex items-center gap-1.5"><FileText className="w-4 h-4" /> Discharge summaries</h3>
+      {items.map(d => (
+        <div key={d.id} className="flex items-center gap-3 rounded-xl bg-white border border-teal-100 px-3 py-2">
+          <div className="flex-1 min-w-0">
+            <div className="font-semibold text-slate-900 truncate">{d.finalDiagnosis || 'Hospital stay'}</div>
+            <div className="text-xs text-slate-500">{d.doc.hospital.name}{d.admitDate ? ` · ${new Date(d.admitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – ` : ' · '}{new Date(d.dischargeDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+          </div>
+          <button type="button" className="btn-secondary btn-sm flex-none" onClick={() => { if (!printDischarge(d.doc)) window.alert('Allow pop-ups to open the summary'); }}><Printer className="w-4 h-4" /> View / print</button>
+        </div>
+      ))}
     </div>
   );
 }

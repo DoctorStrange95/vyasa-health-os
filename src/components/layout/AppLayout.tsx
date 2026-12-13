@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { PushPrompt } from '@/components/PushPrompt';
 import { armRinger, ringUntilSeen } from '@/lib/ringer';
 import { onRealtime } from '@/lib/socket';
+import { WardOrderAlert } from '@/components/ipd/WardOrderAlert';
 
 export function AppLayout() {
   const { sidebarCollapsed, mobileSidebarOpen, closeMobileSidebar, quickRegisterOpen, quickRxModalOpen } = useAppStore();
@@ -84,6 +85,8 @@ export function AppLayout() {
       {/* A patient nearby asking for a doctor pops up wherever the doctor is */}
       {!isDemo && (user?.role === 'doctor' || user?.role === 'clinic_admin') && <IncomingCareRequest />}
       {!isDemo && (user?.role === 'doctor' || user?.role === 'clinic_admin') && <PaymentAlerts />}
+      {/* A doctor's new ward medicine / test pops up in the hospital's pharmacy and lab */}
+      {!isDemo && (user?.role === 'pharmacist' || user?.role === 'labtech') && <WardOrderAlert />}
       {/* Mobile sidebar backdrop */}
       {mobileSidebarOpen && (
         <div

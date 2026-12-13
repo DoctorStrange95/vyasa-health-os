@@ -99,15 +99,16 @@ export default function PartnersPage() {
                               {(l.live || l.status === 'requested') && <Verified ok={l.verified} />}
                             </div>
                             {l.ownClinic && <div className="text-[11px] font-semibold text-indigo-700">Your clinic's own {l.kind === 'lab' ? 'lab' : 'pharmacy'}</div>}
+                            {!l.ownClinic && l.viaClinic && <div className="text-[11px] font-semibold text-indigo-700">Linked by your hospital / clinic</div>}
                             <div className="text-xs text-slate-500 line-clamp-2">{l.phone}{l.address ? ` · ${l.address}` : ''}</div>
                             <span className={cn('mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5', st.tone)}><st.Icon className="w-3 h-3" /> {st.text}</span>
                           </div>
-                          {!l.ownClinic && <button type="button" className="p-2 -m-1 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 flex-none" aria-label={`Remove ${l.name}`}
+                          {!l.ownClinic && !l.viaClinic && <button type="button" className="p-2 -m-1 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 flex-none" aria-label={`Remove ${l.name}`}
                             onClick={() => { if (window.confirm(`Remove ${l.name} from your partners?`)) void act(() => doctorPartnersApi.remove(l.id), 'Removed'); }}>
                             <Trash2 className="w-4 h-4" />
                           </button>}
                         </div>
-                        {l.live && !l.ownClinic && (
+                        {l.live && !l.ownClinic && !l.viaClinic && (
                           <div className="mt-2.5 flex flex-wrap gap-2">
                             <button type="button" className="btn-secondary btn-sm !text-emerald-700 flex-1 sm:flex-none justify-center" onClick={() => {
                               void doctorPartnersApi.resend(l.id).then(r => { setShared({ name: l.name, whatsapp: r.whatsapp }); load(); }).catch(e => setToast(e instanceof Error ? e.message : 'Could not resend'));

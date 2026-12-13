@@ -8,7 +8,10 @@ export interface TeamMember {
   lastSeen: string | null; lastLogin: string | null; joinedAt: string; online: boolean;
   today: { consults: number; rx: number; vitals: number; registered: number; actions: number };
   canManage: boolean;
+  /** Doctors only: how patients can reach them. */
+  consult?: TeamConsult | null;
 }
+export interface TeamConsult { listed: boolean; booking: boolean; phone: boolean; video: boolean; page: string }
 export interface TeamPartner { id: number; kind: 'pharmacy' | 'lab'; name: string; status: string; today: number; open: number; waiting: number; sales: number }
 export interface TeamSummary {
   appointments: number; waiting: number; inConsult: number; done: number; collected: number; consults: number;
@@ -22,8 +25,10 @@ export const teamApi = {
   resetPassword: (id: number) => api.post<{ ok: boolean; tempPassword: string; email: string }>(`/team/${id}/reset-password`, {}),
   setRole: (id: number, role: string) => api.patch<{ ok: boolean }>(`/team/${id}`, { role }),
   remove: (id: number) => api.del<{ ok: boolean }>(`/team/${id}`),
-  add: (b: { name: string; email: string; phone: string; role: string; clinicId: string }) =>
+  add: (b: { name: string; email: string; phone: string; role: string; clinicId: string; regNo?: string; council?: string }) =>
     api.post<{ id: number; name: string; email: string; tempPassword: string }>('/team', b),
+  /** Admin turns on / off how patients reach a doctor (listed, clinic bookings, phone, video). */
+  consult: (id: number, c: Partial<TeamConsult>) => api.patch<{ ok: true; consult: TeamConsult }>(`/team/${id}/consult`, c),
   approve: (id: number) => api.post<{ ok: boolean }>(`/staff/${id}/approve`, {}),
   decline: (id: number) => api.post<{ ok: boolean }>(`/staff/${id}/reject`, {}),
 };

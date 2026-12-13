@@ -281,6 +281,13 @@ export default function DoctorPublicPage() {
         if (data.acceptingPatients) {
           // Chambers a patient can book: those with a weekly schedule set.
           const bookable = (data.clinics ?? []).filter(c => c.hasSchedule);
+          // Came from a hospital's / clinic's booking page: book at that one.
+          const fromClinic = bookable.find(c => c.id === params.get('clinic'));
+          if (fromClinic) {
+            setSelectedClinic(fromClinic);
+            setStep('select-type');
+            return fetchSlots(fromClinic.id);
+          }
           if (bookable.length > 1) {
             // Patient picks the chamber (by location) first
             setStep('select-clinic');

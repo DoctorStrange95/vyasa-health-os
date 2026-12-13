@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { LogOut, Search, CheckCircle2, Printer, AlertCircle, ChevronDown, ChevronUp, FlaskConical, Pill, Activity, ClipboardList } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { LogOut, Search, CheckCircle2, Printer, AlertCircle, ChevronDown, ChevronUp, FlaskConical, Pill, Activity, ClipboardList, Plus, Trash2, IndianRupee } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { cn, formatDate } from '@/lib/utils';
 import Modal from '@/components/ui/Modal';
-import { DischargeSummaryPrint } from '@/components/DischargeSummaryPrint';
+import { usePadStore, orgAddress } from '@/store/usePadStore';
+import { useClinicLocations } from '@/lib/useClinicLocations';
+import { labsTable, printDischarge, type DischargeDoc, type DischargeLabs, type DischargeMed } from '@/lib/dischargeDoc';
+import { billingApi, rupees } from '@/lib/billing';
 import { api } from '@/lib/api';
 import type { Patient } from '@/types';
 
@@ -23,8 +26,16 @@ export default function DischargePage() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Patient | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const [showPrint, setShowPrint] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { settings: pad, eSignUrl, org } = usePadStore();
+  const clinics = useClinicLocations();
+  const [meds, setMeds] = useState<DischargeMed[]>([]);
+  const [advice, setAdvice] = useState('');
+  const [investigations, setInvestigations] = useState('');
+  const [labs, setLabs] = useState<DischargeLabs>({ dates: [], rows: [] });
+  const [billDue, setBillDue] = useState<number | null>(null);
+  const [savedDoc, setSavedDoc] = useState<DischargeDoc | null>(null);
+  const [params] = useSearchParams();
   const [discharged, setDischarged] = useState<string[]>([]);
   const [stayExpanded, setStayExpanded] = useState(false);
 
@@ -50,8 +61,53 @@ export default function DischargePage() {
     setSelected(p);
     setForm(f => ({ ...f, finalDiagnosis: p.diagnosis ?? '' }));
     setStayExpanded(false);
+    // Discharge medicines start from the active orders; the doctor edits what continues at home.
+    setMeds((prescriptions[p.id] ?? []).filter(r => r.status === 'active').map(r => ({ drug: r.drug, dose: r.dose ?? '', route: r.route ?? '', frequency: r.frequency ?? '', duration: r.duration ?? '', notes: r.instructions ?? '' })));
+    // Lab results over the stay, as a table the doctor can correct or add to.
+    setLabs(labsTable(labOrders[p.id] ?? []));
+    setInvestigations('');
+    setAdvice('');
+    setSavedDoc(null);
+    setBillDue(null);
+    billingApi.list({ patientId: p.id }).then(bs => setBillDue(bs.filter(b => b.status !== 'cancelled').reduce((s, b) => s + b.balance, 0))).catch(() => {});
     setShowModal(true);
   }
+
+  // Opened from the patient's page (Discharge → ?pid=…).
+  useEffect(() => {
+    const pid = params.get('pid');
+    const p = pid ? patients.find(x => x.id === pid && (x.status === 'IPD' || x.status === 'Critical')) : undefined;
+    if (!p || selected) return;
+    const t = setTimeout(() => openDischarge(p), 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, patients.length]);
+
+  /** The summary exactly as it prints: hospital letterhead, patient, stay, medicines, advice, signature. */
+  function buildDoc(p: Patient, dischargeDate: string): DischargeDoc {
+    const clinic = clinics.find(c => c.id === p.clinicId) ?? clinics[0];
+    const hospitalName = org?.name || clinic?.name || pad.clinicName || '';
+    return {
+      hospital: {
+        name: hospitalName, branch: clinic && clinic.name !== hospitalName ? clinic.name : '',
+        address: clinic?.address || orgAddress(org) || pad.address || '', phone: clinic?.phone || org?.phone || pad.phone || '',
+        email: org?.email || pad.email || '', gstin: org?.gstin || '', logo: org?.logo_url || (pad.showLogo ? pad.logoUrl : '') || '',
+      },
+      patient: { name: p.name, mrn: p.mrn ?? '', age: String(p.age ?? ''), gender: p.gender ?? '', phone: p.phone ?? '', ward: p.ward ?? '', bed: p.bed ?? '' },
+      admitDate: p.admitDate ?? '', dischargeDate, dischargeType: form.dischargeType,
+      finalDiagnosis: form.finalDiagnosis, course: form.treatmentSummary, procedures: form.proceduresDone, investigations,
+      labs: { dates: labs.dates, rows: labs.rows.filter(r => r.test.trim()) },
+      condition: form.conditionAtDischarge, meds: meds.filter(m => m.drug.trim()),
+      advice: advice.split('\n').map(a => a.replace(/^[-•*]\s*/, '').trim()).filter(Boolean),
+      followUp: form.followUp, referredTo: form.referredTo,
+      doctor: { name: pad.doctorName || user?.name || '', degrees: pad.degrees, specialty: pad.specialty, regNumber: pad.regNumber, signature: eSignUrl || '' },
+    };
+  }
+  const print = (d: DischargeDoc) => { if (!printDischarge(d)) showToast('Allow pop-ups to print the summary', 'error'); };
+  const setLabCell = (r: number, c: number, v: string) => setLabs(t => ({ ...t, rows: t.rows.map((row, i) => (i === r ? { ...row, values: row.values.map((x, j) => (j === c ? v : x)) } : row)) }));
+  const setLabRow = (r: number, patch: Partial<DischargeLabs['rows'][number]>) => setLabs(t => ({ ...t, rows: t.rows.map((row, i) => (i === r ? { ...row, ...patch } : row)) }));
+  const addLabDate = () => setLabs(t => { const d = new Date().toISOString().slice(0, 10); return { dates: [...t.dates, d], rows: t.rows.map(r => ({ ...r, values: [...r.values, ''] })) }; });
+  const setMed = (i: number, patch: Partial<DischargeMed>) => setMeds(ms => ms.map((m, j) => (j === i ? { ...m, ...patch } : m)));
 
   async function handleDischarge(e: React.FormEvent) {
     e.preventDefault();
@@ -64,6 +120,7 @@ export default function DischargePage() {
       const patientLabs = (labOrders[selected.id] ?? []);
       const patientRx = (prescriptions[selected.id] ?? []);
 
+      const doc = buildDoc(selected, dischargeDate);
       await api.post('/discharge', {
         id: dischargeId,
         patientId: selected.id,
@@ -80,6 +137,7 @@ export default function DischargePage() {
         ward: selected.ward,
         bed: selected.bed,
         data: {
+          doc,
           visitCount: patientVisits.length,
           labCount: patientLabs.length,
           rxCount: patientRx.length,
@@ -96,7 +154,8 @@ export default function DischargePage() {
         ));
       }
       setDischarged(d => [...d, selected.id]);
-      showToast(`${selected.name} discharged successfully`, 'success');
+      setSavedDoc(doc);
+      showToast(`${selected.name} discharged — summary saved to their records`, 'success');
     } catch {
       showToast('Discharge saved locally (sync pending)', 'info');
       upsertPatient({ ...selected, status: 'Discharged' });
@@ -110,8 +169,6 @@ export default function DischargePage() {
       setDischarged(d => [...d, selected.id]);
     } finally {
       setSaving(false);
-      setShowModal(false);
-      setSelected(null);
     }
   }
 
@@ -346,7 +403,7 @@ export default function DischargePage() {
                   placeholder="e.g. Stable, Improved, Same" className="input" />
               </div>
               <div className="col-span-2">
-                <label className="label">Treatment Summary *</label>
+                <label className="label">Course in hospital *</label>
                 <textarea value={form.treatmentSummary} onChange={e => setF('treatmentSummary', e.target.value)}
                   rows={3} className="input resize-none" placeholder="Medications given, procedures done, response to treatment…" required />
               </div>
@@ -356,9 +413,69 @@ export default function DischargePage() {
                   rows={2} className="input resize-none" placeholder="Surgeries, endoscopies, interventions…" />
               </div>
               <div className="col-span-2">
-                <label className="label">Discharge Instructions</label>
-                <textarea value={form.instructions} onChange={e => setF('instructions', e.target.value)}
-                  rows={2} className="input resize-none" placeholder="Diet, activity restrictions, wound care…" />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="label">Lab results over the stay</label>
+                  <span className="flex gap-3 text-xs font-semibold">
+                    <button type="button" className="text-teal-700" onClick={() => setLabs(t => ({ ...t, rows: [...t.rows, { test: '', unit: '', ref: '', values: t.dates.map(() => '') }] }))}>+ Test</button>
+                    <button type="button" className="text-teal-700" onClick={addLabDate}>+ Day</button>
+                  </span>
+                </div>
+                {labs.rows.length === 0 ? <p className="text-xs text-slate-500">No lab results yet. Add tests and days to show how values changed.</p> : (
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="text-xs min-w-full">
+                      <thead className="bg-slate-50 text-slate-500">
+                        <tr>
+                          <th className="text-left px-2 py-1.5 min-w-[140px]">Test (unit)</th>
+                          {labs.dates.map((d, c) => (
+                            <th key={c} className="px-1 py-1"><input type="date" className="input !py-1 !px-1 text-[11px] w-[118px]" value={d} onChange={e => setLabs(t => ({ ...t, dates: t.dates.map((x, j) => (j === c ? e.target.value : x)) }))} aria-label={`Date of column ${c + 1}`} /></th>
+                          ))}
+                          <th className="text-left px-2 py-1.5">Ref. range</th><th className="w-6" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {labs.rows.map((r, ri) => (
+                          <tr key={ri}>
+                            <td className="px-1 py-1"><div className="flex gap-1"><input className="input !py-1 !px-1.5 text-xs" value={r.test} placeholder="Hb" onChange={e => setLabRow(ri, { test: e.target.value })} aria-label="Test" /><input className="input !py-1 !px-1.5 text-xs w-16" value={r.unit ?? ''} placeholder="unit" onChange={e => setLabRow(ri, { unit: e.target.value })} aria-label="Unit" /></div></td>
+                            {r.values.map((v, ci) => <td key={ci} className="px-1 py-1"><input className="input !py-1 !px-1.5 text-xs text-center w-[118px]" value={v} onChange={e => setLabCell(ri, ci, e.target.value)} aria-label={`${r.test || 'Test'} on ${labs.dates[ci]}`} /></td>)}
+                            <td className="px-1 py-1"><input className="input !py-1 !px-1.5 text-xs w-24" value={r.ref ?? ''} onChange={e => setLabRow(ri, { ref: e.target.value })} aria-label="Reference range" /></td>
+                            <td><button type="button" className="p-1 text-slate-400 hover:text-red-600" aria-label={`Remove ${r.test || 'row'}`} onClick={() => setLabs(t => ({ ...t, rows: t.rows.filter((_, i) => i !== ri) }))}><Trash2 className="w-3.5 h-3.5" /></button></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+              <div className="col-span-2">
+                <label className="label">Other investigations</label>
+                <textarea value={investigations} onChange={e => setInvestigations(e.target.value)}
+                  rows={2} className="input resize-y" placeholder="X-ray, ECG, USG, culture… one per line" />
+              </div>
+              <div className="col-span-2">
+                <div className="flex items-center justify-between">
+                  <label className="label">Discharge medications</label>
+                  <button type="button" className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1" onClick={() => setMeds(ms => [...ms, { drug: '', dose: '', route: 'Oral', frequency: '', duration: '' }])}><Plus className="w-3.5 h-3.5" /> Add medicine</button>
+                </div>
+                {meds.length === 0 && <p className="text-xs text-slate-500">No medicines to continue at home. Add any the patient should take after discharge.</p>}
+                <div className="space-y-2">
+                  {meds.map((m, i) => (
+                    <div key={i} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5 rounded-xl border border-slate-200 p-2">
+                      <input className="input !py-1.5 text-sm col-span-2 sm:col-span-4" placeholder="Medicine" value={m.drug} onChange={e => setMed(i, { drug: e.target.value })} aria-label="Medicine" />
+                      <input className="input !py-1.5 text-sm sm:col-span-2" placeholder="Dose" value={m.dose} onChange={e => setMed(i, { dose: e.target.value })} aria-label="Dose" />
+                      <input className="input !py-1.5 text-sm sm:col-span-2" placeholder="Route" value={m.route} onChange={e => setMed(i, { route: e.target.value })} aria-label="Route" />
+                      <input className="input !py-1.5 text-sm sm:col-span-2" placeholder="Frequency" value={m.frequency} onChange={e => setMed(i, { frequency: e.target.value })} aria-label="Frequency" />
+                      <div className="flex gap-1 sm:col-span-2">
+                        <input className="input !py-1.5 text-sm" placeholder="Duration" value={m.duration} onChange={e => setMed(i, { duration: e.target.value })} aria-label="Duration" />
+                        <button type="button" className="p-1.5 text-slate-400 hover:text-red-600" aria-label={`Remove ${m.drug || 'medicine'}`} onClick={() => setMeds(ms => ms.filter((_, j) => j !== i))}><Trash2 className="w-4 h-4" /></button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="col-span-2">
+                <label className="label">Follow-up advice</label>
+                <textarea value={advice} onChange={e => setAdvice(e.target.value)}
+                  rows={3} className="input resize-y" placeholder={'One per line, e.g.\nContinue medicines as advised\nAvoid smoking and dust\nCome back at once if breathlessness worsens'} />
               </div>
               {form.dischargeType === 'Referred' && (
                 <div className="col-span-2">
@@ -368,34 +485,37 @@ export default function DischargePage() {
               )}
             </div>
 
-            <div className="flex gap-3 pt-2 flex-wrap">
-              <button type="button" onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
-              <button type="button" className="btn-secondary flex items-center gap-2"
-                onClick={() => setShowPrint(true)}>
-                <Printer className="w-4 h-4" /> Preview Summary
-              </button>
-              <button type="submit" disabled={saving} className="btn-primary flex-1 min-w-[140px]">
-                {saving ? 'Processing…' : <><CheckCircle2 className="w-4 h-4" /> Confirm Discharge</>}
-              </button>
-            </div>
+            {billDue != null && billDue > 0 && !savedDoc && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-900 flex items-center gap-2">
+                <IndianRupee className="w-4 h-4 flex-none" /> Bill balance {rupees(billDue)} is still due — ask the patient to clear it at billing.
+              </div>
+            )}
+            {!pad.regNumber && !savedDoc && <p className="text-xs text-amber-700">Your registration number isn't on your Rx pad yet — add it in Rx Pad Settings so it prints under your signature.</p>}
+
+            {savedDoc ? (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-2">
+                <div className="text-sm font-semibold text-emerald-800 flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> Discharged. The summary is saved in the patient's records and their Vyasa app.</div>
+                <div className="flex gap-2 flex-wrap">
+                  <button type="button" className="btn-primary" onClick={() => print(savedDoc)}><Printer className="w-4 h-4" /> Print summary</button>
+                  <button type="button" className="btn-secondary" onClick={() => { setShowModal(false); setSelected(null); }}>Done</button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-3 pt-2 flex-wrap">
+                <button type="button" onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
+                <button type="button" className="btn-secondary flex items-center gap-2"
+                  onClick={() => print(buildDoc(selected, new Date().toISOString()))}>
+                  <Printer className="w-4 h-4" /> Preview summary
+                </button>
+                <button type="submit" disabled={saving} className="btn-primary flex-1 min-w-[140px]">
+                  {saving ? 'Processing…' : <><CheckCircle2 className="w-4 h-4" /> Sign &amp; discharge</>}
+                </button>
+              </div>
+            )}
           </form>
         )}
       </Modal>
 
-      {/* Discharge Summary Print Overlay */}
-      {showPrint && selected && (
-        <DischargeSummaryPrint
-          patient={selected}
-          form={form}
-          admitDate={selected.admitDate}
-          dischargeDate={new Date().toISOString()}
-          visits={selVisits}
-          vitals={selVitals}
-          labs={selLabs}
-          prescriptions={selRx}
-          onClose={() => setShowPrint(false)}
-        />
-      )}
     </div>
   );
 }

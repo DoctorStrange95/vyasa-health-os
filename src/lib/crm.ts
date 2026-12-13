@@ -28,6 +28,12 @@ export interface CrmClinic {
   id: string; name: string; address: string; place: string; phone: string; fee: number | null; pinned: boolean; public: boolean;
   schedule: { day: number; open: boolean; sessions?: { start: string; end: string }[] }[];
 }
+export interface CrmHospitalLogin { name: string; login: string; tempPassword: string }
+export interface CrmEditable {
+  group: RoleGroup;
+  fields: { key: string; label: string; max: number; kind: 'text' | 'int' }[];
+  values: Record<string, string>;
+}
 export interface CrmProfile {
   sections: { title: string; items: { label: string; value: string; warn?: boolean }[]; text?: string }[];
   clinics: CrmClinic[]; photoUrl: string; publicUrl: string;
@@ -62,6 +68,16 @@ export const crmApi = {
   setFollowupDone: (fid: number, done: boolean) => api.patch<{ ok: true }>(`/admin/crm/followups/${fid}`, { done }),
   /** A message straight to one person's bell inside Vyasa. */
   notify: (id: number, m: { title: string; message: string; link: string; push?: boolean }) => api.post<{ id: number; at: string; alerted?: number }>(`/admin/crm/people/${id}/notify`, m),
+  /** What the super admin may correct for this person (registration, qualifications, shop details). */
+  details: (id: number) => api.get<CrmEditable>(`/admin/crm/people/${id}/details`),
+  /** Save corrections; the person is told unless notify is false. */
+  saveDetails: (id: number, values: Record<string, string>, reason: string, notify: boolean) =>
+    api.patch<{ ok: true; changed: number }>(`/admin/crm/people/${id}/details`, { values, reason, notify }),
+  /** A doctor sign-up that is really a hospital → the hospital's admin login (+ the certificate's doctor). */
+  convertToHospital: (id: number, b: { orgType: 'hospital' | 'clinic'; orgName: string; doctor?: { name: string; regNo: string; council: string; phone: string; email: string } }) =>
+    api.post<{ hospital: { orgName: string; login: string; tempPassword: string }; doctor: CrmHospitalLogin | null }>(`/admin/crm/people/${id}/convert-to-hospital`, b),
+  /** A new hospital / clinic account with an admin login. */
+  createHospital: (b: Record<string, string>) => api.post<{ userId: number; login: string; tempPassword: string }>('/admin/crm/hospitals', b),
   /** How many of this person's devices have phone alerts on. */
   alerts: (id: number) => api.get<{ devices: number }>(`/admin/crm/people/${id}/alerts`),
   followups: () => api.get<{ id: number; due: string; note: string; userId: number; name: string; role: string; phone: string }[]>('/admin/crm/followups'),

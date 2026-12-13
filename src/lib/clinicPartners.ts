@@ -14,6 +14,8 @@ export interface ClinicForPartners { id: string; name: string; address: string; 
 export interface ClinicPartner {
   id: number; kind: PartnerKind; name: string; clinicId: string; licence: string; nabl: string; hours: string;
   homeService: boolean; status: 'pending' | 'approved' | 'rejected' | 'suspended'; rejectionReason: string; waiting: number;
+  /** Takes orders from patients (nearby search, uploads, test bookings) — the clinic admin's choice. */
+  patientOrders?: boolean; canManage?: boolean;
 }
 export interface NewClinicPartner {
   clinicId: string; kind: PartnerKind; name: string; contactName: string; phone: string; licenceNo: string; nablNo?: string;
@@ -25,6 +27,7 @@ export const clinicPartnersApi = {
   create: (b: NewClinicPartner) => api.post<{ id: number }>('/clinic-partners', b),
   /** Delete (close) the clinic's own pharmacy / lab — not while orders are open. */
   remove: (id: number) => api.del<{ ok: boolean }>(`/clinic-partners/${id}`),
+  patientOrders: (id: number, on: boolean) => api.post<{ ok: true; patientOrders: boolean }>(`/clinic-partners/${id}/patient-orders`, { on }),
 };
 
 const RETURN_KEY = 'vyasa_return_session';

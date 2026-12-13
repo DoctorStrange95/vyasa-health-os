@@ -110,6 +110,7 @@ const DOCTOR_GROUPS: NavGroup[] = [
       { icon: Pill,            label: 'Prescriptions',    to: '/app/prescriptions' },
       { icon: FlaskConical,    label: 'Lab Orders',       to: '/app/labs' },
       { icon: ArrowRightLeft,  label: 'Referrals',        to: '/app/referrals' },
+      { icon: BedDouble,       label: 'Admit patient',    to: '/app/admit' },
       { icon: FileText,        label: 'Discharge',        to: '/app/discharge' },
       { icon: Bell,            label: 'Alerts',           to: '/app/alerts' },
     ],
@@ -120,6 +121,7 @@ const DOCTOR_GROUPS: NavGroup[] = [
       { icon: Network,   label: 'Dr. Network',    to: '/app/network' },
       { icon: DollarSign, label: 'Billing',       to: '/app/billing' },
       { icon: BarChart3, label: 'Analytics',      to: '/app/analytics' },
+      { icon: BedDouble, label: 'Beds & Wards',   to: '/app/beds' },
       { icon: Building2, label: 'Pharmacy & Lab', to: '/app/clinic-partners' },
       { icon: Settings2, label: 'Rx Pad Settings', to: '/app/pad-settings' },
     ],
@@ -132,6 +134,7 @@ const NURSE_GROUPS: NavGroup[] = [
     items: [
       { icon: LayoutDashboard, label: 'Home',           to: '/app/dashboard' },
       { icon: Users,           label: 'My Patients',    to: '/app/nurse-patients' },
+      { icon: BedDouble,       label: 'Beds & Wards',   to: '/app/beds' },
     ],
   },
   {
@@ -160,6 +163,7 @@ const RECEPTIONIST_GROUPS: NavGroup[] = [
       { icon: ClipboardCheck, label: 'Prescriptions',    to: '/app/rx-view' },
       { icon: DollarSign,     label: 'Collect Payment',  to: '/app/collect-payment' },
       { icon: Receipt,        label: 'Patient Bills',    to: '/app/billing' },
+      { icon: BedDouble,      label: 'Beds & Wards',     to: '/app/beds' },
       { icon: Bell,           label: 'Booking Requests', to: '/app/bookings' },
     ],
   },
@@ -397,7 +401,8 @@ export function Sidebar() {
         )}
 
         {/* ── Prelaunch: free for now — see plans ── */}
-        {!proPaymentsEnabled && user?.role !== 'superadmin' && (
+        {/* Plans are the owner's business, not the team's. */}
+        {!proPaymentsEnabled && (user?.role === 'clinic_admin' || user?.role === 'clinic_manager') && (
           <div className={cn('px-3 pb-3', sidebarCollapsed && 'lg:px-2')}>
             <Link to="/app/plans" onClick={closeMobileSidebar} title="Plans"
               className={cn(

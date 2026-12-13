@@ -1,0 +1,131 @@
+import { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { useAppStore } from '@/store/useAppStore';
+import { useAuthStore } from '@/store/useAuthStore';
+import type { LabOrder } from '@/types';
+
+const COMMON = ['Hb', 'TLC', 'Platelets', 'RBS', 'Urea', 'Creatinine', 'Na', 'K', 'CRP', 'SGPT', 'Bilirubin'];
+const EDITORS = ['doctor', 'clinic_admin', 'nurse', 'labtech'];
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dayOf = (l: LabOrder) => iso(new Date(l.resultTime || l.orderedAt));
+const uid = () => `lab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+interface Row { key: string; test: string; param?: string; unit?: string; ref?: string }
+
+/**
+ * Lab values over the stay: tests as rows, days as columns. A doctor, nurse or
+ * lab technician types today's value in the test's row; each cell is a real lab
+ * result (an ordered test is completed by filling its cell).
+ */
+export function LabChart({ patientId }: { patientId: string }) {
+  const role = useAuthStore(s => s.user?.role);
+  const name = useAuthStore(s => s.user?.name ?? '');
+  const { labOrders, saveLabResult, showToast } = useAppStore();
+  const labs = useMemo(() => labOrders[patientId] ?? [], [labOrders, patientId]);
+  const canEdit = EDITORS.includes(role ?? '');
+  const today = iso(new Date());
+  const [extra, setExtra] = useState<string[]>([]);
+  const [newTest, setNewTest] = useState('');
+  const [draft, setDraft] = useState<Record<string, string>>({});
+
+  const dates = useMemo(() => [...new Set([...labs.map(dayOf), today])].sort().slice(-10), [labs, today]);
+  const rows = useMemo(() => {
+    const out = new Map<string, Row>();
+    for (const l of [...labs].sort((a, b) => a.orderedAt.localeCompare(b.orderedAt))) {
+      if (l.params?.length) l.params.forEach(p => out.set(`${l.testName}›${p.name}`.toLowerCase(), { key: `${l.testName}›${p.name}`.toLowerCase(), test: l.testName, param: p.name, unit: p.unit, ref: p.ref }));
+      else out.set(l.testName.toLowerCase(), { key: l.testName.toLowerCase(), test: l.testName, unit: l.unit || out.get(l.testName.toLowerCase())?.unit, ref: l.refRange || out.get(l.testName.toLowerCase())?.ref });
+    }
+    for (const t of extra) if (!out.has(t.toLowerCase())) out.set(t.toLowerCase(), { key: t.toLowerCase(), test: t });
+    return [...out.values()];
+  }, [labs, extra]);
+
+  /** The lab order behind a cell: a result that day, else an order waiting for its value. */
+  function cellLab(r: Row, d: string): LabOrder | undefined {
+    const same = labs.filter(l => l.testName.toLowerCase() === r.test.toLowerCase() && dayOf(l) === d && (r.param ? !!l.params?.some(p => p.name === r.param) : !l.params?.length));
+    return same.find(l => l.status === 'resulted') ?? same[0];
+  }
+  function cellValue(r: Row, d: string): string {
+    const l = cellLab(r, d);
+    if (!l) return '';
+    return r.param ? l.params?.find(p => p.name === r.param)?.value ?? '' : l.result ?? '';
+  }
+
+  function commit(r: Row, d: string, value: string) {
+    const v = value.trim();
+    const k = `${r.key}|${d}`;
+    setDraft(x => { const n = { ...x }; delete n[k]; return n; });
+    if (v === cellValue(r, d)) return;
+    const when = d === today ? new Date().toISOString() : `${d}T09:00:00`;
+    const existing = cellLab(r, d);
+    if (r.param && existing) {
+      saveLabResult(existing, { params: (existing.params ?? []).map(p => (p.name === r.param ? { ...p, value: v } : p)), status: 'resulted', resultTime: existing.resultTime ?? when });
+    } else if (existing) {
+      saveLabResult(existing, { result: v, status: 'resulted', resultTime: existing.resultTime ?? when });
+    } else if (v) {
+      const lab: LabOrder = { id: uid(), patientId, testName: r.test, panel: 'Ward chart', orderedBy: name, orderedAt: when, status: 'ordered', urgency: 'routine', unit: r.unit, refRange: r.ref };
+      saveLabResult(lab, { result: v, unit: r.unit, refRange: r.ref, status: 'resulted', resultTime: when });
+    } else return;
+    showToast(`${r.param ?? r.test}: ${v || 'cleared'}`, 'success');
+  }
+
+  function addRow(t: string) {
+    const n = t.trim();
+    if (!n) return;
+    setExtra(x => (x.some(y => y.toLowerCase() === n.toLowerCase()) ? x : [...x, n]));
+    setNewTest('');
+  }
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <h2 className="font-bold text-slate-900">Lab chart</h2>
+        <p className="text-xs text-slate-500">Values by day. {canEdit ? 'Type a value in the test’s row — it saves when you leave the box.' : 'Doctors, nurses and the lab enter values.'}</p>
+      </div>
+      <div className="rounded-xl border border-slate-200 overflow-x-auto">
+        <table className="text-sm min-w-full">
+          <thead className="bg-slate-50 text-xs text-slate-500">
+            <tr>
+              <th className="text-left px-3 py-2 sticky left-0 bg-slate-50 min-w-[150px]">Test</th>
+              {dates.map(d => <th key={d} className={cn('px-2 py-2 text-center whitespace-nowrap', d === today && 'text-teal-700')}>{d === today ? 'Today' : new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</th>)}
+              <th className="text-left px-2 py-2">Ref.</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.length === 0 && <tr><td colSpan={dates.length + 2} className="px-3 py-5 text-center text-slate-500">No tests yet.{canEdit ? ' Add one below.' : ''}</td></tr>}
+            {rows.map(r => (
+              <tr key={r.key}>
+                <td className="px-3 py-1.5 sticky left-0 bg-white"><div className="font-semibold text-slate-800">{r.param ?? r.test}{r.unit ? <span className="font-normal text-[11px] text-slate-500"> ({r.unit})</span> : null}</div>{r.param && <div className="text-[10px] text-slate-500">{r.test}</div>}</td>
+                {dates.map(d => {
+                  const k = `${r.key}|${d}`;
+                  const lab = cellLab(r, d);
+                  const val = draft[k] ?? cellValue(r, d);
+                  const waiting = lab && lab.status !== 'resulted';
+                  return (
+                    <td key={d} className={cn('px-1 py-1 text-center', d === today && 'bg-teal-50/40')}>
+                      {canEdit
+                        ? <input className={cn('input !py-1 !px-1.5 text-sm text-center w-20', lab?.critical && 'text-red-700 font-bold', waiting && '!border-amber-300')} value={val} placeholder={waiting ? 'ordered' : ''}
+                            onChange={e => setDraft(x => ({ ...x, [k]: e.target.value }))} onBlur={e => commit(r, d, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                            aria-label={`${r.param ?? r.test} on ${d}`} />
+                        : <span className={cn(lab?.critical && 'text-red-700 font-bold', waiting && 'text-amber-700 text-xs')}>{val || (waiting ? 'ordered' : '—')}</span>}
+                    </td>
+                  );
+                })}
+                <td className="px-2 text-xs text-slate-500 whitespace-nowrap">{r.ref ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input className="input !py-1.5 text-sm !w-44" placeholder="Add a test row" value={newTest} onChange={e => setNewTest(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addRow(newTest); }} aria-label="New test" />
+          <button type="button" className="btn-secondary btn-sm" onClick={() => addRow(newTest)}><Plus className="w-3.5 h-3.5" /> Add</button>
+          {COMMON.filter(t => !rows.some(r => !r.param && r.test.toLowerCase() === t.toLowerCase())).map(t => (
+            <button key={t} type="button" className="text-[11px] font-semibold rounded-full border border-slate-200 px-2 py-0.5 text-slate-600 hover:border-teal-300" onClick={() => addRow(t)}>+ {t}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
