@@ -190,7 +190,7 @@ export default function LoginPage() {
     // Patients, pharmacies and labs have their own home (a pending pharmacy or
     // lab can finish setting up there while it waits for approval).
     if (isPortalRole(role)) { navigate(safeNext(params.get('next'), role) ?? portalHome(role)); return; }
-    if (approvalStatus === 'pending') { navigate('/pending-approval'); return; }
+    if (approvalStatus === 'pending' || approvalStatus === 'rejected') { navigate('/pending-approval'); return; }
     const dest = role === 'receptionist' ? '/app/reception'
       : role === 'pharmacist'  ? '/app/pharmacy'
       : role === 'billing'     ? '/app/billing'

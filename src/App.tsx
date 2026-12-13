@@ -226,7 +226,10 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 // labs are sent to their own home before any clinic data is loaded.
 function StaffOnly({ children }: { children: React.ReactNode }) {
   const role = useAuthStore(s => s.user?.role);
+  const approvalStatus = useAuthStore(s => s.approvalStatus);
   if (isPortalRole(role)) return <Navigate to={portalHome(role)} replace />;
+  // A doctor waiting for approval, or asked to correct their application, works on that first.
+  if ((role === 'doctor' || role === 'clinic_admin') && (approvalStatus === 'pending' || approvalStatus === 'rejected')) return <Navigate to="/pending-approval" replace />;
   return <>{children}</>;
 }
 

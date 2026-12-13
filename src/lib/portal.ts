@@ -43,7 +43,7 @@ export interface PartnerInfo {
 }
 export interface PortalAccount { id: number; name: string; email: string; role: Role; phone: string; approvalStatus: string;
   /** false: opened from a doctor's login link and no password chosen yet. */
-  passwordSet?: boolean }
+  passwordSet?: boolean; rejectionReason?: string }
 /** Clinic staff working in the clinic's own pharmacy / lab: who, and whether staff (day-to-day only) or manager (everything). */
 export interface ActingAs { name: string; level: 'manager' | 'staff' }
 export interface PortalMe { account: PortalAccount; profiles?: PatientProfile[]; partner?: PartnerInfo | null; actingAs?: ActingAs | null }

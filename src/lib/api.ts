@@ -82,6 +82,9 @@ export function isSessionFailure(e: unknown): boolean {
 let onAuthLost: (() => void) | null = null;
 export function setAuthLostHandler(fn: () => void) { onAuthLost = fn; }
 
+/** Get a fresh access token now (e.g. right after an account is approved, so it carries full access). */
+export function refreshSession(): Promise<boolean> { return refreshAccessToken(); }
+
 async function refreshAccessToken(): Promise<boolean> {
   if (!refreshToken) return false;
   try {

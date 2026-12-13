@@ -6,6 +6,7 @@ import { usePartner } from '@/lib/partnerContext';
 import { FULFIL_LABEL, ORDER_OPEN, portalApi, type PartnerActivity, type PartnerOrder } from '@/lib/portal';
 import { cn, localDate } from '@/lib/utils';
 import { partnerLinksApi } from '@/lib/doctorPartners';
+import { api } from '@/lib/api';
 
 const ago = (d: string) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 60000));
@@ -14,7 +15,7 @@ const ago = (d: string) => {
 
 /** The pharmacy / lab home: what needs doing now, today's numbers, and setup left to finish. */
 export default function PartnerDashboard() {
-  const { account, partner, lab, approved, verified, orders, staff, actingAs } = usePartner();
+  const { account, partner, lab, approved, verified, orders, staff, actingAs, refreshAccount } = usePartner();
   const list = orders ?? [];
   const today = localDate();
   const doneToday = list.filter(o => o.status === 'completed' && o.completedAt && localDate(new Date(o.completedAt)) === today);
@@ -70,11 +71,7 @@ export default function PartnerDashboard() {
           {!staff && <Link to="/partner/setup" className="btn-primary btn-sm self-center whitespace-nowrap">Get verified</Link>}
         </div>
       )}
-      {account.approvalStatus === 'rejected' && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3 flex gap-2 text-sm text-red-800">
-          <AlertCircle className="w-5 h-5 flex-none" /> Verification was not successful. Please write to support@vyasaa.com.
-        </div>
-      )}
+      {account.approvalStatus === 'rejected' && <FixVerification reason={account.rejectionReason ?? ''} staff={staff} lab={lab} onSent={refreshAccount} />}
 
       {approved && (
         <div className={cn('grid grid-cols-2 gap-3', tiles.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
@@ -199,5 +196,29 @@ function WhoDidWhat() {
       )}
       {rows.length > 6 && <button type="button" className="text-sm font-semibold text-teal-700 mt-2" onClick={() => setAll(v => !v)}>{all ? 'Show less' : `Show all ${rows.length}`}</button>}
     </section>
+  );
+}
+
+/** Verification failed: why, and how to send it again (a corrected licence goes back for review by itself). */
+function FixVerification({ reason, staff, lab, onSent }: { reason: string; staff: boolean; lab: boolean; onSent: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function resend() {
+    setBusy(true); setMsg(null);
+    try { await api.post('/portal/partner/resubmit', {}); setMsg({ ok: true, text: 'Sent for review again. We will tell you here and by email.' }); onSent(); }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not send' }); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="rounded-xl border border-red-200 bg-red-50 p-3 space-y-2 text-sm text-red-800">
+      <div className="flex gap-2"><AlertCircle className="w-5 h-5 flex-none" /><div><b>Verification was not successful.</b>{reason ? <> Reason: {reason}</> : null}</div></div>
+      {staff ? <p>The clinic owner or manager can correct the {lab ? 'lab licence' : 'drug licence'} and send it again.</p> : (
+        <div className="flex flex-wrap gap-2">
+          <Link to="/partner/setup" className="btn-primary btn-sm">Upload a corrected licence</Link>
+          <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => { void resend(); }}>Details are fixed — send for review again</button>
+        </div>
+      )}
+      {msg && <p className={msg.ok ? 'text-emerald-800 font-semibold' : 'font-semibold'}>{msg.text}</p>}
+    </div>
   );
 }
