@@ -199,6 +199,11 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
   const p = a.partner;
   const link = p?.clinic ?? null;
   const email = isPlaceholderEmail(a.email) ? '' : a.email;
+  const org = a.hospital ?? null;
+  const orgWord = org?.type === 'clinic' ? 'Clinic' : 'Hospital';
+  const badge = org?.isAdmin ? `${orgWord} admin`
+    : org && isDoctor ? `Doctor · ${org.name}`
+    : a.role === 'clinic_admin' ? 'Doctor · own practice' : ROLE_ONE[a.group];
 
   return (
     <article className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5">
@@ -207,7 +212,7 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
               <h2 className="font-bold text-slate-900 text-base">{shownName(a)}</h2>
-              <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 rounded px-1.5 py-0.5">{a.role === 'clinic_admin' ? 'Doctor · own practice' : ROLE_ONE[a.group]}</span>
+              <span className={cn('text-[11px] font-semibold rounded px-1.5 py-0.5', org ? 'text-indigo-800 bg-indigo-50' : 'text-slate-600 bg-slate-100')}>{badge}</span>
               <span className={cn('text-[11px] font-semibold rounded-full px-2 py-0.5', tone)}>{label}</span>
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
@@ -223,7 +228,28 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
             {wa && <a className="text-emerald-700 hover:underline inline-flex items-center gap-1.5" href={wa} target="_blank" rel="noreferrer"><MessageCircle className="w-3.5 h-3.5" />WhatsApp</a>}
           </div>
 
-          {isDoctor || a.group === 'staff' ? (
+          {org?.isAdmin ? (
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3 text-sm space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-indigo-800">
+                <Building2 className="w-3.5 h-3.5" /> {orgWord} account — the parent profile
+              </div>
+              <div className="font-semibold text-slate-900">{org.name}</div>
+              <div>
+                <div className="text-[11px] text-slate-500">Doctors in this {orgWord.toLowerCase()} · {org.doctors.length}</div>
+                {org.doctors.length ? (
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {org.doctors.map(d => (
+                      <button key={d.id} type="button" onClick={() => onOpenPerson(d.id)}
+                        className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-white px-2 py-0.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
+                        {d.name}{d.specialty ? <span className="font-normal text-slate-500">· {d.specialty}</span> : null}
+                        <span className="font-normal text-slate-500">· {d.reg ? `Reg. ${d.reg}` : 'no reg. no.'}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : <div className="text-xs font-semibold text-amber-700 mt-0.5">No doctors yet — use “Add a doctor” in their profile</div>}
+              </div>
+            </div>
+          ) : isDoctor || a.group === 'staff' ? (
             <div className="rounded-2xl bg-slate-50 p-3 grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-2.5">
               <Detail label="Medical council" value={a.medicalCouncil} warn={isDoctor} />
               <Detail label="Registration no." value={a.regNumber} warn={isDoctor} />
@@ -243,6 +269,16 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
               <Detail label="City" value={[a.city, a.state].filter(Boolean).join(', ')} />
             </div>
           ) : null}
+
+          {org && !org.isAdmin && (
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3 text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-indigo-800"><Building2 className="w-3.5 h-3.5" /> Works in</span>
+              {org.adminId
+                ? <button type="button" className="font-semibold text-teal-800 hover:underline" onClick={() => onOpenPerson(org.adminId!)}>{org.name}</button>
+                : <span className="font-semibold text-slate-900">{org.name}</span>}
+              <span className="text-xs text-slate-600">— added and managed by the {orgWord.toLowerCase()}; its admin is the parent profile</span>
+            </div>
+          )}
 
           {link && (
             <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3 text-sm">
@@ -301,7 +337,7 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
           <div className="flex flex-wrap gap-1.5">
             {a.sameRegAs.length > 0 && (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-100 rounded-full px-2 py-0.5">
-                <AlertTriangle className="w-3 h-3" /> Same registration no. as {a.sameRegAs.map(x => x.name).join(', ')}
+                <AlertTriangle className="w-3 h-3" /> Same registration no. as {a.sameRegAs.map(x => `${x.name}${x.status === 'suspended' ? ' (blocked)' : x.status === 'rejected' ? ' (rejected)' : ''}`).join(', ')}
               </span>
             )}
             {a.proofAskedAt && a.status === 'pending' && (

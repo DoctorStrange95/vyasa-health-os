@@ -201,7 +201,10 @@ export interface Applicant {
   regNumber: string; medicalCouncil: string; regState: string; city: string; state: string; clinicName: string;
   joinedAt: string; approvedAt: string | null; rejectedAt: string | null; lastLogin: string | null;
   logins: number; emails: number; proofAskedAt: string | null;
-  sameRegAs: { id: number; name: string }[];
+  sameRegAs: { id: number; name: string; status?: string }[];
+  /** The hospital / clinic organisation they belong to — the parent profile (older servers leave it out). */
+  hospital?: { id: string; name: string; type: 'hospital' | 'clinic'; adminId: number | null; isAdmin: boolean;
+    doctors: { id: number; name: string; reg: string; specialty: string; status: string }[] } | null;
   /** When their registration certificate was uploaded (older servers leave it out). */
   certificateAt?: string | null;
   partner: {
