@@ -1023,8 +1023,8 @@ function ClinicsTab() {
                       </div>
                     </div>
                     <div className="flex gap-1.5 flex-shrink-0">
-                      <button onClick={() => openEdit(c)} className="btn-secondary btn-sm"><Edit2 className="w-3.5 h-3.5" /></button>
-                      <button onClick={() => setConfirmDelete(c.id)} className="btn-secondary btn-sm text-red-500 border-red-200 hover:bg-red-50"><Trash2 className="w-3.5 h-3.5" /></button>
+                      <button onClick={() => openEdit(c)} aria-label={`Edit ${c.name}`} title="Edit clinic" className="btn-secondary btn-sm"><Edit2 className="w-3.5 h-3.5" /> Edit</button>
+                      <button onClick={() => setConfirmDelete(c.id)} aria-label={`Delete ${c.name}`} title="Delete clinic" className="btn-secondary btn-sm text-red-500 border-red-200 hover:bg-red-50"><Trash2 className="w-3.5 h-3.5" /></button>
                     </div>
                   </div>
 
