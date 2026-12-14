@@ -162,7 +162,7 @@ export default function ReceptionistDashboard() {
                           Arrived
                         </button>
                         <button onClick={() => { setPayPatient(apt); setPayAmount(String(apt.consultationFee || '')); }}
-                          className="btn-sm btn-secondary text-xs px-2.5 py-1">
+                          className="btn-sm btn-secondary text-xs px-2.5 py-1" aria-label={`Collect fee from ${apt.patientName}`} title="Collect fee">
                           <IndianRupee className="w-3 h-3" />
                         </button>
                       </>
@@ -176,7 +176,7 @@ export default function ReceptionistDashboard() {
                     {apt.status === 'scheduled' && (
                       <button onClick={() => markNoShow(apt)}
                         className="p-1.5 rounded-lg text-slate-300 hover:text-red-400 hover:bg-red-50 transition-colors"
-                        title="Mark no-show">
+                        title="Mark no-show" aria-label={`Mark ${apt.patientName} as no-show`}>
                         <X className="w-3.5 h-3.5" />
                       </button>
                     )}
