@@ -104,9 +104,9 @@ export function PriceList({ tariffs, canEdit, onSaved }: { tariffs: ClinicTariff
             {rows.length === 0 && !(cat === 'consultation' && doctorFees.length) && <p className="px-4 py-3 text-xs text-slate-400">Nothing yet.</p>}
             <div className="divide-y divide-slate-100">
               {rows.map(i => (
-                <div key={i.id} className="flex items-center gap-2 px-4 py-1.5">
+                <div key={i.id} className="flex flex-wrap sm:flex-nowrap items-center gap-2 px-4 py-1.5">
                   {canEdit ? <>
-                    <input className="input !py-1 flex-1 text-sm" placeholder="Name" value={i.name} onChange={e => setItem(i.id, { name: e.target.value })} aria-label="Name" />
+                    <input className="input !py-1 basis-full sm:basis-auto min-w-0 flex-1 text-sm" placeholder="Name" value={i.name} onChange={e => setItem(i.id, { name: e.target.value })} aria-label="Name" />
                     <input className="input !py-1 !w-24 text-sm text-right" type="number" min={0} value={i.rate} onChange={e => setItem(i.id, { rate: Number(e.target.value) || 0 })} aria-label="Rate" />
                     <input className="input !py-1 !w-20 text-sm" placeholder="per" value={i.unit ?? ''} onChange={e => setItem(i.id, { unit: e.target.value })} aria-label="Unit" />
                     <select className="input !py-1 !w-20 text-xs" value={i.gst ?? 0} onChange={e => setItem(i.id, { gst: Number(e.target.value) })} aria-label="GST rate">
