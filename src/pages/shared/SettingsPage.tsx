@@ -770,14 +770,14 @@ function ClinicModal({ clinic: init, onSave, onClose }: {
 
         <div className="p-6 space-y-5">
           {/* Name + colour */}
-          <div className="flex gap-3 items-end">
-            <div className="flex-1">
+          <div className="flex flex-wrap gap-3 items-end">
+            <div className="flex-1 min-w-[12rem]">
               <label className="label">Clinic Name *</label>
               <input className="input" value={c.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Roy Clinic" autoFocus />
             </div>
             <div className="flex gap-1.5 pb-1">
               {CLINIC_COLORS.map(col => (
-                <button key={col} type="button" onClick={() => set('color', col)}
+                <button key={col} type="button" onClick={() => set('color', col)} aria-label={`Clinic colour ${col}`}
                   className={cn('w-7 h-7 rounded-full border-2 transition-all', c.color === col ? 'border-slate-800 scale-110' : 'border-transparent')}
                   style={{ background: col }} />
               ))}
@@ -828,7 +828,7 @@ function ClinicModal({ clinic: init, onSave, onClose }: {
             <div className="border border-slate-200 rounded-xl overflow-hidden">
               {c.schedule.map((d) => (
                 <div key={d.day} className={cn('px-4 py-3 border-b border-slate-100 last:border-0', d.open ? 'bg-white' : 'bg-slate-50')}>
-                  <div className="flex items-start gap-3">
+                  <div className="flex flex-wrap items-start gap-3">
                     {/* Day toggle */}
                     <button type="button" onClick={() => toggleDay(d.day)}
                       className={cn('flex items-center gap-1.5 w-14 flex-shrink-0 mt-0.5 text-xs font-bold rounded-lg px-2 py-1.5 transition-colors',
@@ -838,7 +838,7 @@ function ClinicModal({ clinic: init, onSave, onClose }: {
                     </button>
 
                     {d.open ? (
-                      <div className="flex-1 space-y-2">
+                      <div className="flex-1 min-w-[13rem] space-y-2">
                         {d.sessions.map((s, si) => (
                           <div key={si} className="flex items-center gap-2 flex-wrap">
                             <span className="text-[10px] text-slate-400 w-14 text-right flex-shrink-0">
@@ -853,7 +853,7 @@ function ClinicModal({ clinic: init, onSave, onClose }: {
                               className="input py-1.5 text-sm w-24 flex-shrink-0">
                               {TIME_SLOTS.map(t => <option key={t}>{t}</option>)}
                             </select>
-                            <button type="button" onClick={() => removeSession(d.day, si)} className="text-slate-300 hover:text-red-400 transition-colors">
+                            <button type="button" onClick={() => removeSession(d.day, si)} aria-label="Remove session" className="p-1.5 text-slate-300 hover:text-red-400 transition-colors">
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
