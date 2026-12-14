@@ -266,6 +266,7 @@ export default function PrescriptionViewerPage() {
   const [selectedVisit, setSelectedVisit] = useState<{ patient: Patient; visit: VisitRecord } | null>(null);
   const [paymentApt, setPaymentApt] = useState<AppointmentEntry | null>(null);
   const [showPrint, setShowPrint] = useState(false);
+  const [waIntent, setWaIntent] = useState(false);
 
   // Receptionist sees only visits from the last 24 hours
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -285,9 +286,9 @@ export default function PrescriptionViewerPage() {
   const todayApts = appointments.filter(a => a.date === todayStr);
 
 
-  function handleWhatsApp(patient: Patient, visit: VisitRecord) {
+  function handleWhatsApp(patient: Patient, visit: VisitRecord, makePdf?: () => Promise<File | null>) {
     const text = buildRxText(patient, visit, settings.doctorName, settings.clinicName, settings.address);
-    void whatsAppWithLink(patient.id, patient.phone, text);
+    void whatsAppWithLink(patient.id, patient.phone, text, { makePdf });
   }
 
   function handleCollectPayment(amountPaid: number, mode: 'cash' | 'upi' | 'card', _isAdvance: boolean) {
@@ -412,7 +413,8 @@ export default function PrescriptionViewerPage() {
                 </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => handleWhatsApp(selectedVisit.patient, selectedVisit.visit)}
+                    onClick={() => { setWaIntent(true); setShowPrint(true); }}
+                    title="Send the prescription PDF on WhatsApp"
                     className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors"
                   >
                     <MessageCircle className="w-4 h-4" />
@@ -483,8 +485,9 @@ export default function PrescriptionViewerPage() {
           vaccines={visitVaccines(selectedVisit.visit)}
           procedures={visitProcedures(selectedVisit.visit)}
           pad={settings}
-          onClose={() => setShowPrint(false)}
-          onWhatsApp={() => handleWhatsApp(selectedVisit.patient, selectedVisit.visit)}
+          onClose={() => { setShowPrint(false); setWaIntent(false); }}
+          highlightWhatsApp={waIntent}
+          onWhatsApp={makePdf => handleWhatsApp(selectedVisit.patient, selectedVisit.visit, makePdf)}
         />
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
+import { joinVyasaLine } from '@/lib/patientLink';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore, orgAddress, padHeadings, padNoteLines, type OrgInfo } from '@/store/usePadStore';
 import { api, trackEvent } from '@/lib/api';
@@ -70,7 +71,10 @@ interface PrintPreviewProps {
   clinicAddress?: string;
   clinicPhone?: string;
   onClose: () => void;
-  onWhatsApp?: () => void;
+  /** Send on WhatsApp; makePdf builds the prescription PDF (named Prescription_<patient>_<date>.pdf). */
+  onWhatsApp?: (makePdf: () => Promise<File | null>) => void;
+  /** Opened from a WhatsApp button: make the WhatsApp button stand out. */
+  highlightWhatsApp?: boolean;
   /** A saved visit: shows “Send to pharmacy / lab” (the doctor's partners). */
   sendVisitId?: string;
   onEndConsult?: () => void;
@@ -127,7 +131,7 @@ export function formatReferral(r?: { specialty?: string; doctorName?: string; re
   return `${who || 'Specialist'}${urgency}${reason}`;
 }
 
-export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, sendVisitId, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer, patientCopy }: PrintPreviewProps) {
+export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, highlightWhatsApp, sendVisitId, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer, patientCopy }: PrintPreviewProps) {
   const printDate = visitDate && !isNaN(new Date(visitDate).getTime()) ? new Date(visitDate) : new Date();
   const revisedLabel = revisedAt
     ? `Revised ${new Date(revisedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
@@ -568,70 +572,66 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     setTimeout(remove, 120000);
   }
 
-  // Generate a PDF blob from the prescription HTML and share via Web Share API
-  // (native share sheet on mobile → WhatsApp, email, etc.).
-  // Falls back to opening the print dialog if Web Share API is not supported.
-  async function doSharePdf() {
-    trackEvent('rx_shared_pdf', { rx_count: draft.rxRows.filter(r => r.drug.trim()).length });
+  /** The prescription as a PDF file — the same paper as the print. */
+  async function makePdfFile(): Promise<File> {
     const html = buildPrintHtml();
-
+    // Render into a hidden iframe to get a DOM element we can canvas-ify
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;height:1123px;border:0;';
+    document.body.appendChild(iframe);
     try {
-      // Render into a hidden iframe to get a DOM element we can canvas-ify
-      const iframe = document.createElement('iframe');
-      iframe.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;height:1123px;border:0;';
-      document.body.appendChild(iframe);
       const idoc = iframe.contentWindow?.document;
-      if (!idoc) { document.body.removeChild(iframe); doPrint(); return; }
+      if (!idoc) throw new Error('no frame');
       idoc.open(); idoc.write(html); idoc.close();
-
       // Wait for iframe content (images) to load
       await new Promise<void>(resolve => {
         if (iframe.contentWindow?.document.readyState === 'complete') { resolve(); return; }
         iframe.contentWindow!.onload = () => resolve();
         setTimeout(resolve, 2000);
       });
-
-      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-        import('html2canvas'),
-        import('jspdf'),
-      ]);
-
-      const canvas = await html2canvas(idoc.body, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: '#ffffff',
-        width: 794,
-        windowWidth: 794,
-      });
-      document.body.removeChild(iframe);
-
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+      const canvas = await html2canvas(idoc.body, { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', width: 794, windowWidth: 794 });
       const imgData = canvas.toDataURL('image/jpeg', 0.92);
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: [794, canvas.height / 2] });
       pdf.addImage(imgData, 'JPEG', 0, 0, 794, canvas.height / 2);
-      const pdfBlob = pdf.output('blob');
+      const fileName = `Prescription_${(patient.name || 'Patient').replace(/[^\w]+/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      return new File([pdf.output('blob')], fileName, { type: 'application/pdf' });
+    } finally {
+      iframe.remove();
+    }
+  }
 
-      const fileName = `Prescription_${(patient.name || 'Patient').replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`;
-      const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
-
-      // Web Share API — native share sheet (Android/iOS Chrome, Safari 15.1+)
+  // Share the PDF file itself through the phone's share sheet (WhatsApp, email…), with the
+  // "join Vyasa" line as the caption. Desktop: download. Anything fails: the print dialog.
+  async function doSharePdf() {
+    trackEvent('rx_shared_pdf', { rx_count: draft.rxRows.filter(r => r.drug.trim()).length });
+    try {
+      // The patient's own sign-in link goes with the PDF: everything about them opens in Vyasa,
+      // and they can set up their profile — made while the PDF is drawn, so no extra wait.
+      const canLink = !patientCopy && !issuer && !!patient.id;
+      const [file, join, login] = await Promise.all([
+        makePdfFile(), joinVyasaLine(),
+        canLink ? api.post<{ url: string }>(`/patients/${encodeURIComponent(patient.id)}/login-link`, {}).then(r => r.url).catch(() => '') : Promise.resolve(''),
+      ]);
+      const title = `Prescription – ${patient.name || 'Patient'}`;
+      const text = [
+        title,
+        login && `📱 *Your prescriptions, reports and profile on Vyasa* — tap to open, no form to fill:\n${login}`,
+        join,
+      ].filter(Boolean).join('\n\n');
+      // Some phones drop the caption when a file is shared — keep the message ready to paste.
+      try { await navigator.clipboard.writeText(text); } catch { /* not allowed here */ }
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: `Prescription – ${patient.name || 'Patient'}` });
-      } else if (navigator.share) {
-        // Web Share v1 — share URL only (no file support)
-        const url = URL.createObjectURL(pdfBlob);
-        await navigator.share({ title: `Prescription – ${patient.name || 'Patient'}`, url });
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        await navigator.share({ files: [file], title, text });
       } else {
-        // Desktop fallback — trigger download
-        const url = URL.createObjectURL(pdfBlob);
+        const url = URL.createObjectURL(file);
         const a = document.createElement('a');
-        a.href = url; a.download = fileName; a.click();
+        a.href = url; a.download = file.name; a.click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       }
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return; // they closed the share sheet
       console.warn('[vyasa] PDF share failed, falling back to print:', err);
-      // If something goes wrong, fall back to the regular print dialog
       doPrint();
     }
   }
@@ -1048,7 +1048,10 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
               <Share2 className="w-3.5 h-3.5" /> Share PDF
             </button>
             {onWhatsApp && (
-              <button onClick={() => { onClose(); onWhatsApp(); }} className="btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+              <button onClick={() => { onWhatsApp(makePdfFile); onClose(); }} title={patient.phone ? `Opens WhatsApp for ${patient.phone} with the prescription PDF, their login link and the join-Vyasa link` : 'Opens WhatsApp with the prescription PDF, their login link and the join-Vyasa link'}
+                className={highlightWhatsApp
+                  ? 'btn-primary btn-sm flex-1 justify-center whitespace-nowrap !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-700 ring-2 ring-emerald-300 animate-pulse'
+                  : 'btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-emerald-700 border-emerald-300 hover:bg-emerald-50'}>
                 <Send className="w-3.5 h-3.5" /> WhatsApp
               </button>
             )}

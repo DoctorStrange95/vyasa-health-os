@@ -421,6 +421,7 @@ export default function ConsultPage() {
   const [saving, setSaving] = useState(false);
   const [autoSaved, setAutoSaved] = useState(false);
   const [showPrint, setShowPrint] = useState(false);
+  const [waIntent, setWaIntent] = useState(false); // came from the WhatsApp button: point at it in the preview
   const [showAllSections, setShowAllSections] = useState(false);
   // Sections opened on purpose while in Quick mode (e.g. via the Body Diagram
   // shortcut). They stay visible even though they are still empty.
@@ -637,7 +638,7 @@ export default function ConsultPage() {
     set('rxRows', draft.rxRows.map(r => r.id === id ? { ...r, ...fields } : r));
   }
 
-  function sendWhatsApp() {
+  function sendWhatsApp(makePdf?: () => Promise<File | null>) {
     if (!patient) return;
     const { settings: p } = usePadStore.getState();
     const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -663,7 +664,7 @@ export default function ConsultPage() {
     msg += `\n_Sent via Vyasa Health OS_`;
 
     // With the patient's own sign-in link, so their records open on their phone without a form.
-    void whatsAppWithLink(patient.id, patient.phone, msg);
+    void whatsAppWithLink(patient.id, patient.phone, msg, { makePdf });
   }
 
   async function handleFinalize() {
@@ -2230,7 +2231,7 @@ export default function ConsultPage() {
               <span className="hidden sm:inline">Print Rx</span>
               <span className="sm:hidden">Print</span>
             </button>
-            <button type="button" onClick={sendWhatsApp} className="btn-secondary text-sm text-emerald-700 border-emerald-300 hover:bg-emerald-50 py-2.5">
+            <button type="button" onClick={() => { setWaIntent(true); setShowPrint(true); }} title="Send the prescription PDF on WhatsApp" className="btn-secondary text-sm text-emerald-700 border-emerald-300 hover:bg-emerald-50 py-2.5">
               <Send className="w-4 h-4" />
               <span className="hidden sm:inline">WhatsApp</span>
               <span className="sm:hidden">WA</span>
@@ -2484,8 +2485,9 @@ export default function ConsultPage() {
         <PrintPreview
           patient={patient} draft={{ ...draft, referredTo: draft.referredTo || formatReferral(referForm) }} pad={pad}
           clinicName={activeClinic?.name} clinicAddress={activeClinic?.address} clinicPhone={activeClinic?.phone}
-          onClose={() => { setShowPrint(false); setPrintFromSave(false); }}
+          onClose={() => { setShowPrint(false); setPrintFromSave(false); setWaIntent(false); }}
           onWhatsApp={sendWhatsApp}
+          highlightWhatsApp={waIntent}
           sendVisitId={editVisitId ?? (sessionVisit && sessionVisit.patientId === patient.id ? sessionVisit.id : undefined)}
           specialtyExam={Object.keys(draft.specialtyExam).length ? draft.specialtyExam : undefined}
           doctorSpecialty={user?.specialty}

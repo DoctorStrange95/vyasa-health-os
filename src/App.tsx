@@ -81,6 +81,7 @@ const DoctorsDirectoryPage = lazyPage(() => import('@/pages/public/DoctorsDirect
 const BookingRequestsPage = lazyPage(() => import('@/pages/doctor/BookingRequestsPage'));
 const OrgRegisterPage = lazyPage(() => import('@/pages/public/OrgRegisterPage'));
 const PatientLinkPage = lazyPage(() => import('@/pages/public/PatientLinkPage'));
+const RxLinkPage = lazyPage(() => import('@/pages/public/RxLinkPage'));
 const StaffManagementPage = lazyPage(() => import('@/pages/org/StaffManagementPage'));
 const ReceptionistDashboard = lazyPage(() => import('@/pages/receptionist/ReceptionistDashboard'));
 const RegisterPatientPage = lazyPage(() => import('@/pages/receptionist/RegisterPatientPage'));
@@ -304,6 +305,7 @@ export default function App() {
           <Route path="/r/:code" element={<Suspense fallback={<Spinner />}><InviteLandingPage /></Suspense>} />
           {/* The clinic's WhatsApp sign-in link for a patient */}
           <Route path="/p/:token" element={<Suspense fallback={<Spinner />}><PatientLinkPage /></Suspense>} />
+          <Route path="/rx/:token" element={<Suspense fallback={<Spinner />}><RxLinkPage /></Suspense>} />
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/book/:clinicId" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PublicBookingPage /></Suspense>} />
           <Route path="/org-register" element={<Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><OrgRegisterPage /></Suspense>} />
