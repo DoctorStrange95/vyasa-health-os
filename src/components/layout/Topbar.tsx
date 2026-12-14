@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useSyncNow } from '@/lib/useSyncNow';
-import { showMrn } from '@/lib/mrn';
+import { showMrn, mrnMatches } from '@/lib/mrn';
 
 interface BookingRequest {
   id: number;
@@ -57,7 +57,7 @@ export function Topbar({ title, subtitle }: TopbarProps) {
   const searchResults = search.trim().length > 0
     ? patients.filter(p =>
         p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.mrn.toLowerCase().includes(search.toLowerCase()) ||
+        mrnMatches(p.mrn, search) ||
         (p.diagnosis || '').toLowerCase().includes(search.toLowerCase()) ||
         (search.replace(/\D/g, '').length >= 4 && (p.phone ?? '').replace(/\D/g, '').includes(search.replace(/\D/g, '')))
       ).slice(0, 7)

@@ -8,7 +8,7 @@ import { usePadStore } from '@/store/usePadStore';
 import { StatusBadge } from '@/components/ui/Badge';
 import { localDate } from '@/lib/utils';
 import type { PatientStatus } from '@/types';
-import { showMrn } from '@/lib/mrn';
+import { showMrn, mrnMatches } from '@/lib/mrn';
 import { canTreat } from '@/lib/ipd';
 import { useBedLabel } from '@/lib/useClinicLocations';
 
@@ -121,7 +121,7 @@ export default function PatientListPage() {
   const filtered = patients.filter(p => {
     const matchSearch =
       p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.mrn.toLowerCase().includes(search.toLowerCase()) ||
+      mrnMatches(p.mrn, search) ||
       (p.diagnosis || '').toLowerCase().includes(search.toLowerCase()) ||
       (search.replace(/\D/g, '').length >= 4 && (p.phone ?? '').replace(/\D/g, '').includes(search.replace(/\D/g, '')));
     const matchFilter = filter === 'all' || p.status === filter;
