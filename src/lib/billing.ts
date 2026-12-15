@@ -102,8 +102,10 @@ const fmt = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateSt
 export function suggestCharges(args: {
   patient: Patient; appointments: AppointmentEntry[]; labs: LabOrder[]; visits: VisitRecord[];
   clinic?: Clinic; tariff: TariffItem[]; billedRefs: Set<string>; mar?: MAREntry[]; dischargedOn?: string;
+  /** Lines already on the patient's bills — a bed or nursing line typed by hand for a day counts as that day's charge. */
+  billedItems?: BillItem[];
 }): Suggestion[] {
-  const { patient, appointments, labs, visits, clinic, tariff, billedRefs, mar = [], dischargedOn } = args;
+  const { patient, appointments, labs, visits, clinic, tariff, billedRefs, mar = [], dischargedOn, billedItems = [] } = args;
   const out: Suggestion[] = [];
   const add = (s: Suggestion) => { if (!billedRefs.has(s.item.ref!)) out.push(s); };
   const item = (category: ChargeCategory, name: string, qty: number, date: string | undefined, ref: string, priceName = name): BillItem => {
@@ -127,13 +129,18 @@ export function suggestCharges(args: {
   const oldWholeStay = !!patient.admitDate && billedRefs.has(`bed:${patient.admitDate}`);
   if (days.length && !oldWholeStay) {
     const bed = clinic?.beds?.find(b => b.id === patient.bed || b.number === patient.bed);
-    const type = bed?.type ?? 'General';
+    // The bed's type; a bed without one is priced by its ward when the price list has it (ICU, Private…).
+    const type = bed?.type || (bed?.ward && tariffFor(tariff, 'bed', bed.ward) ? bed.ward : 'General');
+    // Days already charged by hand (any bed line / nursing line dated that day) are not charged again.
+    const day = (i: BillItem) => i.date?.slice(0, 10) ?? '';
+    const bedDays = new Set(billedItems.filter(i => i.category === 'bed').map(day));
+    const nurseDays = new Set(billedItems.filter(i => /nursing/i.test(i.name)).map(day));
     const nursing = tariffFor(tariff, 'service', 'Nursing charges');
     for (const d of days) {
       const bedItem = item('bed', `Bed charges — ${type}${bed ? ` (${bed.ward} ${bed.number})` : ''}`, 1, d, `bedday:${patient.admitDate}:${d}`, type);
       if (!bedItem.rate) { const any = tariffFor(tariff, 'bed', 'bed'); if (any) { bedItem.rate = any.rate; bedItem.amount = any.rate; bedItem.gst = any.gst ?? 0; } }
-      add({ key: bedItem.ref!, why: `Day of stay · ${fmt(d)}`, item: bedItem });
-      if (nursing) add({ key: `nurse:${patient.admitDate}:${d}`, why: `Day of stay · ${fmt(d)}`, item: item('service', nursing.name, 1, d, `nurse:${patient.admitDate}:${d}`) });
+      if (!bedDays.has(d)) add({ key: bedItem.ref!, why: `Day of stay · ${fmt(d)}`, item: bedItem });
+      if (nursing && !nurseDays.has(d)) add({ key: `nurse:${patient.admitDate}:${d}`, why: `Day of stay · ${fmt(d)}`, item: item('service', nursing.name, 1, d, `nurse:${patient.admitDate}:${d}`) });
     }
     // Doctor visits during the stay.
     const first = days[0], last = days[days.length - 1];

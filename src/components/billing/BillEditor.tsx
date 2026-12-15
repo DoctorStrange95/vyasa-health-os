@@ -72,7 +72,8 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
   const suggestions = useMemo(() => suggestCharges({
     patient, appointments, labs: labOrders[patient.id] ?? [], visits: visits[patient.id] ?? [], clinic, tariff, billedRefs,
     mar: marEntries[patient.id] ?? [], dischargedOn,
-  }), [patient, appointments, labOrders, visits, clinic, tariff, billedRefs, marEntries, dischargedOn]);
+    billedItems: [...otherBills.flatMap(b => b.items), ...items],
+  }), [patient, appointments, labOrders, visits, clinic, tariff, billedRefs, marEntries, dischargedOn, otherBills, items]);
 
   // An admitted patient's running bill fills itself: each day's bed, nursing,
   // doctor visits, tests and medicines given are added when the bill is opened.
@@ -100,6 +101,8 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
   const setIns = (patch: Partial<BillInsurance>) => change(() => setInsurance(x => ({ company: '', tpa: '', policyNo: '', claimNo: '', approved: 0, ...(x ?? {}), ...patch })));
   // Rates typed on this bill that the price list doesn't have yet (or has differently).
   const canEditPrices = ['clinic_manager', 'clinic_admin', 'admin', 'billing', 'receptionist'].includes(role ?? '');
+  // Nurses, lab techs and pharmacists may look at a bill, never change it (the server refuses too).
+  const readOnly = ['nurse', 'labtech', 'pharmacist'].includes(role ?? '');
   const newRates = items.filter(i => i.rate > 0 && i.category !== 'consultation' && !i.ref?.startsWith('apt:')).filter(i => {
     const key = i.category === 'bed' ? (clinic?.beds?.find(b => i.name.includes(`(${b.ward} ${b.number})`))?.type ?? 'General') : i.category === 'medicine' ? i.name.replace(/\s+\d.*$/, '') : i.name.replace(/\s+—.*$/, '');
     const t = tariffFor(tariff, i.category, key);
@@ -216,6 +219,8 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
         </div>
 
         <div className="p-5 space-y-5">
+          {readOnly && <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-700">View only — billing, reception or the admin can change this bill.</div>}
+          <fieldset disabled={readOnly} className="contents">
           {clinics.length > 1 && (
             <div className="flex items-center gap-2">
               <label className="text-sm font-semibold text-slate-600">Clinic</label>
@@ -411,6 +416,7 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
               </div>
             )}
           </div>
+          </fieldset>
         </div>
       </div>
     </div>,
