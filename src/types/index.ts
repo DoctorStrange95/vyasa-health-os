@@ -384,6 +384,8 @@ export interface AppointmentEntry {
   mrn?: string;
   /** Phone / video consult fee: requested → reported (patient says paid) → received / waived */
   paymentStatus?: 'requested' | 'reported' | 'received' | 'waived' | null;
+  /** Asked when the booking was confirmed: paid before the visit. */
+  payFirstAmount?: number | null;
   paymentRef?: string;
   checkedInAt?: string | null;
   startedAt?: string | null;

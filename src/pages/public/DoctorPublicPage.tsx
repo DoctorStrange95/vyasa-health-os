@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { bareDoctorName, bookingApi, portalApi, RELATION_LABEL, type PatientProfile } from '@/lib/portal';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CopyUpi } from '@/components/portal/CopyUpi';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   CheckCircle, Clock, MapPin, Phone, Mail, Globe,
@@ -259,7 +258,7 @@ export default function DoctorPublicPage() {
   const [notFound, setNotFound] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const [step, setStep] = useState<'select-clinic' | 'select-type' | 'select-date' | 'select-time' | 'details' | 'payment' | 'done'>('select-date');
+  const [step, setStep] = useState<'select-clinic' | 'select-type' | 'select-date' | 'select-time' | 'details' | 'done'>('select-date');
   const [consultationType, setConsultationType] = useState<'offline' | 'phone' | 'video'>('offline');
   const [selectedClinic, setSelectedClinic] = useState<PublicClinic | null>(null);
   const [selectedDate, setSelectedDate] = useState('');
@@ -369,25 +368,26 @@ export default function DoctorPublicPage() {
     return !Object.keys(e).length;
   }
 
-  const advanceDue = Boolean(doctor?.advancePayment && doctor?.advanceAmount && (doctor?.paymentQrUrl || doctor?.upiId));
   // Online booking is only real when at least one clinic has a published schedule
   const bookingOpen = Boolean(doctor?.acceptingPatients && (doctor?.clinics ?? []).some(c => c.hasSchedule));
   // No clinic hours yet, but takes phone / video consults: offer that instead.
   const remoteOk = Boolean(doctor?.acceptingPatients && (doctor?.remotePhone || doctor?.remoteVideo));
   // Phone / video consult fee (the doctor's tele fee, else their usual fee).
   const teleFee = doctor?.teleFee ?? doctor?.consultationFee ?? null;
+  // The doctor takes payment before the visit: asked once they confirm (the whole phone/video fee, or the clinic advance).
+  const payFirst = doctor?.advancePayment && (doctor.upiId || doctor.paymentQrUrl)
+    ? (consultationType !== 'offline' ? (teleFee || doctor.advanceAmount || null) : (doctor.advanceAmount || null))
+    : null;
 
-  // From the details form: go to payment step if the doctor requires an advance,
-  // otherwise submit the booking directly.
+  // From the details form: send the booking. (Any payment is asked after the doctor confirms.)
   function handleDetailsNext() {
     if (signedInPatient) {
       if (!whoId) { setSlotError('Choose who the visit is for'); return; }
-      if (advanceDue) setStep('payment'); else handleSubmit();
+      handleSubmit();
       return;
     }
     if (!validate()) return;
-    if (advanceDue) setStep('payment');
-    else handleSubmit();
+    handleSubmit();
   }
 
   async function handleSubmit() {
@@ -397,7 +397,7 @@ export default function DoctorPublicPage() {
       const who = people.find(p => p.id === whoId);
       try {
         await bookingApi.book({ doctorSlug: slug ?? '', clinicId: selectedClinic?.id, profileId: whoId, date: selectedDate, time: selectedTime,
-          reason: [form.reason.trim(), advanceDue ? `Advance ₹${doctor?.advanceAmount} paid by UPI — please check` : ''].filter(Boolean).join(' · '), consultationType });
+          reason: form.reason.trim(), consultationType });
         setForm(f => ({ ...f, name: who?.name ?? f.name, phone: who?.phone ?? f.phone }));
         try { sessionStorage.removeItem(PENDING_BOOKING); } catch { /* ignore */ }
         setStep('done');
@@ -640,7 +640,6 @@ export default function DoctorPublicPage() {
               const wizardSteps: [string, string][] = [
                 ...(multiClinic ? [['select-clinic', 'Clinic'] as [string, string]] : []),
                 ['select-type', 'Type'], ['select-date', 'Date'], ['select-time', 'Time'], ['details', 'Your Info'],
-                ...(advanceDue ? [['payment', 'Payment'] as [string, string]] : []),
               ];
               const idx = wizardSteps.findIndex(([s]) => s === step);
               return (
@@ -908,11 +907,16 @@ export default function DoctorPublicPage() {
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.7px' }}>Reason for visit</label>
                   <input value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} placeholder="e.g. Fever"
                     style={{ width: '100%', border: '1.5px solid #e2e8f0', borderRadius: 12, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', marginBottom: 14 }} />
+                  {payFirst && (
+                    <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', fontSize: 12.5, color: '#92400E', marginBottom: 12, lineHeight: 1.6 }}>
+                      Dr. {doctor.name} takes payment before the {consultationType === 'offline' ? 'visit' : 'call'}. Once they confirm, pay <b>₹{payFirst}</b> by UPI from your Vyasa account{consultationType === 'video' ? ' — the video link opens after that' : ''}.
+                    </div>
+                  )}
                   {slotError && <p style={{ color: '#EF4444', fontSize: 12, margin: '0 0 10px' }}>{slotError}</p>}
                   <button onClick={handleDetailsNext} disabled={submitting || !whoId}
                     style={{ width: '100%', background: submitting ? '#94a3b8' : `linear-gradient(135deg, ${TEAL}, #0891b2)`, color: 'white', border: 'none', borderRadius: 14, padding: '14px', fontSize: 15, fontWeight: 700, cursor: submitting ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontFamily: 'inherit', boxShadow: submitting ? 'none' : '0 4px 16px rgba(13,148,136,0.3)' }}>
                     {submitting ? <Loader2 style={{ width: 18, height: 18, animation: 'spin 1s linear infinite' }} /> : <ChevronRight style={{ width: 18, height: 18 }} />}
-                    {submitting ? 'Booking…' : advanceDue ? `Continue to Payment (₹${doctor.advanceAmount})` : 'Confirm Appointment'}
+                    {submitting ? 'Booking…' : 'Confirm Appointment'}
                   </button>
                 </div>
               )}
@@ -986,52 +990,13 @@ export default function DoctorPublicPage() {
                     <button onClick={handleDetailsNext} disabled={submitting}
                       style={{ background: submitting ? '#94a3b8' : `linear-gradient(135deg, ${TEAL}, #0891b2)`, color: 'white', border: 'none', borderRadius: 14, padding: '14px', fontSize: 15, fontWeight: 700, cursor: submitting ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontFamily: 'inherit', marginTop: 2, transition: 'all 0.2s', boxShadow: submitting ? 'none' : '0 4px 16px rgba(13,148,136,0.3)' }}>
                       {submitting ? <Loader2 style={{ width: 18, height: 18, animation: 'spin 1s linear infinite' }} /> : <ChevronRight style={{ width: 18, height: 18 }} />}
-                      {submitting ? 'Booking…' : advanceDue ? `Continue to Payment (₹${doctor.advanceAmount})` : 'Confirm Appointment'}
+                      {submitting ? 'Booking…' : 'Confirm Appointment'}
                     </button>
                   </div>
                 </>
               )}
 
               {/* STEP — Advance Payment (only when the doctor requires it) */}
-              {step === 'payment' && (
-                <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-                    <button onClick={() => setStep('details')} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '6px 9px', cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#64748b' }}>
-                      <ChevronLeft style={{ width: 16, height: 16 }} />
-                    </button>
-                    <div>
-                      <h3 style={{ fontSize: 15, fontWeight: 700, color: '#1e293b', margin: 0 }}>Advance Payment</h3>
-                      <p style={{ fontSize: 12, color: TEAL, margin: '2px 0 0', fontWeight: 600 }}>
-                        {fmtDayLabel(selectedDate)} · {fmtTime12(selectedTime)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div style={{ textAlign: 'center', background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: 16, padding: '20px 16px', marginBottom: 14 }}>
-                    <p style={{ fontSize: 13, color: '#475569', margin: '0 0 4px' }}>Dr. {doctor.name} requires an advance of</p>
-                    <p style={{ fontSize: 28, fontWeight: 900, color: '#0f2040', margin: '0 0 14px' }}>₹{doctor.advanceAmount}</p>
-                    {doctor.upiId && (
-                      <div style={{ marginBottom: doctor.paymentQrUrl ? 14 : 0 }}><CopyUpi upiId={doctor.upiId} amount={doctor.advanceAmount ?? ''} /></div>
-                    )}
-                    {doctor.paymentQrUrl && (
-                      <img src={doctor.paymentQrUrl} alt="Scan to pay via UPI"
-                        style={{ width: 200, height: 200, objectFit: 'contain', background: 'white', borderRadius: 12, border: '1px solid #e2e8f0', padding: 8 }} />
-                    )}
-                    {doctor.paymentQrUrl && <p style={{ fontSize: 12, color: '#64748b', margin: '12px 0 0' }}>{doctor.upiId ? 'Or scan' : 'Scan'} with any UPI app — GPay, PhonePe, Paytm</p>}
-                  </div>
-
-                  <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', fontSize: 12, color: '#92400E', marginBottom: 14, lineHeight: 1.6 }}>
-                    After paying, tap the button below. The clinic will verify your payment when confirming the appointment — keep your payment screenshot handy.
-                  </div>
-
-                  <button onClick={handleSubmit} disabled={submitting}
-                    style={{ width: '100%', background: submitting ? '#94a3b8' : `linear-gradient(135deg, ${TEAL}, #0891b2)`, color: 'white', border: 'none', borderRadius: 14, padding: '14px', fontSize: 15, fontWeight: 700, cursor: submitting ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontFamily: 'inherit', boxShadow: submitting ? 'none' : '0 4px 16px rgba(13,148,136,0.3)' }}>
-                    {submitting ? <Loader2 style={{ width: 18, height: 18, animation: 'spin 1s linear infinite' }} /> : <CheckCircle style={{ width: 18, height: 18 }} />}
-                    {submitting ? 'Booking…' : "I've Paid — Confirm Booking"}
-                  </button>
-                </>
-              )}
-
               {/* DONE */}
               {step === 'done' && (
                 <div style={{ textAlign: 'center', padding: '12px 0 4px' }}>
@@ -1045,6 +1010,11 @@ export default function DoctorPublicPage() {
                     Dr. {doctor.name}'s team will call <strong>+91 {form.phone.replace(/\D/g,'').slice(-10)}</strong> to confirm.<br />
                     <strong>{fmtFullDate(selectedDate)}</strong> at <strong>{fmtTime12(selectedTime)}</strong>
                   </p>
+                  {payFirst && signedInPatient && (
+                    <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 12, color: '#92400E', lineHeight: 1.6 }}>
+                      Next: when the doctor confirms, you'll see <b>Pay ₹{payFirst}</b> on your Vyasa home page. Pay, tap “I've paid”, and the doctor confirms it before the {consultationType === 'offline' ? 'visit' : 'call'}.
+                    </div>
+                  )}
                   {consultationType === 'phone' && (
                     <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 12, color: '#075985', display: 'flex', alignItems: 'center', gap: 8 }}>
                       <Phone style={{ width: 15, height: 15 }} />

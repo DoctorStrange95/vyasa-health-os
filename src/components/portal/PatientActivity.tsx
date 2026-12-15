@@ -73,6 +73,7 @@ export function MyAppointments({ profiles, profileId = null }: { profiles: Patie
         <div className="text-xs text-slate-600">{b.specialty ? `${b.specialty} · ` : ''}for {who(b)}</div>
         {b.clinicName && <div className="text-xs text-slate-500 flex items-start gap-1 mt-0.5"><MapPin className="w-3 h-3 mt-0.5 flex-none" />{b.clinicName}{b.clinicAddress ? `, ${b.clinicAddress}` : ''}</div>}
         {b.status === 'confirmed' && b.clinicPhone && <a href={`tel:${b.clinicPhone}`} className="text-xs text-teal-700 font-semibold inline-flex items-center gap-1 mt-0.5"><Phone className="w-3 h-3" />{b.clinicPhone}</a>}
+        {b.status === 'confirmed' && b.payPending && <div className="text-xs font-semibold text-amber-800 bg-amber-50 rounded-lg px-2 py-1 mt-1 w-fit">💳 Pay first — see “Pay to confirm your visit”{b.consultationType === 'video' ? '. The video link appears once the doctor confirms your payment.' : ''}</div>}
         {b.status === 'confirmed' && b.consultationType === 'video' && b.meetingLink && (
           <a href={b.meetingLink} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-1 w-fit"><Video className="w-3.5 h-3.5" /> Join video call</a>
         )}
@@ -205,6 +206,7 @@ export function MyCareRequests({ profileId = null }: { profileId?: string | null
             {(r.mode ?? 'clinic') === 'clinic' && <div className="text-xs text-slate-600">{r.accepted.clinicName}{r.accepted.clinicAddress ? `, ${r.accepted.clinicAddress}` : ''}</div>}
             {r.mode === 'phone' && <div className="text-xs text-slate-600">On your registered mobile number — keep your phone with you.</div>}
             <div className="flex flex-wrap gap-3 mt-1">
+              {r.payPending && <span className="text-xs font-semibold text-amber-800 bg-amber-50 rounded-lg px-2 py-1">💳 Pay first — see “Pay to confirm your visit”{r.mode === 'video' ? '; the video link appears after the doctor confirms it' : ''}</span>}
               {r.mode === 'video' && r.meetingLink && (
                 <a href={r.meetingLink} target="_blank" rel="noreferrer" className="btn-primary btn-sm" title="If it says the meeting hasn't started, keep the page open — it starts when the doctor joins"><Video className="w-3.5 h-3.5" /> Join video call</a>
               )}
@@ -282,19 +284,19 @@ export function PaymentsDue({ profileId = null }: { profileId?: string | null })
   if (!due.length) return null;
   return (
     <section className="card p-4 sm:p-5 border-2 border-amber-300 bg-amber-50/40 space-y-3">
-      <h2 className="font-bold text-slate-900">💳 Payment due — your prescription is ready</h2>
+      <h2 className="font-bold text-slate-900">{due.every(p => p.beforeVisit) ? '💳 Pay to confirm your visit' : due.some(p => p.beforeVisit) ? '💳 Payment due' : '💳 Payment due — your prescription is ready'}</h2>
       {due.map(p => (
         <div key={p.appointmentId} className="rounded-xl bg-white border border-amber-200 p-3 space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <div className="font-semibold text-slate-900">{p.doctorName} · {p.mode === 'phone' ? 'Phone' : 'Video'} consultation</div>
-              <div className="text-xs text-slate-500">{dayLabel(p.date)} · for {p.patientName}</div>
+              <div className="font-semibold text-slate-900">{p.doctorName} · {p.mode === 'phone' ? 'Phone consultation' : p.mode === 'video' ? 'Video consultation' : 'Clinic visit'}</div>
+              <div className="text-xs text-slate-500">{dayLabel(p.date)}{p.time ? ` · ${time12(p.time)}` : ''} · for {p.patientName}{p.beforeVisit ? ' · the doctor asks for payment before the visit' : ''}</div>
             </div>
             <div className="text-xl font-black text-slate-900">₹{p.amount}</div>
           </div>
           {p.status === 'reported' ? (
             <p className="text-sm text-emerald-800 bg-emerald-50 rounded-lg px-3 py-2">
-              ✓ You told the doctor you've paid{p.ref ? ` (ref ${p.ref})` : ''}. The prescription appears in My records as soon as they confirm.
+              ✓ You told the doctor you've paid{p.ref ? ` (ref ${p.ref})` : ''}. {p.beforeVisit ? `Your visit is set once they confirm${p.mode === 'video' ? ' — the video link appears here then' : ''}.` : 'The prescription appears in My records as soon as they confirm.'}
             </p>
           ) : (
             <>

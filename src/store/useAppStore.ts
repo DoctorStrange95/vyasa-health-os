@@ -274,7 +274,7 @@ function persistWrite(get: StoreGet, op: Omit<OutboxOp, 'failedAt'>, onSaved?: (
 /** Fields of an appointment the server decides (token, queue times, MRN …). */
 function pickServer(a: Partial<AppointmentEntry>): Partial<AppointmentEntry> {
   const out: Partial<AppointmentEntry> = {};
-  for (const k of ['status', 'token', 'checkedInAt', 'startedAt', 'completedAt', 'mrn', 'clinicId', 'clinicName', 'doctorId', 'paymentStatus', 'paymentRef', 'amountPaid', 'patientPhone'] as const) {
+  for (const k of ['status', 'token', 'checkedInAt', 'startedAt', 'completedAt', 'mrn', 'clinicId', 'clinicName', 'doctorId', 'paymentStatus', 'paymentRef', 'amountPaid', 'payFirstAmount', 'patientPhone'] as const) {
     if (a[k] !== undefined && a[k] !== null) (out as Record<string, unknown>)[k] = a[k];
   }
   return out;

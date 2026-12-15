@@ -121,6 +121,8 @@ export interface PortalBooking {
   patientName: string; profileId: string | null; createdAt: string; doctorName: string; specialty: string; doctorSlug: string;
   clinicName: string; clinicAddress: string; clinicPhone: string; fee: number | null;
   consultationType?: 'offline' | 'phone' | 'video'; meetingLink?: string;
+  /** Confirmed, but the doctor wants payment first and hasn't received it yet. */
+  payPending?: boolean;
 }
 export interface RecordDrug { form?: string; drug: string; strength?: string; dose?: string; route?: string; frequency?: string; duration?: string; instructions?: string }
 export interface RecordVisit {
@@ -201,6 +203,8 @@ export interface CareRequest {
   patientName: string; profileId: string | null; createdAt: string; expiresAt: string; sentTo: number; area: string;
   seenBy?: number; declinedBy?: number; radiusKm?: number | null; byDistance?: boolean;
   mode?: CareMode; meetingLink?: string;
+  /** Accepted, but the doctor wants payment first and hasn't received it yet. */
+  payPending?: boolean;
   /** Asked from one doctor's page: that doctor (others only if the patient asks them too). */
   directDoctor?: string | null;
   /** Linked request: a clinic visit and the phone/video request added "too". */
@@ -225,7 +229,9 @@ export const careApi = {
 
 // ─── Paying for a phone / video consult ──────────────────────────────────────
 export interface PaymentDue {
-  appointmentId: string; date: string; amount: number; status: 'requested' | 'reported'; ref: string; mode: string;
+  appointmentId: string; date: string; time?: string; amount: number; status: 'requested' | 'reported'; ref: string; mode: string;
+  /** Asked when the doctor confirmed: pay before the visit / call (not after it). */
+  beforeVisit?: boolean;
   patientName: string; profileId: string | null; doctorName: string; upiId: string; qrUrl: string;
 }
 export const paymentsApi = {

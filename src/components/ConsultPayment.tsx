@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/useAppStore';
 import type { AppointmentEntry } from '@/types';
 import { cn } from '@/lib/utils';
 
-type Payable = Pick<AppointmentEntry, 'id' | 'paymentStatus' | 'paymentRef' | 'consultationFee' | 'amountPaid'>;
+type Payable = Pick<AppointmentEntry, 'id' | 'paymentStatus' | 'paymentRef' | 'consultationFee' | 'amountPaid' | 'payFirstAmount'>;
 
 /**
  * After a phone / video consult the patient gets a payment request and the
@@ -16,7 +16,8 @@ export function ConsultPayment({ apt, compact }: { apt: Payable; compact?: boole
   const [busy, setBusy] = useState<'received' | 'waive' | null>(null);
   const status = apt.paymentStatus;
   if (!status) return null;
-  const fee = Number(apt.consultationFee) || 0;
+  const fee = Number(apt.payFirstAmount ?? apt.consultationFee) || 0;
+  const before = apt.payFirstAmount != null;
 
   async function go(action: 'received' | 'waive') {
     if (action === 'waive' && !window.confirm('Waive the fee? The prescription will be sent to the patient now.')) return;
@@ -38,8 +39,8 @@ export function ConsultPayment({ apt, compact }: { apt: Payable; compact?: boole
   return (
     <span className={cn('inline-flex items-center gap-1.5 flex-wrap', compact ? 'text-[10px]' : 'text-[11px]')}>
       <span className={cn('font-semibold px-1.5 py-0.5 rounded-full', reported ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800')}
-        title={reported ? 'Check your UPI/bank app, then tap Received' : 'Payment link sent; prescription held until you confirm'}>
-        {reported ? `Patient says paid${apt.paymentRef ? ` · ${apt.paymentRef}` : ''}` : `₹${fee} awaiting payment`}
+        title={reported ? 'Check your UPI/bank app, then tap Received' : before ? 'You take payment before the visit; the patient has been asked to pay' : 'Payment link sent; prescription held until you confirm'}>
+        {reported ? `Patient says paid${apt.paymentRef ? ` · ${apt.paymentRef}` : ''}` : before ? `₹${fee} to pay before visit` : `₹${fee} awaiting payment`}
       </span>
       <button type="button" disabled={!!busy} onClick={() => go('received')}
         className={cn('rounded-md font-semibold px-2 py-0.5 text-white disabled:opacity-60', reported ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-600/90 hover:bg-emerald-700')}>
