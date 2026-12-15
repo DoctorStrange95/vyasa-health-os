@@ -4,11 +4,12 @@ import { CalendarClock, Loader2, MapPin, Paperclip, Phone, Stethoscope, Video } 
 import { PrintPreview } from '@/components/PrintPreview';
 import { DEFAULT_PAD } from '@/store/usePadStore';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
-import { bareDoctorName, bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, upiLink, type CareRequest, type PatientProfile, type PaymentDue, type PortalBooking, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
+import { bareDoctorName, bookingApi, careApi, CARE_WINDOWS, paymentsApi, time12, type CareRequest, type PatientProfile, type PaymentDue, type PortalBooking, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
 import type { VisitRecord } from '@/types';
 import { cn } from '@/lib/utils';
 import { patientFilesApi } from '@/lib/patientFiles';
 import { SendReportsSheet } from './SendReportsSheet';
+import { CopyUpi } from './CopyUpi';
 
 const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
@@ -298,11 +299,8 @@ export function PaymentsDue({ profileId = null }: { profileId?: string | null })
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                {p.upiId && (
-                  <a href={upiLink(p)} className="btn-primary">Pay ₹{p.amount} by UPI</a>
-                )}
+                {p.upiId && <CopyUpi upiId={p.upiId} amount={p.amount} />}
                 {p.qrUrl && <img src={p.qrUrl} alt="Doctor's UPI QR code" className="w-28 h-28 rounded-lg border border-slate-200 object-contain bg-white" />}
-                {p.upiId && <span className="text-xs text-slate-500">UPI ID: <b className="font-mono">{p.upiId}</b></span>}
                 {!p.upiId && !p.qrUrl && <span className="text-sm text-slate-600">Pay the doctor as they told you on the call, then tap below.</span>}
               </div>
               <div className="flex flex-wrap items-center gap-2">

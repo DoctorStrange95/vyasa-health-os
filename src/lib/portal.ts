@@ -232,11 +232,6 @@ export const paymentsApi = {
   due: () => api.get<PaymentDue[]>('/portal/payments'),
   reportPaid: (appointmentId: string, ref: string) => api.post<{ ok: true }>(`/portal/payments/${encodeURIComponent(appointmentId)}/paid`, { ref }),
 };
-/** UPI payment link: opens GPay / PhonePe / Paytm with the amount filled in. */
-export function upiLink(p: PaymentDue): string {
-  const q = new URLSearchParams({ pa: p.upiId, pn: p.doctorName.replace(/^dr\.?\s*/i, 'Dr '), am: String(p.amount), cu: 'INR', tn: `Consultation ${p.date}` });
-  return `upi://pay?${q.toString()}`;
-}
 
 // ─── Orders to pharmacies and labs ───────────────────────────────────────────
 export type OrderKind = 'pharmacy' | 'lab';

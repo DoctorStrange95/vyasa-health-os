@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { bareDoctorName, bookingApi, portalApi, RELATION_LABEL, type PatientProfile } from '@/lib/portal';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { CopyUpi } from '@/components/portal/CopyUpi';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   CheckCircle, Clock, MapPin, Phone, Mail, Globe,
@@ -1010,13 +1011,7 @@ export default function DoctorPublicPage() {
                     <p style={{ fontSize: 13, color: '#475569', margin: '0 0 4px' }}>Dr. {doctor.name} requires an advance of</p>
                     <p style={{ fontSize: 28, fontWeight: 900, color: '#0f2040', margin: '0 0 14px' }}>₹{doctor.advanceAmount}</p>
                     {doctor.upiId && (
-                      <>
-                        <a href={`upi://pay?pa=${encodeURIComponent(doctor.upiId)}&pn=${encodeURIComponent(`Dr ${doctor.name}`)}&am=${doctor.advanceAmount}&cu=INR&tn=${encodeURIComponent('Booking advance')}`}
-                          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#0f2040', color: 'white', borderRadius: 12, padding: '12px 22px', fontSize: 15, fontWeight: 700, textDecoration: 'none', marginBottom: 8 }}>
-                          Pay ₹{doctor.advanceAmount} by UPI
-                        </a>
-                        <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px' }}>Opens GPay / PhonePe / Paytm · UPI ID <b style={{ fontFamily: 'monospace' }}>{doctor.upiId}</b></p>
-                      </>
+                      <div style={{ marginBottom: doctor.paymentQrUrl ? 14 : 0 }}><CopyUpi upiId={doctor.upiId} amount={doctor.advanceAmount ?? ''} /></div>
                     )}
                     {doctor.paymentQrUrl && (
                       <img src={doctor.paymentQrUrl} alt="Scan to pay via UPI"
