@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { emptyPartner, partnerProblem, portalApi, type PartnerInfo } from '@/lib/portal';
@@ -10,8 +10,10 @@ import { AuthFrame, CodeStep, ConsentCheck, PasswordField } from './PortalParts'
 export default function PartnerSignupPage({ kind }: { kind: 'pharmacy' | 'lab' }) {
   const navigate = useNavigate();
   const portalSignIn = useAuthStore(s => s.portalSignIn);
-  const [p, setP] = useState<PartnerInfo>(() => emptyPartner(kind));
-  const [account, setAccount] = useState({ email: '', password: '' });
+  // Came from "Continue with Google" with no account yet: their name and email are filled in.
+  const fromGoogle = (useLocation().state ?? {}) as { googleName?: string; googleEmail?: string };
+  const [p, setP] = useState<PartnerInfo>(() => ({ ...emptyPartner(kind), contactName: fromGoogle.googleName ?? '' }));
+  const [account, setAccount] = useState({ email: fromGoogle.googleEmail ?? '', password: '' });
   const [consent, setConsent] = useState(false);
   const [step, setStep] = useState<'details' | 'code'>('details');
   const [busy, setBusy] = useState(false);

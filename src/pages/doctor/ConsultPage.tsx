@@ -37,6 +37,7 @@ import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
 import { whatsAppWithLink } from '@/lib/patientLink';
 import { PatientProfileEditor } from '@/components/patient/PatientProfileEditor';
 import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
+import { bareDoctorName } from '@/lib/portal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -870,7 +871,7 @@ export default function ConsultPage() {
 
     <div class="to-box">
       <div class="to-label">Referred To</div>
-      <div class="to-name">${referForm.doctorName ? `Dr. ${esc(referForm.doctorName)}` : 'Concerned Specialist'}${referForm.specialty ? ` — ${esc(referForm.specialty)}` : ''}</div>
+      <div class="to-name">${referForm.doctorName ? `Dr. ${esc(bareDoctorName(referForm.doctorName))}` : 'Concerned Specialist'}${referForm.specialty ? ` — ${esc(referForm.specialty)}` : ''}</div>
     </div>
 
     <label>Patient Details</label>
@@ -2199,7 +2200,7 @@ export default function ConsultPage() {
                       : 'border-dashed border-slate-300 text-slate-400 hover:border-violet-300 hover:text-violet-500')}>
                   <Share2 className="w-4 h-4 flex-shrink-0" />
                   {referForm.specialty || referForm.doctorName
-                    ? `Referring to ${referForm.doctorName ? `Dr. ${referForm.doctorName}` : referForm.specialty}`
+                    ? `Referring to ${referForm.doctorName ? `Dr. ${bareDoctorName(referForm.doctorName)}` : referForm.specialty}`
                     : 'Add referral…'}
                 </button>
               </div>

@@ -22,6 +22,8 @@ export function safeNext(next: string | null | undefined, role?: string | null):
   if (!next) return null;
   const home = portalHome(role);
   if (next.startsWith('//') || next.includes('\\')) return null;
+  // A patient may also come back to the doctor's page they were booking on.
+  if (role === 'patient' && /^\/dr\/[A-Za-z0-9-]+(\?[^#]*)?$/.test(next)) return next;
   return next === home || next.startsWith(home + '/') || next.startsWith(home + '?') ? next : null;
 }
 
@@ -168,7 +170,7 @@ export const bookingApi = {
   doctor: (slug: string) => api.get<DoctorProfile>(`/public/doctor/${encodeURIComponent(slug)}`),
   slots: (slug: string, clinicId?: string) =>
     api.get<{ days: SlotDay[] }>(`/public/doctor/${encodeURIComponent(slug)}/slots?days=14${clinicId ? `&clinic_id=${encodeURIComponent(clinicId)}` : ''}`),
-  book: (b: { doctorSlug: string; clinicId?: string; profileId: string; date: string; time: string; reason: string }) => api.post<PortalBooking>('/portal/bookings', b),
+  book: (b: { doctorSlug: string; clinicId?: string; profileId: string; date: string; time: string; reason: string; consultationType?: 'offline' | 'phone' | 'video' }) => api.post<PortalBooking>('/portal/bookings', b),
   mine: () => api.get<PortalBooking[]>('/portal/bookings'),
   cancel: (id: number) => api.post<{ ok: true }>(`/portal/bookings/${id}/cancel`, {}),
   records: () => api.get<PortalRecords>('/portal/records'),

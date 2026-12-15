@@ -293,9 +293,26 @@ function SuperAdminOnly({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Doctor pages are also served on www.vyasaa.com/dr/… (the website borrows them).
+ * Anything else a visitor moves to from there — Phone consult, Sign in, Book — lives on
+ * app.vyasaa.com, where their sign-in is kept and a refresh works: go there.
+ */
+function StayOnApp() {
+  const loc = useLocation();
+  useEffect(() => {
+    const h = window.location.hostname;
+    if ((h === 'www.vyasaa.com' || h === 'vyasaa.com') && !loc.pathname.startsWith('/dr/')) {
+      window.location.replace(`https://app.vyasaa.com${loc.pathname}${loc.search}${loc.hash}`);
+    }
+  }, [loc]);
+  return null;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
+      <StayOnApp />
       <AnalyticsTracker />
       <PWAUpdateBanner />
       <Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}>

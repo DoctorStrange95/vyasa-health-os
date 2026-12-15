@@ -132,7 +132,7 @@ function RxPadTab() {
 
           <div className="card p-5 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-widest text-teal-600">Payment Collection</h3>
-            <p className="text-xs text-slate-500">Your receptionist uses this QR to collect payments on your behalf at the front desk.</p>
+            <p className="text-xs text-slate-500">Your receptionist uses your payment QR to collect at the front desk.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
               <div>
                 <label className="label">Consultation Fee (₹)</label>
@@ -140,27 +140,15 @@ function RxPadTab() {
               </div>
               <div>
                 <label className="label">UPI / Payment QR Code</label>
-                {S.qrCodeUrl ? (
-                  <div className="flex items-center gap-3">
-                    <img src={S.qrCodeUrl} alt="QR" className="w-16 h-16 rounded-xl border border-slate-200 object-contain" />
-                    <div className="space-y-1.5">
-                      <p className="text-xs text-emerald-600 font-medium">✓ QR uploaded</p>
-                      <button type="button" onClick={() => set('qrCodeUrl', '')} className="text-xs text-red-500 hover:underline">Remove</button>
-                    </div>
-                  </div>
-                ) : (
-                  <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-4 cursor-pointer hover:border-teal-400 hover:bg-teal-50/50 transition-colors">
-                    <QrCode className="w-8 h-8 text-slate-300 mb-1.5" />
-                    <span className="text-xs text-slate-500 font-medium">Upload QR Image</span>
-                    <span className="text-xs text-slate-400 mt-0.5">PNG, JPG — max 2MB</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={e => {
-                      const file = e.target.files?.[0]; if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = ev => set('qrCodeUrl', ev.target?.result as string);
-                      reader.readAsDataURL(file);
-                    }} />
-                  </label>
-                )}
+                <div className="flex items-center gap-3">
+                  {S.qrCodeUrl
+                    ? <img src={S.qrCodeUrl} alt="QR" className="w-16 h-16 rounded-xl border border-slate-200 object-contain" />
+                    : <div className="w-16 h-16 rounded-xl border-2 border-dashed border-slate-200 flex items-center justify-center"><QrCode className="w-7 h-7 text-slate-300" /></div>}
+                  <p className="text-xs text-slate-500">
+                    {S.qrCodeUrl ? 'Same QR patients pay to online.' : 'Not added yet.'}{' '}
+                    <Link to="/app/profile" className="text-teal-600 font-semibold hover:underline">{S.qrCodeUrl ? 'Change' : 'Add'} your UPI ID & QR in Profile → Getting paid</Link>
+                  </p>
+                </div>
               </div>
             </div>
           </div>

@@ -11,6 +11,7 @@ import { WorkplaceCard } from '@/components/staff/WorkplaceCard';
 import { useSearchParams } from 'react-router-dom';
 import { BookingReadiness } from '@/components/doctor/BookingReadiness';
 import { readLinks } from '@/lib/profileLinks';
+import { bareDoctorName } from '@/lib/portal';
 
 /** Whether the doctor takes phone / video consult requests (default yes). */
 type RemoteFlags = { remote_phone?: boolean; remote_video?: boolean };
@@ -42,7 +43,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default function ProfilePage() {
   const { user, approvalStatus, isDemo } = useAuthStore();
-  const { settings: padSettings, org } = usePadStore();
+  const { settings: padSettings, org, setSettings: setPadSettings } = usePadStore();
   // ?tab=security opens Change password straight away (e.g. from the temporary-password reminder).
   const [params] = useSearchParams();
   const [tab, setTab] = useState<Tab>(() => (['profile', 'security', 'notifications', 'app'] as const).find(t => t === params.get('tab')) ?? 'profile');
@@ -124,7 +125,7 @@ export default function ProfilePage() {
     setPubLoadFailed(false);
     const attempt = (n: number) => {
       api.get<typeof pubProfile>('/auth/me/public-profile')
-        .then(data => { if (!cancelled) { setPubProfile(data); setPubLoading(false); } })
+        .then(data => { if (!cancelled) { setPubProfile(data && !data.payment_qr_url && usePadStore.getState().settings.qrCodeUrl ? { ...data, payment_qr_url: usePadStore.getState().settings.qrCodeUrl } : data); setPubLoading(false); } })
         .catch(() => {
           if (cancelled) return;
           if (n < 3) { setTimeout(() => attempt(n + 1), 2000 * Math.pow(2, n)); return; }
@@ -158,6 +159,9 @@ export default function ProfilePage() {
 
   async function handlePubSave() {
     if (!pubProfile) return;
+    if (pubProfile.advance_payment && !pubProfile.upi_id && !pubProfile.payment_qr_url) {
+      showMsg('To take an advance, add your UPI ID or payment QR under "Getting paid"', 'warning'); return;
+    }
     setPubSaving(true);
     try {
       const updated = await api.patch<typeof pubProfile>('/auth/me/public-profile', {
@@ -185,6 +189,8 @@ export default function ProfilePage() {
         tele_fee: pubProfile.tele_fee ?? '',
       });
       setPubProfile(updated);
+      // The front desk collects with the same QR.
+      if ((updated?.payment_qr_url ?? '') !== (padSettings.qrCodeUrl ?? '')) setPadSettings({ qrCodeUrl: updated?.payment_qr_url ?? '' });
       setPubSaved(true);
       setTimeout(() => setPubSaved(false), 3000);
     } catch (err) {
@@ -658,7 +664,7 @@ export default function ProfilePage() {
                   {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
                 </button>
                 <a
-                  href={`https://wa.me/?text=${encodeURIComponent(`Book an appointment with Dr. ${padSettings.doctorName || user?.name}: ${bookingLink}`)}`}
+                  href={`https://wa.me/?text=${encodeURIComponent(`Book an appointment with Dr. ${bareDoctorName(padSettings.doctorName || user?.name)}: ${bookingLink}`)}`}
                   target="_blank" rel="noopener noreferrer"
                   className="p-1.5 rounded-lg hover:bg-green-100 transition-colors cursor-pointer"
                   title="Share on WhatsApp"
@@ -818,7 +824,7 @@ export default function ProfilePage() {
                         >
                           Download JPG
                         </button>
-                        <a href={`https://wa.me/?text=${encodeURIComponent(`Book an appointment with Dr. ${padSettings.doctorName || user?.name}: ${bookingLink}`)}`}
+                        <a href={`https://wa.me/?text=${encodeURIComponent(`Book an appointment with Dr. ${bareDoctorName(padSettings.doctorName || user?.name)}: ${bookingLink}`)}`}
                           target="_blank" rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#25D366] text-white hover:bg-[#1ebe58] transition-colors cursor-pointer">
                           <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
@@ -943,34 +949,25 @@ export default function ProfilePage() {
                     </div>
                   </div>
 
-                  {/* Advance payment */}
-                  <div className="rounded-xl border border-slate-200 p-4 space-y-4">
-                    <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-800">Advance Payment for Bookings</div>
-                        <div className="text-xs text-slate-500 mt-0.5">Ask patients to pay an advance via your UPI QR while booking. You verify payments manually.</div>
-                      </div>
-                      <div className="flex gap-3 flex-shrink-0">
-                        {[{l:'On',v:true},{l:'Off',v:false}].map(o => (
-                          <label key={o.l} className="flex items-center gap-1.5 text-sm cursor-pointer">
-                            <input type="radio" name="adv-pay" checked={(pubProfile?.advance_payment ?? false) === o.v}
-                              onChange={() => setPubProfile(p => ({...p, advance_payment: o.v}))} className="accent-teal-500" />
-                            {o.l}
-                          </label>
-                        ))}
-                      </div>
+                  {/* ── Getting paid: one UPI ID + QR for advances, phone/video fees and the front desk ── */}
+                  <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+                    <div>
+                      <div className="text-sm font-bold text-slate-800">Getting paid</div>
+                      <p className="text-xs text-slate-500 mt-0.5">Patients pay you here — for a booking advance, after a phone or video consult, and at your front desk. Money goes straight to your bank; Vyasa takes nothing.</p>
                     </div>
-                    {pubProfile?.advance_payment && (
-                      <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="label">Your UPI ID</label>
+                        <input className="input" placeholder="e.g. drname@okhdfcbank" autoComplete="off"
+                          value={pubProfile?.upi_id ?? ''}
+                          onChange={e => setPubProfile(p => ({ ...p, upi_id: e.target.value.replace(/\s/g, '') }))} />
+                        {!!pubProfile?.upi_id && !/^[\w.-]{2,}@[a-zA-Z][\w.]{1,}$/.test(pubProfile.upi_id) && (
+                          <p className="text-xs text-red-600 mt-1">That doesn't look like a UPI ID (name@bank).</p>
+                        )}
+                        <p className="text-xs text-slate-400 mt-1">Patients on a phone get a "Pay by UPI" button that opens GPay / PhonePe / Paytm.</p>
+                      </div>
                         <div>
-                          <label className="label">Advance Amount (₹) *</label>
-                          <input type="number" className="input" placeholder="e.g. 200"
-                            value={pubProfile?.advance_amount ?? ''}
-                            onChange={e => setPubProfile(p => ({...p, advance_amount: e.target.value ? Number(e.target.value) : null}))} />
-                          <p className="text-xs text-slate-400 mt-1">Shown to patients in the booking flow.</p>
-                        </div>
-                        <div>
-                          <label className="label">Payment QR Code (UPI) *</label>
+                          <label className="label">Payment QR code</label>
                           <div className="flex items-center gap-3">
                             {pubProfile?.payment_qr_url ? (
                               <img src={pubProfile.payment_qr_url} alt="Payment QR" className="w-16 h-16 rounded-lg border border-slate-200 object-contain bg-white" />
@@ -997,6 +994,36 @@ export default function ProfilePage() {
                           </div>
                           <p className="text-xs text-slate-400 mt-1">Screenshot of your GPay / PhonePe / Paytm QR.</p>
                         </div>
+                    </div>
+                  </div>
+
+                  {/* Advance payment */}
+                  <div className="rounded-xl border border-slate-200 p-4 space-y-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-800">Advance Payment for Bookings</div>
+                        <div className="text-xs text-slate-500 mt-0.5">Ask patients to pay an advance while booking. You verify payments manually.</div>
+                      </div>
+                      <div className="flex gap-3 flex-shrink-0">
+                        {[{l:'On',v:true},{l:'Off',v:false}].map(o => (
+                          <label key={o.l} className="flex items-center gap-1.5 text-sm cursor-pointer">
+                            <input type="radio" name="adv-pay" checked={(pubProfile?.advance_payment ?? false) === o.v}
+                              onChange={() => setPubProfile(p => ({...p, advance_payment: o.v}))} className="accent-teal-500" />
+                            {o.l}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    {pubProfile?.advance_payment && (
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="label">Advance Amount (₹) *</label>
+                          <input type="number" className="input" placeholder="e.g. 200"
+                            value={pubProfile?.advance_amount ?? ''}
+                            onChange={e => setPubProfile(p => ({...p, advance_amount: e.target.value ? Number(e.target.value) : null}))} />
+                          <p className="text-xs text-slate-400 mt-1">Shown to patients in the booking flow.</p>
+                        </div>
+                        <p className="text-xs text-slate-500 self-center">Patients pay to your UPI ID / QR under <b>Getting paid</b> above, then tap "I've paid". You check it before confirming.</p>
                       </div>
                     )}
                   </div>
@@ -1121,15 +1148,7 @@ export default function ProfilePage() {
                           value={pubProfile?.tele_fee ?? ''}
                           onChange={e => setPubProfile(p => ({ ...p, tele_fee: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) }))} />
                       </div>
-                      <div>
-                        <label className="label">Your UPI ID</label>
-                        <input className="input" placeholder="e.g. drname@okhdfcbank" autoComplete="off"
-                          value={pubProfile?.upi_id ?? ''}
-                          onChange={e => setPubProfile(p => ({ ...p, upi_id: e.target.value.replace(/\s/g, '') }))} />
-                        {!!pubProfile?.upi_id && !/^[\w.-]{2,}@[a-zA-Z][\w.]{1,}$/.test(pubProfile.upi_id) && (
-                          <p className="text-xs text-red-600 mt-1">That doesn't look like a UPI ID (name@bank).</p>
-                        )}
-                      </div>
+                      <p className="text-xs text-slate-500 self-center">Patients pay this to your UPI ID / QR under <b>Getting paid</b>.</p>
                     </div>
                     <p className="text-xs text-slate-500">When you save a phone or video consult, the patient gets a payment request for this fee with a "Pay by UPI" button. Their prescription reaches them once you tap <b>Received</b>.</p>
                   </div>

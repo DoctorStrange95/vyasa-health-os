@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { usePadStore } from '@/store/usePadStore';
 import { localDate } from '@/lib/utils';
 import type { DaySchedule } from '@/types';
+import { bareDoctorName } from '@/lib/portal';
 
 function addDays(d: string, n: number) {
   const [y, mo, day] = d.split('-').map(Number);
@@ -138,7 +139,7 @@ export default function PublicBookingPage() {
           </div>
           <h1 style={{ margin: '0 0 2px', fontSize: 18, fontWeight: 700, color: '#1e293b' }}>{clinic.name}</h1>
           <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
-            {settings.doctorName && `Dr. ${settings.doctorName} · `}{clinic.address}
+            {settings.doctorName && `Dr. ${bareDoctorName(settings.doctorName)} · `}{clinic.address}
           </p>
           <p style={{ margin: '2px 0 0', fontSize: 12, color: '#94a3b8' }}>{clinic.timings} · ₹{clinic.fee}</p>
         </div>

@@ -154,8 +154,10 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  // Came from "Continue with Google" with no account yet: name and email filled in, still editable.
+  const fromGoogle = (useLocation().state ?? {}) as { googleName?: string; googleEmail?: string };
   const [form, setForm] = useState({
-    name: '', email: '', phone: '', specialty: '', degrees: '',
+    name: fromGoogle.googleName ?? '', email: fromGoogle.googleEmail ?? '', phone: '', specialty: '', degrees: '',
     mciNumber: '', medicalCouncil: '', otherCouncil: '', regState: '', hospital: '', city: '', state: '',
     password: '', confirm: '',
     consultationFee: '', onlineFee: '', videoMeetLink: '',

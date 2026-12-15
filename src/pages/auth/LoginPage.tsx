@@ -5,7 +5,7 @@ import {
   Building2, WifiOff, FileText, Users, BarChart2, Shield,
   Stethoscope, UserCircle, Rocket, CheckCircle2, Pill, ClipboardList, HeartPulse, FlaskConical,
 } from 'lucide-react';
-import { isPortalRole, portalHome, safeNext } from '@/lib/portal';
+import { isPortalRole, portalApi, portalHome, safeNext } from '@/lib/portal';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
@@ -34,12 +34,12 @@ type SignInAs = 'patient' | 'solo' | 'hospital' | 'pharmacy' | 'lab';
 // Who is signing in. The account itself decides where they land; this choice
 // sets the hints, the sign-up link and whether Google sign-in is offered.
 const SIGN_IN_AS: { key: SignInAs; Icon: typeof Stethoscope; title: string; desc: string; placeholder: string; register: string; registerLabel: string }[] = [
-  { key: 'patient',  Icon: HeartPulse,  title: 'Patient',           desc: 'Book & consult',          placeholder: 'you@gmail.com or 98300 12345',       register: '/signup/patient',  registerLabel: 'Create patient account' },
+  { key: 'patient',  Icon: HeartPulse,  title: 'Patient',           desc: 'See a doctor, keep your family\'s prescriptions and reports',          placeholder: 'you@gmail.com or 98300 12345',       register: '/signup/patient',  registerLabel: 'Create patient account' },
   // Doctors and hospital teams share one login; the choice only sets the hints and the sign-up link.
   { key: 'solo',     Icon: Stethoscope, title: 'Doctor',            desc: 'Your own clinic or practice', placeholder: 'doctor@clinic.com', register: '/register', registerLabel: 'Create doctor account' },
-  { key: 'hospital', Icon: Building2,   title: 'Hospital or clinic', desc: 'Admin, doctors, nurses & staff · OPD, IPD, beds, pharmacy, lab, billing', placeholder: 'you@hospital.com', register: '/org-register', registerLabel: 'Register your hospital' },
-  { key: 'pharmacy', Icon: Pill,        title: 'Pharmacy',          desc: 'Medicine orders',         placeholder: 'store@pharmacy.com',  register: '/signup/pharmacy', registerLabel: 'Register your pharmacy' },
-  { key: 'lab',      Icon: FlaskConical, title: 'Lab',              desc: 'Tests & reports',         placeholder: 'contact@lab.com',     register: '/signup/lab',      registerLabel: 'Register your lab' },
+  { key: 'hospital', Icon: Building2,   title: 'Hospital or clinic', desc: 'Set up your hospital or clinic for the whole team · OPD, IPD, billing', placeholder: 'you@hospital.com', register: '/org-register', registerLabel: 'Register your hospital' },
+  { key: 'pharmacy', Icon: Pill,        title: 'Pharmacy',          desc: 'Get prescriptions and medicine orders',         placeholder: 'store@pharmacy.com',  register: '/signup/pharmacy', registerLabel: 'Register your pharmacy' },
+  { key: 'lab',      Icon: FlaskConical, title: 'Lab',              desc: 'Get test orders, send reports',         placeholder: 'contact@lab.com',     register: '/signup/lab',      registerLabel: 'Register your lab' },
 ];
 
 const DEMO_ROLES: { role: Role; label: string; icon: React.ReactNode }[] = [
@@ -117,21 +117,49 @@ function Field({
   );
 }
 
+/** "I am a…": the five kinds of Vyasa account, one tap each. */
+function JoinChooser({ onPick }: { onPick: (k: SignInAs) => void }) {
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      {SIGN_IN_AS.map(({ key, Icon, title, desc }) => (
+        <button key={key} type="button" onClick={() => onPick(key)}
+          style={{ display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left', border: '1.5px solid #e5e7eb', borderRadius: 12, padding: '10px 12px', background: 'white', cursor: 'pointer', fontFamily: 'inherit', minWidth: 0 }}>
+          <span style={{ width: 34, height: 34, borderRadius: 10, background: '#f0fdfa', color: '#0d9488', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <Icon size={17} strokeWidth={1.9} />
+          </span>
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: '#111827' }}>{title}</span>
+            <span style={{ display: 'block', fontSize: 11.5, color: '#6b7280', marginTop: 1, lineHeight: 1.35 }}>{desc}</span>
+          </span>
+          <ChevronRight size={15} style={{ color: '#9ca3af', flexShrink: 0 }} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function LoginPage() {
   const [params] = useSearchParams();
   const justRegistered = params.get('registered') === '1';
 
-  // Who is signing in — changes hints, Google sign-in and the register link
-  const [signInAs, setSignInAs] = useState<SignInAs>(() => {
+  // One sign-in for everyone: the account itself decides where a person lands. What the
+  // page knows about them (sent from a patient page, a "register your pharmacy" link…) only
+  // sets the words and which sign-up form "Create account" opens — else it asks once.
+  const joinAs: SignInAs | null = (() => {
     const as = params.get('as');
     if (as === 'clinic' || as === 'org') return 'hospital';
-    return SIGN_IN_AS.some(x => x.key === as) ? (as as SignInAs) : 'solo';
-  });
-  const current = SIGN_IN_AS.find(x => x.key === signInAs)!;
-  const staffSide = signInAs === 'solo' || signInAs === 'hospital';
+    if (as === 'doctor') return 'solo';
+    if (SIGN_IN_AS.some(x => x.key === as)) return as as SignInAs;
+    return (params.get('next') ?? '').startsWith('/patient') ? 'patient' : null;
+  })();
   const [mrnMode, setMrnMode] = useState(false);
+  const [chooseJoin, setChooseJoin] = useState(false);
+  // A new person who used Google where the page can't tell who they are: ask once.
+  const [googlePick, setGooglePick] = useState<{ token: string; email: string; name: string } | null>(null);
+  // A patient whose age, sex or mobile is missing: asked once, before going on (e.g. to their consult).
+  const [pd, setPd] = useState<{ id: string; age: string; sex: string; phone: string; err: string; busy: boolean } | null>(null);
 
   // Login form
   const [email, setEmail] = useState('');
@@ -187,6 +215,7 @@ export default function LoginPage() {
   function afterLogin() {
     const { approvalStatus, user: u } = useAuthStore.getState();
     const role = u?.role;
+    if (role === 'patient') { void askPatientDetails(); return; }
     // Patients, pharmacies and labs have their own home (a pending pharmacy or
     // lab can finish setting up there while it waits for approval).
     if (isPortalRole(role)) { navigate(safeNext(params.get('next'), role) ?? portalHome(role)); return; }
@@ -230,15 +259,12 @@ export default function LoginPage() {
           result = await loginWithGoogle(accessToken, geoPos ?? undefined);
         } else { throw firstErr; }
       }
-      if (result.isNewUser && signInAs === 'patient') {
-        // A new patient: the account is made from their Google name and email — no form, no code.
-        const r = await api.post<Parameters<typeof portalSignIn>[0]>('/portal/google-signup', { accessToken, refCode: pendingRef(), refSource: pendingRefSource() });
-        clearRef();
-        portalSignIn(r);
-        afterLogin();
+      if (result.isNewUser && joinAs === 'patient') {
+        await googlePatient(accessToken);
+      } else if (result.isNewUser && joinAs === 'solo') {
+        googleDoctor(result.googleEmail, result.googleName);
       } else if (result.isNewUser) {
-        setGoogleNewUser({ email: result.googleEmail, name: result.googleName });
-        setGRegForm(f => ({ ...f, name: result.googleName }));
+        setGooglePick({ token: accessToken, email: result.googleEmail, name: result.googleName });
       } else {
         afterLogin();
       }
@@ -247,6 +273,57 @@ export default function LoginPage() {
     } finally {
       setGoogleLoading(false);
     }
+  }
+
+  // A new patient: the account is made from their Google name and email — no form, no code.
+  async function googlePatient(accessToken: string) {
+    const r = await api.post<Parameters<typeof portalSignIn>[0]>('/portal/google-signup', { accessToken, refCode: pendingRef(), refSource: pendingRefSource() });
+    clearRef();
+    portalSignIn(r);
+    afterLogin();
+  }
+  // A new doctor: the full doctor registration, with the name and email from Google filled in (editable).
+  function googleDoctor(email: string, name: string) {
+    navigate('/register', { state: { googleName: name, googleEmail: email } });
+  }
+
+  function goPatientHome() { navigate(safeNext(params.get('next'), 'patient') ?? portalHome('patient')); }
+  // The doctor needs the patient's age, sex and mobile: ask for whatever is missing, once.
+  async function askPatientDetails() {
+    try {
+      const m = await portalApi.me();
+      const me = (m.profiles ?? []).find(p => p.relation === 'self');
+      const phone = (me?.phone || m.account.phone || '').replace(/\D/g, '').slice(-10);
+      if (me && (me.age == null || !me.sex || phone.length !== 10)) {
+        setPd({ id: me.id, age: me.age != null ? String(me.age) : '', sex: me.sex ?? '', phone, err: '', busy: false });
+        return;
+      }
+    } catch { /* let them in; their profile page can be completed later */ }
+    goPatientHome();
+  }
+  async function savePatientDetails() {
+    if (!pd) return;
+    const age = Number(pd.age);
+    if (!pd.age || !Number.isInteger(age) || age < 0 || age > 120) { setPd({ ...pd, err: 'Enter your age in years' }); return; }
+    if (!pd.sex) { setPd({ ...pd, err: 'Choose male, female or other' }); return; }
+    if (pd.phone.length !== 10) { setPd({ ...pd, err: 'Enter your 10-digit mobile number' }); return; }
+    setPd({ ...pd, busy: true, err: '' });
+    try {
+      await portalApi.updateProfile(pd.id, { age, sex: pd.sex as 'M' | 'F' | 'Other', phone: pd.phone });
+      setPd(null);
+      goPatientHome();
+    } catch (err) { setPd(x => x && { ...x, busy: false, err: err instanceof Error ? err.message : 'Could not save — try again' }); }
+  }
+  // New Google user said who they are.
+  async function pickGoogleRole(key: SignInAs) {
+    const g = googlePick; if (!g) return;
+    setGooglePick(null); setError('');
+    if (key === 'patient') {
+      setGoogleLoading(true);
+      try { await googlePatient(g.token); } catch (err) { setError(err instanceof Error ? err.message : 'backend'); } finally { setGoogleLoading(false); }
+    } else if (key === 'solo') googleDoctor(g.email, g.name);
+    // Hospital, pharmacy, lab: their form, with the name and email from Google already filled in.
+    else navigate(SIGN_IN_AS.find(x => x.key === key)!.register, { state: { googleName: g.name, googleEmail: g.email } });
   }
 
   function validateGReg() {
@@ -308,11 +385,11 @@ export default function LoginPage() {
   const nextParam = params.get('next');
   // Sent here from a patient page (e.g. "Phone consult" on a doctor's page): a patient-only
   // sign-in — no role chooser, no demo — and they come straight back to what they were doing.
-  const [showRoles, setShowRoles] = useState(false);
-  const patientFlow = !showRoles && signInAs === 'patient' && params.get('as') === 'patient' && !!nextParam && nextParam.startsWith('/patient/');
+  const patientFlow = joinAs === 'patient' && !!nextParam && (nextParam.startsWith('/patient/') || nextParam.startsWith('/dr/'));
+  const bookingNext = patientFlow && nextParam!.startsWith('/dr/');
   const askMode = patientFlow && nextParam!.startsWith('/patient/ask') ? (new URLSearchParams(nextParam!.split('?')[1] ?? '').get('mode') ?? '') : '';
-  const registerPath = nextParam && current.register.startsWith('/signup/') ? `${current.register}?next=${encodeURIComponent(nextParam)}` : current.register;
-  const registerLabel = current.registerLabel;
+  const joinPath = (r: string) => (nextParam && r.startsWith('/signup/') ? `${r}?next=${encodeURIComponent(nextParam)}` : r);
+  const known = joinAs ? SIGN_IN_AS.find(x => x.key === joinAs)! : null;
 
   // ─── Render ────────────────────────────────────────────────────────────────
   return (
@@ -404,71 +481,22 @@ export default function LoginPage() {
 
           {/* ── MAIN CARD ── */}
           <div className="lp-card" style={{ padding: '32px 32px 28px' }}>
-            <h2 style={{ fontSize: 22, fontWeight: 800, color: '#111827', margin: '0 0 4px' }}>{patientFlow ? 'Sign in to continue' : 'Welcome back'}</h2>
-            <p style={{ fontSize: 13, color: patientFlow ? '#4b5563' : '#9ca3af', margin: '0 0 22px', lineHeight: 1.5 }}>
+            <h2 style={{ fontSize: 22, fontWeight: 800, color: '#111827', margin: '0 0 4px' }}>{patientFlow ? 'Sign in to continue' : 'Welcome to Vyasa'}</h2>
+            <p style={{ fontSize: 13, color: '#4b5563', margin: '0 0 22px', lineHeight: 1.5 }}>
               {patientFlow
-                ? `${askMode === 'phone' ? 'Your phone consult request' : askMode === 'video' ? 'Your video consult request' : askMode ? 'Your consult request' : 'Your patient account'} is next. Sign in, or create a free patient account below — you'll come straight back.`
-                : 'Sign in to Vyasa'}
+                ? `${bookingNext ? 'Your booking' : askMode === 'phone' ? 'Your phone consult request' : askMode === 'video' ? 'Your video consult request' : askMode ? 'Your consult request' : 'Your patient account'} is next. Sign in, or create a free patient account below — you'll come straight back.`
+                : 'Sign in with your mobile number or email. New here? Create an account below.'}
             </p>
 
-            {patientFlow && (
-              <button type="button" onClick={() => setShowRoles(true)}
-                style={{ background: 'none', border: 'none', padding: 0, margin: '-12px 0 16px', fontSize: 12, color: '#6b7280', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}>
-                Not a patient? Doctor or staff sign-in
-              </button>
+            {/* New with Google, and the page can't tell who they are: ask once */}
+            {googlePick && (
+              <div style={{ border: '1.5px solid #99f6e4', background: '#f0fdfa', borderRadius: 14, padding: 14, marginBottom: 16 }}>
+                <p style={{ fontSize: 14, fontWeight: 700, color: '#111827', margin: '0 0 2px' }}>Welcome{googlePick.name ? `, ${googlePick.name.split(' ')[0]}` : ''}! Who are you?</p>
+                <p style={{ fontSize: 12, color: '#6b7280', margin: '0 0 10px' }}>We'll set up the right account for you.</p>
+                <JoinChooser onPick={k => { void pickGoogleRole(k); }} />
+                <button type="button" onClick={() => setGooglePick(null)} style={{ marginTop: 10, background: 'none', border: 'none', padding: 0, fontSize: 12, color: '#6b7280', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}>Cancel</button>
+              </div>
             )}
-
-            {/* Portal selector */}
-            {!patientFlow && <>
-            <p style={{ fontSize: 12, fontWeight: 600, color: '#6b7280', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.4px' }}>I want to sign in as</p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 20 }} role="radiogroup" aria-label="Sign in as">
-              {SIGN_IN_AS.map(({ key, Icon, title, desc }) => {
-                const on = signInAs === key;
-                // Hospitals get a full-width tile so teams setting up Vyasa find it at once.
-                if (key === 'hospital') return (
-                  <button
-                    key={key} type="button" role="radio" aria-checked={on}
-                    onClick={() => { setSignInAs(key); setError(''); }}
-                    style={{
-                      gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 12,
-                      border: `2px solid ${on ? '#0d9488' : '#99f6e4'}`, borderRadius: 12, padding: '11px 12px',
-                      background: on ? '#f0fdfa' : 'linear-gradient(90deg, #f0fdfa, #ffffff)',
-                      cursor: 'pointer', textAlign: 'left', transition: 'all 0.15s', minWidth: 0,
-                    }}
-                  >
-                    <span style={{ width: 36, height: 36, borderRadius: 10, background: on ? '#0d9488' : '#ccfbf1', color: on ? 'white' : '#0f766e', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      <Icon size={18} strokeWidth={1.9} />
-                    </span>
-                    <span style={{ minWidth: 0 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 800, color: '#111827', lineHeight: 1.2 }}>
-                        {title}
-                        <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.06em', color: '#0f766e', background: '#ccfbf1', borderRadius: 999, padding: '2px 6px' }}>HMIS</span>
-                      </span>
-                      <span style={{ display: 'block', fontSize: 11, color: '#64748b', marginTop: 3, lineHeight: 1.35 }}>{desc}</span>
-                    </span>
-                  </button>
-                );
-                return (
-                  <button
-                    key={key} type="button" role="radio" aria-checked={on}
-                    onClick={() => { setSignInAs(key); setError(''); }}
-                    style={{
-                      border: `2px solid ${on ? '#0d9488' : '#e5e7eb'}`,
-                      borderRadius: 12, padding: '10px 10px',
-                      background: on ? '#f0fdfa' : 'white',
-                      cursor: 'pointer', textAlign: 'left', transition: 'all 0.15s', minWidth: 0,
-                    }}
-                  >
-                    <div style={{ marginBottom: 4, color: on ? '#0d9488' : '#9ca3af' }}>
-                      <Icon size={18} strokeWidth={1.8} />
-                    </div>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#111827', lineHeight: 1.2 }}>{title}</div>
-                    <div style={{ fontSize: 10.5, color: '#9ca3af', marginTop: 2, lineHeight: 1.3 }}>{desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-            </>}
 
             {/* Errors */}
             {error === 'backend' && (
@@ -491,22 +519,22 @@ export default function LoginPage() {
               </div>
             )}
 
-            {/* Patients: email & password, or the MRN from their hospital card */}
-            {signInAs === 'patient' && (
+            {/* Mobile or email with password — or, for patients, the MRN on their hospital card */}
+            {(joinAs === null || joinAs === 'patient') && (
               <div role="tablist" aria-label="Sign in with" style={{ display: 'flex', gap: 4, background: '#f1f5f9', borderRadius: 10, padding: 3, marginBottom: 14 }}>
-                {([['email', 'Email & password'], ['mrn', 'MRN number']] as const).map(([k, l]) => (
+                {([['email', 'Mobile or email'], ['mrn', 'Hospital card (MRN)']] as const).map(([k, l]) => (
                   <button key={k} type="button" role="tab" aria-selected={(k === 'mrn') === mrnMode} onClick={() => { setMrnMode(k === 'mrn'); setError(''); }}
                     style={{ flex: 1, border: 'none', borderRadius: 8, padding: '8px 6px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
                       background: (k === 'mrn') === mrnMode ? 'white' : 'transparent', color: (k === 'mrn') === mrnMode ? '#0f172a' : '#64748b', boxShadow: (k === 'mrn') === mrnMode ? '0 1px 3px rgba(0,0,0,0.08)' : 'none' }}>{l}</button>
                 ))}
               </div>
             )}
-            {signInAs === 'patient' && mrnMode ? <MrnLogin onDone={afterLogin} /> : (
+            {mrnMode ? <MrnLogin onDone={afterLogin} /> : (
             <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <Field
-                label={staffSide || signInAs === 'patient' ? 'Email or mobile number' : 'Email'}
+                label="Mobile number or email"
                 value={email} onChange={setEmail}
-                placeholder={current.placeholder}
+                placeholder="98300 12345 or you@gmail.com"
                 required autoComplete="username"
               />
               <div>
@@ -546,7 +574,7 @@ export default function LoginPage() {
             </form>
             )}
 
-            {(staffSide || (signInAs === 'patient' && !mrnMode)) && <>
+            {!mrnMode && <>
             {/* Divider */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '16px 0' }}>
               <div style={{ flex: 1, height: 1, background: '#f3f4f6' }} />
@@ -572,37 +600,40 @@ export default function LoginPage() {
             </>}
           </div>
 
-          {/* ── NEW TO VYASA ── */}
-          <div className="lp-card" style={{ marginTop: 12, padding: '18px 22px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '1 1 150px', minWidth: 0 }}>
-              <div style={{ width: 38, height: 38, borderRadius: '50%', background: '#f0fdfa', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0d9488', flexShrink: 0 }}>
-                <UserCircle size={20} strokeWidth={1.8} />
+          {/* ── NEW TO VYASA ── straight to the right form when the page knows who they are, else ask once */}
+          <div className="lp-card" style={{ marginTop: 12, padding: '18px 22px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '1 1 150px', minWidth: 0 }}>
+                <div style={{ width: 38, height: 38, borderRadius: '50%', background: '#f0fdfa', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0d9488', flexShrink: 0 }}>
+                  <UserCircle size={20} strokeWidth={1.8} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>{patientFlow ? 'First time here?' : 'New to Vyasa?'}</div>
+                  <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 1 }}>{patientFlow ? 'Create a free patient account — takes a minute.' : 'Patients, doctors, hospitals, pharmacies and labs.'}</div>
+                </div>
               </div>
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>{patientFlow ? 'First time here?' : 'New to Vyasa?'}</div>
-                <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 1 }}>{patientFlow ? 'Create a free patient account — takes a minute.' : 'Get started in minutes.'}</div>
-              </div>
+              {known ? (
+                <Link to={joinPath(known.register)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0d9488', color: 'white', borderRadius: 10, padding: '9px 16px', fontSize: 13, fontWeight: 700, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0, boxShadow: '0 2px 8px rgba(13,148,136,0.3)' }}>
+                  {known.registerLabel} <ChevronRight size={14} />
+                </Link>
+              ) : (
+                <button type="button" onClick={() => setChooseJoin(v => !v)} aria-expanded={chooseJoin}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0d9488', color: 'white', border: 'none', borderRadius: 10, padding: '9px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0, boxShadow: '0 2px 8px rgba(13,148,136,0.3)' }}>
+                  Create account <ChevronRight size={14} style={{ transform: chooseJoin ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s' }} />
+                </button>
+              )}
             </div>
-            <Link
-              to={registerPath}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0d9488', color: 'white', borderRadius: 10, padding: '9px 16px', fontSize: 13, fontWeight: 700, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0, boxShadow: '0 2px 8px rgba(13,148,136,0.3)' }}
-            >
-              {registerLabel} <ChevronRight size={14} />
-            </Link>
+            {!known && chooseJoin && (
+              <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #f3f4f6' }}>
+                <p style={{ fontSize: 13, fontWeight: 700, color: '#111827', margin: '0 0 10px' }}>I am a…</p>
+                <JoinChooser onPick={k => navigate(joinPath(SIGN_IN_AS.find(x => x.key === k)!.register))} />
+              </div>
+            )}
           </div>
-          {signInAs === 'solo' && (
-            <Link to="/org-register" className="lp-card" style={{ marginTop: 10, padding: '14px 22px', display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', border: '1.5px solid #99f6e4' }}>
-              <span style={{ width: 38, height: 38, borderRadius: '50%', background: '#ccfbf1', color: '#0f766e', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Building2 size={18} strokeWidth={1.9} /></span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: '#111827' }}>Setting up a hospital or clinic?</span>
-                <span style={{ display: 'block', fontSize: 12, color: '#64748b', marginTop: 1 }}>OPD, admissions, beds, nursing, pharmacy, lab and billing for your whole team.</span>
-              </span>
-              <span style={{ fontSize: 13, fontWeight: 700, color: '#0d9488', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 2 }}>Register <ChevronRight size={14} /></span>
-            </Link>
-          )}
-          {signInAs === 'hospital' && (
+          {!patientFlow && (
             <div style={{ marginTop: 8, padding: '0 6px', fontSize: 12, color: '#6b7280', lineHeight: 1.6 }}>
-              Doctor, nurse, reception, pharmacist or lab staff? Sign in with the email or phone your hospital added you with, or ask them for an invite link.
+              Hospital or clinic staff? Sign in with the mobile or email your hospital added you with, or ask them for an invite link.
             </div>
           )}
 
@@ -656,6 +687,36 @@ export default function LoginPage() {
           </p>
         </div>
       </div>
+
+      {/* ── A patient's missing details: age, sex, mobile ── */}
+      {pd && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(15,32,64,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div role="dialog" aria-label="A few details for the doctor" style={{ background: 'white', borderRadius: 20, boxShadow: '0 24px 80px rgba(15,32,64,0.3)', width: '100%', maxWidth: 420, padding: '24px 22px', fontFamily: "'Inter', sans-serif" }}>
+            <h3 style={{ fontSize: 18, fontWeight: 800, color: '#111827', margin: '0 0 4px' }}>A few details for the doctor</h3>
+            <p style={{ fontSize: 13, color: '#4b5563', margin: '0 0 18px', lineHeight: 1.5 }}>
+              {bookingNext ? 'Then you can confirm your booking.' : patientFlow ? 'Then your consult request goes to the doctor.' : 'Asked once — you can change them later in your profile.'}
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <Field label="Age (years)" value={pd.age} onChange={v => setPd({ ...pd, age: v.replace(/\D/g, '').slice(0, 3), err: '' })} placeholder="e.g. 62" />
+              <div>
+                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Gender</label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }} role="radiogroup" aria-label="Gender">
+                  {([['M', 'Male'], ['F', 'Female'], ['Other', 'Other']] as const).map(([k, l]) => (
+                    <button key={k} type="button" role="radio" aria-checked={pd.sex === k} onClick={() => setPd({ ...pd, sex: k, err: '' })}
+                      style={{ border: `2px solid ${pd.sex === k ? '#0d9488' : '#e5e7eb'}`, background: pd.sex === k ? '#f0fdfa' : 'white', borderRadius: 10, padding: '10px 6px', fontSize: 14, fontWeight: 600, color: '#111827', cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>
+                  ))}
+                </div>
+              </div>
+              <Field label="Mobile number" value={pd.phone} onChange={v => setPd({ ...pd, phone: v.replace(/\D/g, '').slice(-10), err: '' })} placeholder="10-digit mobile" autoComplete="tel" />
+              {pd.err && <p style={{ fontSize: 13, color: '#dc2626', margin: 0, fontWeight: 600 }}>{pd.err}</p>}
+              <button type="button" onClick={() => { void savePatientDetails(); }} disabled={pd.busy}
+                style={{ width: '100%', background: pd.busy ? '#5eead4' : '#0d9488', color: 'white', border: 'none', borderRadius: 12, padding: '13px', fontSize: 15, fontWeight: 700, cursor: pd.busy ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>
+                {pd.busy ? 'Saving…' : 'Continue →'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Google New-User Modal ── */}
       {googleNewUser && (

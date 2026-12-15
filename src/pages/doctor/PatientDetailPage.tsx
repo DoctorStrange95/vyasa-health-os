@@ -28,6 +28,7 @@ import { MedicationChart } from '@/components/ipd/MedicationChart';
 import { LabChart } from '@/components/ipd/LabChart';
 import { PatientContactLine } from '@/components/patient/PatientProfileEditor';
 import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
+import { bareDoctorName } from '@/lib/portal';
 
 type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments' | 'docs';
 
@@ -826,7 +827,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
               <div className="bg-violet-50 border border-violet-100 rounded-xl px-4 py-3">
                 <SectionLabel>Referral</SectionLabel>
                 <div className="text-sm font-semibold text-violet-900">
-                  {visit.referral.doctorName ? `Dr. ${visit.referral.doctorName}, ` : ''}{visit.referral.specialty}
+                  {visit.referral.doctorName ? `Dr. ${bareDoctorName(visit.referral.doctorName)}, ` : ''}{visit.referral.specialty}
                 </div>
                 {visit.referral.reason && <div className="text-xs text-violet-600 mt-1">{visit.referral.reason}</div>}
                 {visit.referral.urgency && (

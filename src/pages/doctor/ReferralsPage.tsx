@@ -7,6 +7,7 @@ import {
 import { api } from '@/lib/api';
 import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
+import { bareDoctorName } from '@/lib/portal';
 
 /* ── Types ──────────────────────────────────────────────────────────────────── */
 interface DoctorSearch {
@@ -150,7 +151,7 @@ function SendReferralModal({ onClose, onSent }: { onClose: () => void; onSent: (
               <div className="flex items-center gap-3 p-3 bg-teal-50 border border-teal-200 rounded-xl">
                 <DoctorAvatar name={selectedDoctor.name} photo={selectedDoctor.profilePhotoUrl} size={40} />
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-bold text-slate-900">Dr. {selectedDoctor.name}</div>
+                  <div className="text-sm font-bold text-slate-900">Dr. {bareDoctorName(selectedDoctor.name)}</div>
                   <div className="text-xs text-slate-500">{selectedDoctor.specialty}{selectedDoctor.city ? ` · ${selectedDoctor.city}` : ''}</div>
                 </div>
                 <button type="button" onClick={() => { setSelectedDoctor(null); setDoctorQuery(''); }}
@@ -172,7 +173,7 @@ function SendReferralModal({ onClose, onSent }: { onClose: () => void; onSent: (
                         className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-teal-50 transition-colors text-left border-b border-slate-50 last:border-b-0">
                         <DoctorAvatar name={d.name} photo={d.profilePhotoUrl} size={36} />
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-slate-900">Dr. {d.name}</div>
+                          <div className="text-sm font-semibold text-slate-900">Dr. {bareDoctorName(d.name)}</div>
                           <div className="text-xs text-slate-500 truncate">{d.specialty}{d.city ? ` · ${d.city}` : ''}</div>
                         </div>
                       </button>
@@ -285,7 +286,7 @@ function ReferralCard({
         <DoctorAvatar name={otherDoctor} photo={otherPhoto} size={44} />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <span className="text-sm font-bold text-slate-900">Dr. {otherDoctor}</span>
+            <span className="text-sm font-bold text-slate-900">Dr. {bareDoctorName(otherDoctor)}</span>
             <span className="text-xs text-slate-500">{otherSpec}</span>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">

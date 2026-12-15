@@ -140,6 +140,8 @@ export async function onRequestGet({ request, env, params }) {
     }
     if (r.ok) {
       const doctor = await r.json();
+      // Names are stored as "Dr. Chandan Raman"; this page adds "Dr." itself, so keep it once.
+      doctor.name = String(doctor.name ?? '').replace(/^\s*(dr\.?\s+)+/i, '').trim();
       html = injectMeta(html, doctor, `https://app.vyasaa.com/dr/${encodeURIComponent(params.slug)}`);
     }
   } catch {

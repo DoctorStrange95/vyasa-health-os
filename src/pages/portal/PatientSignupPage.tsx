@@ -61,7 +61,9 @@ export default function PatientSignupPage() {
   return (
     <AuthFrame title="Create your patient account"
       signInTo={next ? `/login?as=patient&next=${encodeURIComponent(next)}` : '/login?as=patient'}
-      subtitle={next?.startsWith('/patient/ask')
+      subtitle={next?.startsWith('/dr/')
+        ? 'Takes a minute. Then you come straight back to confirm your booking.'
+        : next?.startsWith('/patient/ask')
         ? 'Takes a minute. Your consult request goes to the doctor right after.'
         : "Book doctors, keep your family's health records in one place."}>
       {step === 'details' ? (

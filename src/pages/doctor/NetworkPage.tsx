@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Users, Search, Send, Star, MapPin, Loader2, ArrowRightLeft, RefreshCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { bareDoctorName } from '@/lib/portal';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
 
@@ -130,7 +131,7 @@ export default function NetworkPage() {
             <div className="flex items-start gap-3">
               <DoctorAvatar name={doc.name} photo={doc.profilePhotoUrl} />
               <div className="flex-1 min-w-0">
-                <div className="text-sm font-bold text-slate-900 truncate">Dr. {doc.name}</div>
+                <div className="text-sm font-bold text-slate-900 truncate">Dr. {bareDoctorName(doc.name)}</div>
                 <div className="text-xs text-teal-600 font-medium truncate">{doc.specialty || 'Medical Professional'}</div>
                 {doc.qualification && (
                   <div className="text-xs text-slate-400 truncate mt-0.5">{doc.qualification}</div>

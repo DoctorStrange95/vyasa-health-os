@@ -1,15 +1,24 @@
 import { useEffect, useState } from 'react';
 import { PortalBell } from '@/components/portal/PortalBell';
-import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, LogOut, MailCheck } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Eye, EyeOff, Loader2, LogOut, MailCheck } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { portalApi } from '@/lib/portal';
 import { OrdersButton } from '@/components/portal/OrdersButton';
 
 /** Centered card for sign-up and password pages. */
 export function AuthFrame({ title, subtitle, children, wide, signInTo = '/login' }: { title: string; subtitle?: string; children: React.ReactNode; wide?: boolean; signInTo?: string }) {
+  const navigate = useNavigate();
+  const here = useLocation();
   return (
     <div className="min-h-screen bg-[#eef4f7] flex flex-col items-center px-4 py-8">
+      {/* Back: to the screen they came from, else to sign-in (opened straight from a link). */}
+      <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'} -mt-2 mb-2`}>
+        <button type="button" onClick={() => (here.key !== 'default' ? navigate(-1) : navigate(signInTo))}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-teal-700 py-1">
+          <ArrowLeft className="w-4 h-4" /> Back
+        </button>
+      </div>
       <Link to="/login" className="flex items-center gap-2 mb-6">
         <img src="/logo.svg" alt="" className="w-8 h-8 rounded-lg" />
         <span className="text-lg font-extrabold text-slate-900">Vyasa</span>

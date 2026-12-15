@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { bareDoctorName } from '@/lib/portal';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { bareDoctorName, bookingApi, portalApi, RELATION_LABEL, type PatientProfile } from '@/lib/portal';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   CheckCircle, Clock, MapPin, Phone, Mail, Globe,
@@ -24,7 +24,7 @@ interface DoctorProfile {
   gbpUrl: string; yearsExperience: number; consultationFee: number | null;
   profileSlug: string; profilePhotoUrl: string;
   education: string; services: string; awards: string;
-  advancePayment?: boolean; advanceAmount?: number | null; paymentQrUrl?: string;
+  advancePayment?: boolean; advanceAmount?: number | null; paymentQrUrl?: string; upiId?: string;
   /** Takes phone / video consult requests. */
   remotePhone?: boolean; remoteVideo?: boolean;
   teleFee?: number | null;
@@ -231,6 +231,15 @@ function TimeDrumPicker({ slots, date, error, onBack, onSelect }: {
   );
 }
 
+/** A booking chosen while signed out, kept across sign-in (this tab only). */
+const PENDING_BOOKING = 'vyasa.pendingBooking';
+function readPendingBooking(slug: string | undefined): { clinicId: string | null; type: 'offline' | 'phone' | 'video'; date: string; time: string } | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(PENDING_BOOKING) ?? 'null');
+    return v && v.slug === slug && v.date && v.time ? v : null;
+  } catch { return null; }
+}
+
 export default function DoctorPublicPage() {
   const { slug } = useParams<{ slug: string }>();
   // Arrived from the QR on this doctor's prescription (or their shared link with ?r=CODE):
@@ -260,6 +269,30 @@ export default function DoctorPublicPage() {
   const [slotError, setSlotError] = useState('');
   const authUser = useAuthStore(st => st.user);
   const signedInPatient = authUser?.role === 'patient' ? authUser.name : '';
+  const navigate = useNavigate();
+  // A patient books from their account: who the visit is for (them or a family member).
+  const [people, setPeople] = useState<PatientProfile[]>([]);
+  const [whoId, setWhoId] = useState('');
+  useEffect(() => {
+    if (!signedInPatient) return;
+    let alive = true;
+    portalApi.me().then(m => {
+      if (!alive) return;
+      const ps = m.profiles ?? [];
+      setPeople(ps);
+      setWhoId(id => id || (ps.find(p => p.relation === 'self') ?? ps[0])?.id || '');
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [signedInPatient]);
+
+  // Signed out at "Your details": remember the choices, sign in or create an account,
+  // and come straight back here to confirm.
+  function signInToBook() {
+    try {
+      sessionStorage.setItem(PENDING_BOOKING, JSON.stringify({ slug, clinicId: selectedClinic?.id ?? null, type: consultationType, date: selectedDate, time: selectedTime }));
+    } catch { /* private mode: they pick the time again */ }
+    navigate(`/login?as=patient&next=${encodeURIComponent(`/dr/${slug}?resume=1`)}`);
+  }
 
   function fetchSlots(clinicId?: string) {
     setLoadingSlots(true);
@@ -280,6 +313,14 @@ export default function DoctorPublicPage() {
         setDoctor(data);
         document.title = `Dr. ${data.name} — Book Appointment | Vyasa Integrated Healthcare`;
         if (data.acceptingPatients) {
+          // Back from signing in to book: the clinic, kind of visit, day and time they had chosen.
+          const saved = readPendingBooking(slug);
+          if (saved && params.get('resume')) {
+            const c = (data.clinics ?? []).find(x => x.id === saved.clinicId) ?? null;
+            setSelectedClinic(c); setConsultationType(saved.type); setSelectedDate(saved.date); setSelectedTime(saved.time);
+            setStep('details');
+            return fetchSlots(c?.id ?? undefined);
+          }
           // Chambers a patient can book: those with a weekly schedule set.
           const bookable = (data.clinics ?? []).filter(c => c.hasSchedule);
           // Came from a hospital's / clinic's booking page: book at that one.
@@ -327,7 +368,7 @@ export default function DoctorPublicPage() {
     return !Object.keys(e).length;
   }
 
-  const advanceDue = Boolean(doctor?.advancePayment && doctor?.advanceAmount && doctor?.paymentQrUrl);
+  const advanceDue = Boolean(doctor?.advancePayment && doctor?.advanceAmount && (doctor?.paymentQrUrl || doctor?.upiId));
   // Online booking is only real when at least one clinic has a published schedule
   const bookingOpen = Boolean(doctor?.acceptingPatients && (doctor?.clinics ?? []).some(c => c.hasSchedule));
   // No clinic hours yet, but takes phone / video consults: offer that instead.
@@ -338,6 +379,11 @@ export default function DoctorPublicPage() {
   // From the details form: go to payment step if the doctor requires an advance,
   // otherwise submit the booking directly.
   function handleDetailsNext() {
+    if (signedInPatient) {
+      if (!whoId) { setSlotError('Choose who the visit is for'); return; }
+      if (advanceDue) setStep('payment'); else handleSubmit();
+      return;
+    }
     if (!validate()) return;
     if (advanceDue) setStep('payment');
     else handleSubmit();
@@ -345,6 +391,22 @@ export default function DoctorPublicPage() {
 
   async function handleSubmit() {
     setSubmitting(true); setSlotError('');
+    if (signedInPatient) {
+      // From the patient's account: the visit, prescription and reports come back to their records.
+      const who = people.find(p => p.id === whoId);
+      try {
+        await bookingApi.book({ doctorSlug: slug ?? '', clinicId: selectedClinic?.id, profileId: whoId, date: selectedDate, time: selectedTime,
+          reason: [form.reason.trim(), advanceDue ? `Advance ₹${doctor?.advanceAmount} paid by UPI — please check` : ''].filter(Boolean).join(' · '), consultationType });
+        setForm(f => ({ ...f, name: who?.name ?? f.name, phone: who?.phone ?? f.phone }));
+        try { sessionStorage.removeItem(PENDING_BOOKING); } catch { /* ignore */ }
+        setStep('done');
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Booking failed — please try again.';
+        setSlotError(msg);
+        if (/just booked|choose another/i.test(msg)) { setStep('select-time'); fetchSlots(selectedClinic?.id); }
+      } finally { setSubmitting(false); }
+      return;
+    }
     try {
       const res = await fetch(`${API_BASE}/public/doctor/${slug}/book`, {
         method: 'POST',
@@ -608,10 +670,9 @@ export default function DoctorPublicPage() {
               {/* Signed in as a patient: book from the account, so the visit,
                   prescription and reports come back to it. */}
               {signedInPatient && step !== 'done' && (
-                <Link to={`/patient/book?doctor=${encodeURIComponent(slug ?? '')}`}
-                  style={{ display: 'block', background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 12, padding: '10px 12px', marginBottom: 14, color: '#115e59', fontSize: 13, textDecoration: 'none' }}>
-                  <b>Signed in as {signedInPatient}</b> — book from your Vyasa account to keep the prescription and reports with your family's records →
-                </Link>
+                <div style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 12, padding: '10px 12px', marginBottom: 14, color: '#115e59', fontSize: 13 }}>
+                  <b>Signed in as {signedInPatient}</b> — the prescription and reports from this visit come to your Vyasa account.
+                </div>
               )}
               {/* STEP 0 — Pick Clinic (only when the doctor has multiple chambers) */}
               {step === 'select-clinic' && (
@@ -799,7 +860,64 @@ export default function DoctorPublicPage() {
               )}
 
               {/* STEP 3 — Details */}
-              {step === 'details' && (
+              {/* Your details — signed out: an account first (they come straight back here) */}
+              {step === 'details' && !authUser && (
+                <div style={{ textAlign: 'center', padding: '6px 0 2px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, textAlign: 'left' }}>
+                    <button onClick={() => setStep('select-time')} aria-label="Back" style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '6px 9px', cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#64748b' }}>
+                      <ChevronLeft style={{ width: 16, height: 16 }} />
+                    </button>
+                    <div>
+                      <h3 style={{ fontSize: 15, fontWeight: 700, color: '#1e293b', margin: 0 }}>Confirm your booking</h3>
+                      <p style={{ fontSize: 12, color: TEAL, margin: '2px 0 0', fontWeight: 600 }}>{fmtDayLabel(selectedDate)} · {fmtTime12(selectedTime)}{consultationType === 'phone' ? ' · Phone' : consultationType === 'video' ? ' · Video' : ''}</p>
+                    </div>
+                  </div>
+                  <p style={{ fontSize: 14, color: '#334155', margin: '0 0 6px', fontWeight: 600 }}>Sign in or create a free Vyasa account to confirm.</p>
+                  <p style={{ fontSize: 12.5, color: '#64748b', margin: '0 0 16px', lineHeight: 1.6 }}>It takes a minute. Your time is kept, and your prescription and reports will come to your account.</p>
+                  <button type="button" onClick={signInToBook}
+                    style={{ width: '100%', background: `linear-gradient(135deg, ${TEAL}, #0891b2)`, color: 'white', border: 'none', borderRadius: 14, padding: '14px', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', boxShadow: '0 4px 16px rgba(13,148,136,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                    Continue to sign in <ChevronRight style={{ width: 18, height: 18 }} />
+                  </button>
+                </div>
+              )}
+
+              {/* Your details — a patient: who the visit is for, from their account */}
+              {step === 'details' && signedInPatient && (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+                    <button onClick={() => setStep('select-time')} aria-label="Back" style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '6px 9px', cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#64748b' }}>
+                      <ChevronLeft style={{ width: 16, height: 16 }} />
+                    </button>
+                    <div>
+                      <h3 style={{ fontSize: 15, fontWeight: 700, color: '#1e293b', margin: 0 }}>Who is this visit for?</h3>
+                      <p style={{ fontSize: 12, color: TEAL, margin: '2px 0 0', fontWeight: 600 }}>{fmtDayLabel(selectedDate)} · {fmtTime12(selectedTime)}{consultationType === 'phone' ? ' · Phone' : consultationType === 'video' ? ' · Video' : ''}</p>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }} role="radiogroup" aria-label="Who is this visit for?">
+                    {people.map(p => (
+                      <button key={p.id} type="button" role="radio" aria-checked={whoId === p.id} onClick={() => { setWhoId(p.id); setSlotError(''); }}
+                        style={{ textAlign: 'left', padding: '12px 14px', borderRadius: 12, border: `2px solid ${whoId === p.id ? TEAL : '#e2e8f0'}`, background: whoId === p.id ? '#f0fdfa' : 'white', cursor: 'pointer', fontFamily: 'inherit' }}>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: '#0f2040' }}>{p.name}{p.relation === 'self' ? ' (me)' : ''}</div>
+                        <div style={{ fontSize: 12, color: '#64748b' }}>{[p.relation !== 'self' ? RELATION_LABEL[p.relation] : '', p.age != null ? `${p.age} yrs` : '', p.sex === 'M' ? 'Male' : p.sex === 'F' ? 'Female' : p.sex].filter(Boolean).join(' · ')}</div>
+                      </button>
+                    ))}
+                    {!people.length && <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Loading your family…</p>}
+                    <Link to="/patient/records" style={{ fontSize: 12, color: TEAL, fontWeight: 600 }}>+ Add a family member</Link>
+                  </div>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.7px' }}>Reason for visit</label>
+                  <input value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} placeholder="e.g. Fever"
+                    style={{ width: '100%', border: '1.5px solid #e2e8f0', borderRadius: 12, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', marginBottom: 14 }} />
+                  {slotError && <p style={{ color: '#EF4444', fontSize: 12, margin: '0 0 10px' }}>{slotError}</p>}
+                  <button onClick={handleDetailsNext} disabled={submitting || !whoId}
+                    style={{ width: '100%', background: submitting ? '#94a3b8' : `linear-gradient(135deg, ${TEAL}, #0891b2)`, color: 'white', border: 'none', borderRadius: 14, padding: '14px', fontSize: 15, fontWeight: 700, cursor: submitting ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontFamily: 'inherit', boxShadow: submitting ? 'none' : '0 4px 16px rgba(13,148,136,0.3)' }}>
+                    {submitting ? <Loader2 style={{ width: 18, height: 18, animation: 'spin 1s linear infinite' }} /> : <ChevronRight style={{ width: 18, height: 18 }} />}
+                    {submitting ? 'Booking…' : advanceDue ? `Continue to Payment (₹${doctor.advanceAmount})` : 'Confirm Appointment'}
+                  </button>
+                </div>
+              )}
+
+              {/* Your details — doctor or staff booking for someone: the full form */}
+              {step === 'details' && authUser && !signedInPatient && (
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                     <button onClick={() => setStep('select-time')} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '6px 9px', cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#64748b' }}>
@@ -891,11 +1009,20 @@ export default function DoctorPublicPage() {
                   <div style={{ textAlign: 'center', background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: 16, padding: '20px 16px', marginBottom: 14 }}>
                     <p style={{ fontSize: 13, color: '#475569', margin: '0 0 4px' }}>Dr. {doctor.name} requires an advance of</p>
                     <p style={{ fontSize: 28, fontWeight: 900, color: '#0f2040', margin: '0 0 14px' }}>₹{doctor.advanceAmount}</p>
+                    {doctor.upiId && (
+                      <>
+                        <a href={`upi://pay?pa=${encodeURIComponent(doctor.upiId)}&pn=${encodeURIComponent(`Dr ${doctor.name}`)}&am=${doctor.advanceAmount}&cu=INR&tn=${encodeURIComponent('Booking advance')}`}
+                          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#0f2040', color: 'white', borderRadius: 12, padding: '12px 22px', fontSize: 15, fontWeight: 700, textDecoration: 'none', marginBottom: 8 }}>
+                          Pay ₹{doctor.advanceAmount} by UPI
+                        </a>
+                        <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px' }}>Opens GPay / PhonePe / Paytm · UPI ID <b style={{ fontFamily: 'monospace' }}>{doctor.upiId}</b></p>
+                      </>
+                    )}
                     {doctor.paymentQrUrl && (
                       <img src={doctor.paymentQrUrl} alt="Scan to pay via UPI"
                         style={{ width: 200, height: 200, objectFit: 'contain', background: 'white', borderRadius: 12, border: '1px solid #e2e8f0', padding: 8 }} />
                     )}
-                    <p style={{ fontSize: 12, color: '#64748b', margin: '12px 0 0' }}>Scan with any UPI app — GPay, PhonePe, Paytm</p>
+                    {doctor.paymentQrUrl && <p style={{ fontSize: 12, color: '#64748b', margin: '12px 0 0' }}>{doctor.upiId ? 'Or scan' : 'Scan'} with any UPI app — GPay, PhonePe, Paytm</p>}
                   </div>
 
                   <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', fontSize: 12, color: '#92400E', marginBottom: 14, lineHeight: 1.6 }}>

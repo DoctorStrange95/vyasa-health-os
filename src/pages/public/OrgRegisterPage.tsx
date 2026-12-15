@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { Building2, ChevronRight, ChevronLeft, CheckCircle2, Loader2, Eye, EyeOff, Mail } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -24,7 +24,10 @@ export default function OrgRegisterPage() {
 
   const [orgType, setOrgType] = useState<OrgType | ''>('');
   const [org, setOrg] = useState({ name: '', address: '', city: '', state: '', pincode: '', phone: '', email: '', gstin: '' });
-  const [admin, setAdmin] = useState({ name: '', email: '', phone: '', specialty: '', password: '', confirm: '' });
+  // Came from "Continue with Google" with no account yet: their name and email are filled in.
+  const here = useLocation();
+  const fromGoogle = (here.state ?? {}) as { googleName?: string; googleEmail?: string };
+  const [admin, setAdmin] = useState({ name: fromGoogle.googleName ?? '', email: fromGoogle.googleEmail ?? '', phone: '', specialty: '', password: '', confirm: '' });
 
   const stepIndex = STEPS.indexOf(step);
 
@@ -76,6 +79,15 @@ export default function OrgRegisterPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-teal-50/30 flex items-center justify-center p-4">
       <div className="w-full max-w-lg">
+
+        {/* Back: a step back in the form; from the first step, to the page they came from */}
+        {step !== 'done' && (
+          <button type="button"
+            onClick={() => { setError(''); if (step === 'admin') setStep('org'); else if (step === 'org') setStep('type'); else if (here.key !== 'default') navigate(-1); else navigate('/login'); }}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-teal-700 py-1 mb-2">
+            <ChevronLeft className="w-4 h-4" /> Back
+          </button>
+        )}
 
         {/* Header */}
         <div className="text-center mb-8">
