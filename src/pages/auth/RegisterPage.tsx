@@ -217,6 +217,8 @@ function DoctorForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () =
         state: form.state,
         city: form.city?.trim(),
         clinicName: form.hospital?.trim(),
+        consultationFee: form.consultationFee.trim() || undefined,
+        onlineFee: form.onlineFee.trim() || undefined,
         role: 'clinic_admin',
         refCode: pendingRef(), refSource: pendingRefSource(),
         regCertificate: certificate ? { name: certificate.name, data: certificate.data } : undefined,
