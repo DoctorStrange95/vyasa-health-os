@@ -46,7 +46,9 @@ export interface PortalAccount { id: number; name: string; email: string; role: 
   passwordSet?: boolean; rejectionReason?: string }
 /** Clinic staff working in the clinic's own pharmacy / lab: who, and whether staff (day-to-day only) or manager (everything). */
 export interface ActingAs { name: string; level: 'manager' | 'staff' }
-export interface PortalMe { account: PortalAccount; profiles?: PatientProfile[]; partner?: PartnerInfo | null; actingAs?: ActingAs | null }
+export interface PortalMe { account: PortalAccount; profiles?: PatientProfile[]; partner?: PartnerInfo | null; actingAs?: ActingAs | null;
+  /** Family members whose records an old prescription link had filed under the account holder, just moved to them. */
+  refiled?: { profileId: string; name: string; isNew: boolean }[] }
 export interface PartnerActivity { who: string; what: string; at: string }
 
 export interface AuthResponse {
@@ -54,6 +56,7 @@ export interface AuthResponse {
   user: { id: number; name: string; email: string; role: string; clinicId: string; approvalStatus?: string };
 }
 
+export const REFILED_KEY = 'vyasa.refiled';
 export const portalApi = {
   sendCode: (email: string, purpose: 'signup' | 'reset') => api.post<{ ok: true }>('/portal/email-code', { email, purpose }),
   /** Sends the invite this visitor came from (if any); the server decides the credit. */
@@ -63,7 +66,11 @@ export const portalApi = {
     return r;
   },
   resetPassword: (email: string, code: string, password: string) => api.post<{ ok: true }>('/portal/reset-password', { email, code, password }),
-  me: () => api.get<PortalMe>('/portal/me'),
+  me: () => api.get<PortalMe>('/portal/me').then(m => {
+    // Records just moved to family members: keep the note until the patient sees it on Health records.
+    if (m.refiled?.length) { try { localStorage.setItem(REFILED_KEY, JSON.stringify(m.refiled)); } catch { /* private mode */ } }
+    return m;
+  }),
   /** Who did what in a clinic's pharmacy / lab — owner / manager only. */
   activity: () => api.get<PartnerActivity[]>('/portal/partner/activity'),
   addProfile: (p: Partial<PatientProfile>) => api.post<PatientProfile>('/portal/profiles', p),
@@ -134,7 +141,7 @@ export interface RecordLab {
   params: { name: string; value: string; unit?: string; ref?: string }[] | null; resultTime: string | null; labName: string; hasReport: boolean;
 }
 export interface RecordDischarge { id: string; profileId: string | null; admitDate: string; dischargeDate: string; finalDiagnosis: string; doc: import('@/lib/dischargeDoc').DischargeDoc }
-export interface PortalRecords { issuers?: Record<string, PrescriptionIssuer>; visits: RecordVisit[]; labs: RecordLab[]; discharges?: RecordDischarge[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string }[] }
+export interface PortalRecords { issuers?: Record<string, PrescriptionIssuer>; visits: RecordVisit[]; labs: RecordLab[]; discharges?: RecordDischarge[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string; name?: string }[] }
 
 // Public doctor directory (same data as vyasaa.com/doctors)
 export interface DirectoryDoctor {
@@ -165,6 +172,9 @@ export const bookingApi = {
   mine: () => api.get<PortalBooking[]>('/portal/bookings'),
   cancel: (id: number) => api.post<{ ok: true }>(`/portal/bookings/${id}/cancel`, {}),
   records: () => api.get<PortalRecords>('/portal/records'),
+  /** "Whose record is this?": move one hospital record to someone in the account, or to a new family member. */
+  setRecordOwner: (patientId: string, to: { profileId: string } | { newName: string; relation: Relation }) =>
+    api.post<{ ok: true; profile: PatientProfile }>(`/portal/records/${encodeURIComponent(patientId)}/owner`, to),
   labReport: (id: string) => api.get<{ reportDataUrl: string }>(`/portal/records/labs/${encodeURIComponent(id)}/report`),
 };
 

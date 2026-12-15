@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, FileText, FlaskConical, Pencil, Plus, UserRound, Printer } from 'lucide-react';
-import { portalApi, type PatientProfile, type RecordDischarge } from '@/lib/portal';
+import { ArrowLeft, FileText, FlaskConical, Pencil, Plus, UserRound, Printer, ArrowRightLeft } from 'lucide-react';
+import { bookingApi, portalApi, REFILED_KEY, RELATION_LABEL, type PatientProfile, type PortalRecords, type RecordDischarge, type Relation } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 import { ProfileModal } from '@/components/portal/ProfileModal';
@@ -27,12 +27,20 @@ export default function PatientRecordsPage() {
   const [editing, setEditing] = useState<PatientProfile | 'new' | null>(null);
   const { data, error: recError, reload } = useRecords();
 
+  const [refiled, setRefiled] = useState<{ profileId: string; name: string; isNew: boolean }[]>(() => {
+    try { return JSON.parse(localStorage.getItem(REFILED_KEY) ?? '[]'); } catch { return []; }
+  });
   useEffect(() => {
     let alive = true;
-    portalApi.me().then(m => { if (alive) setProfiles(m.profiles ?? []); })
+    portalApi.me().then(m => { if (alive) { setProfiles(m.profiles ?? []); if (m.refiled?.length) setRefiled(m.refiled); } })
       .catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load your account'); });
     return () => { alive = false; };
   }, []);
+  // After a record changes hands: the people in the account and their records again.
+  function reloadAll() {
+    portalApi.me().then(m => setProfiles(m.profiles ?? [])).catch(() => {});
+    reload();
+  }
 
   const list = profiles ?? [];
   const self = list.find(p => p.relation === 'self') ?? list[0];
@@ -93,12 +101,19 @@ export default function PatientRecordsPage() {
         </div>
 
         {error && <p className="text-sm text-red-600">{error}</p>}
+        {refiled.length > 0 && (
+          <p className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">
+            {refiled.map(r => r.name).join(' and ')} {refiled.length === 1 ? 'now has' : 'now have'} {refiled.length === 1 ? 'a' : 'their'} own profile here. Their prescriptions and reports were under {self?.name ?? 'your name'} and have been moved to them.
+            {' '}<button type="button" className="font-semibold underline" onClick={() => { try { localStorage.removeItem(REFILED_KEY); } catch { /* ignore */ } setRefiled([]); }}>OK</button>
+          </p>
+        )}
 
         {/* Profile */}
         {member && (
           <ProfileCard member={member} mrns={mrns} actions={<>
             <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(member)}><Pencil className="w-3.5 h-3.5" /> Edit profile</button>
             <AddHospitalRecord profileId={member.id} name={member.name} onAdded={reload} />
+            {mrns.length > 0 && <WhoseRecord key={member.id} records={mrns} member={member} people={list} onMoved={reloadAll} />}
             {member.relation !== 'self' && <button type="button" className="btn-ghost btn-sm text-red-600" onClick={() => remove(member)}>Remove from account</button>}
           </>} />
         )}
@@ -181,6 +196,80 @@ function AddHospitalRecord({ profileId, name, onAdded }: { profileId: string; na
         <button type="button" className="btn-primary btn-sm" disabled={busy || !mrn || phone.length !== 10} onClick={() => { void add(); }}>Add records</button>
         <button type="button" className="btn-secondary btn-sm" onClick={() => { setOpen(false); setMsg(null); }}>Close</button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Whose record is this?": a hospital record that belongs to someone else in the family
+ * (same mobile number) moves — prescriptions, reports and all — to that person.
+ */
+function WhoseRecord({ records, member, people, onMoved }: {
+  records: PortalRecords['clinics']; member: PatientProfile; people: PatientProfile[]; onMoved: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState<Record<string, string>>({});   // record → profile id, or 'new'
+  const [newName, setNewName] = useState('');
+  const [relation, setRelation] = useState<Relation>('other');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const others = people.filter(p => p.id !== member.id);
+
+  async function move(patientId: string) {
+    const to = pick[patientId];
+    if (!to) return;
+    if (to === 'new' && newName.trim().length < 2) { setMsg({ ok: false, text: 'Enter the full name of the person this record belongs to' }); return; }
+    setBusy(patientId); setMsg(null);
+    try {
+      const r = await bookingApi.setRecordOwner(patientId, to === 'new' ? { newName: newName.trim(), relation } : { profileId: to });
+      setMsg({ ok: true, text: `Moved to ${r.profile.name}. Tap their name above to see it.` });
+      setPick(x => { const y = { ...x }; delete y[patientId]; return y; });
+      setNewName('');
+      onMoved();
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not move the record' }); }
+    finally { setBusy(''); }
+  }
+
+  if (!open) return <button type="button" className="btn-secondary btn-sm" onClick={() => setOpen(true)}><ArrowRightLeft className="w-3.5 h-3.5" /> Whose record is this?</button>;
+  return (
+    <div className="w-full rounded-2xl border border-teal-200 bg-teal-50/50 p-3 space-y-2">
+      <p className="text-sm font-semibold text-slate-800">Hospital records under {member.name.split(' ')[0]}</p>
+      <p className="text-xs text-slate-600">If one of these belongs to someone else in your family, move it to them. Its prescriptions and reports go with it.</p>
+      {records.map(c => (
+        <div key={c.patientId} className="rounded-xl bg-white border border-teal-100 px-3 py-2 space-y-2">
+          <div className="text-sm">
+            <span className="font-semibold text-slate-900">{c.name || 'Name not given'}</span>
+            <span className="text-slate-500">{c.clinicName ? ` · ${c.clinicName}` : ''}{c.mrn ? <> · <b className="font-mono">{c.mrn}</b></> : null}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select className="input !py-1.5 !w-auto text-sm" aria-label={`Who is ${c.name || 'this record'}?`} value={pick[c.patientId] ?? ''}
+              onChange={e => setPick(x => ({ ...x, [c.patientId]: e.target.value }))}>
+              <option value="">Belongs to {member.name.split(' ')[0]}</option>
+              {others.map(p => <option key={p.id} value={p.id}>Move to {p.name}</option>)}
+              <option value="new">Someone not in my account yet…</option>
+            </select>
+            {pick[c.patientId] && (
+              <button type="button" className="btn-primary btn-sm" disabled={!!busy} onClick={() => { void move(c.patientId); }}>
+                {busy === c.patientId ? 'Moving…' : 'Move'}
+              </button>
+            )}
+          </div>
+          {pick[c.patientId] === 'new' && (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block"><span className="text-xs font-semibold text-slate-600">Their full name</span>
+                <input className="input !py-2" value={newName} onChange={e => setNewName(e.target.value.slice(0, 120))} placeholder={c.name || 'Full name'} />
+              </label>
+              <label className="block"><span className="text-xs font-semibold text-slate-600">Related to you as</span>
+                <select className="input !py-2" value={relation} onChange={e => setRelation(e.target.value as Relation)}>
+                  {(Object.keys(RELATION_LABEL) as Relation[]).filter(r => r !== 'self').map(r => <option key={r} value={r}>{RELATION_LABEL[r]}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
+        </div>
+      ))}
+      {msg && <p className={cn('text-sm font-semibold', msg.ok ? 'text-emerald-700' : 'text-red-600')}>{msg.text}</p>}
+      <button type="button" className="btn-secondary btn-sm" onClick={() => { setOpen(false); setMsg(null); }}>Close</button>
     </div>
   );
 }
