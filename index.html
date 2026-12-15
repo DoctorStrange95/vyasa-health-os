@@ -35,6 +35,31 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // White-screen guard. Runs before the app's own files: if the app hasn't started
+      // after 8 seconds (a phone's saved copy of Vyasa is broken, e.g. a file was saved
+      // wrongly during an update), throw that saved copy away and load the fresh version.
+      // At most once every 10 minutes, so a real outage can't cause a reload loop.
+      (function () {
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (window.__vyasaStarted || (root && root.childElementCount)) return;
+          var key = 'vyasa-heal-at';
+          try {
+            if (Date.now() - Number(localStorage.getItem(key) || 0) < 600000) return;
+            localStorage.setItem(key, String(Date.now()));
+          } catch (e) { return; }
+          var jobs = [];
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+            jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+          }
+          if (window.caches && caches.keys) {
+            jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+          }
+          Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+        }, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

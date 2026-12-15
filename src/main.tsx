@@ -75,6 +75,8 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
+// Tell the white-screen guard in index.html that the app started.
+(window as unknown as { __vyasaStarted?: boolean }).__vyasaStarted = true
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
