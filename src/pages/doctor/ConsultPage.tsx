@@ -36,6 +36,7 @@ import { tempMrn, showMrn } from '@/lib/mrn';
 import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
 import { whatsAppWithLink } from '@/lib/patientLink';
 import { PatientProfileEditor } from '@/components/patient/PatientProfileEditor';
+import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -1290,6 +1291,8 @@ export default function ConsultPage() {
           <PreviousVisitsPanel patientId={patientId ?? ''} visits={visits[patientId ?? ''] ?? []} labs={labOrders[patientId ?? ''] ?? []} />
         </SortableItem>
         {/* 1. Vitals */}
+        {/* Readings the patient records at home and shares live (BP, sugar…) */}
+        {patient?.id && <HomeReadingsCard patientId={patient.id} />}
         <Section id="s-vitals" title="Vitals" icon={Activity} filled={filled.vitals}>
           <div className="pt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             {([

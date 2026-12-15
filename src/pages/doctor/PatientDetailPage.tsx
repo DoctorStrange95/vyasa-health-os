@@ -27,6 +27,7 @@ import { canTreat } from '@/lib/ipd';
 import { MedicationChart } from '@/components/ipd/MedicationChart';
 import { LabChart } from '@/components/ipd/LabChart';
 import { PatientContactLine } from '@/components/patient/PatientProfileEditor';
+import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
 
 type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments' | 'docs';
 
@@ -356,6 +357,7 @@ export default function PatientDetailPage() {
 
       {/* Tab content */}
       {tab === 'overview' && <div className="mb-4"><IpdCarePanel patient={patient} /></div>}
+      {tab === 'overview' && <HomeReadingsCard patientId={patient.id} className="mb-4" />}
       {tab === 'overview' && (
         <PatientOverview
           patient={patient}
