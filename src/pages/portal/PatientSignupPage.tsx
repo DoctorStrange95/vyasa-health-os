@@ -59,7 +59,11 @@ export default function PatientSignupPage() {
   }
 
   return (
-    <AuthFrame title="Create your patient account" subtitle="Book doctors, keep your family's health records in one place.">
+    <AuthFrame title="Create your patient account"
+      signInTo={next ? `/login?as=patient&next=${encodeURIComponent(next)}` : '/login?as=patient'}
+      subtitle={next?.startsWith('/patient/ask')
+        ? 'Takes a minute. Your consult request goes to the doctor right after.'
+        : "Book doctors, keep your family's health records in one place."}>
       {step === 'details' ? (
         <form className="space-y-4" onSubmit={sendCode} noValidate>
           <div>

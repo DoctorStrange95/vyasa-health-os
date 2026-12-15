@@ -306,6 +306,11 @@ export default function LoginPage() {
 
   // Register destination depends on who is signing in
   const nextParam = params.get('next');
+  // Sent here from a patient page (e.g. "Phone consult" on a doctor's page): a patient-only
+  // sign-in — no role chooser, no demo — and they come straight back to what they were doing.
+  const [showRoles, setShowRoles] = useState(false);
+  const patientFlow = !showRoles && signInAs === 'patient' && params.get('as') === 'patient' && !!nextParam && nextParam.startsWith('/patient/');
+  const askMode = patientFlow && nextParam!.startsWith('/patient/ask') ? (new URLSearchParams(nextParam!.split('?')[1] ?? '').get('mode') ?? '') : '';
   const registerPath = nextParam && current.register.startsWith('/signup/') ? `${current.register}?next=${encodeURIComponent(nextParam)}` : current.register;
   const registerLabel = current.registerLabel;
 
@@ -399,10 +404,22 @@ export default function LoginPage() {
 
           {/* ── MAIN CARD ── */}
           <div className="lp-card" style={{ padding: '32px 32px 28px' }}>
-            <h2 style={{ fontSize: 22, fontWeight: 800, color: '#111827', margin: '0 0 4px' }}>Welcome back</h2>
-            <p style={{ fontSize: 13, color: '#9ca3af', margin: '0 0 22px' }}>Sign in to Vyasa</p>
+            <h2 style={{ fontSize: 22, fontWeight: 800, color: '#111827', margin: '0 0 4px' }}>{patientFlow ? 'Sign in to continue' : 'Welcome back'}</h2>
+            <p style={{ fontSize: 13, color: patientFlow ? '#4b5563' : '#9ca3af', margin: '0 0 22px', lineHeight: 1.5 }}>
+              {patientFlow
+                ? `${askMode === 'phone' ? 'Your phone consult request' : askMode === 'video' ? 'Your video consult request' : askMode ? 'Your consult request' : 'Your patient account'} is next. Sign in, or create a free patient account below — you'll come straight back.`
+                : 'Sign in to Vyasa'}
+            </p>
+
+            {patientFlow && (
+              <button type="button" onClick={() => setShowRoles(true)}
+                style={{ background: 'none', border: 'none', padding: 0, margin: '-12px 0 16px', fontSize: 12, color: '#6b7280', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}>
+                Not a patient? Doctor or staff sign-in
+              </button>
+            )}
 
             {/* Portal selector */}
+            {!patientFlow && <>
             <p style={{ fontSize: 12, fontWeight: 600, color: '#6b7280', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.4px' }}>I want to sign in as</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 20 }} role="radiogroup" aria-label="Sign in as">
               {SIGN_IN_AS.map(({ key, Icon, title, desc }) => {
@@ -451,6 +468,7 @@ export default function LoginPage() {
                 );
               })}
             </div>
+            </>}
 
             {/* Errors */}
             {error === 'backend' && (
@@ -561,8 +579,8 @@ export default function LoginPage() {
                 <UserCircle size={20} strokeWidth={1.8} />
               </div>
               <div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>New to Vyasa?</div>
-                <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 1 }}>Get started in minutes.</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>{patientFlow ? 'First time here?' : 'New to Vyasa?'}</div>
+                <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 1 }}>{patientFlow ? 'Create a free patient account — takes a minute.' : 'Get started in minutes.'}</div>
               </div>
             </div>
             <Link
@@ -588,7 +606,8 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* ── TRY DEMO ── */}
+          {/* ── TRY DEMO ── (not for a patient on their way to a consult) */}
+          {!patientFlow && (
           <div className="lp-card" style={{ marginTop: 10, padding: '16px 22px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -630,6 +649,7 @@ export default function LoginPage() {
               </div>
             )}
           </div>
+          )}
 
           <p style={{ textAlign: 'center', fontSize: 11, color: '#d1d5db', marginTop: 18 }}>
             Vyasa Integrated Healthcare Pvt. Ltd.

@@ -27,6 +27,7 @@ interface DoctorProfile {
   advancePayment?: boolean; advanceAmount?: number | null; paymentQrUrl?: string;
   /** Takes phone / video consult requests. */
   remotePhone?: boolean; remoteVideo?: boolean;
+  teleFee?: number | null;
   clinicName: string; clinicAddress: string; clinicPhone: string; clinicEmail: string; timings: string;
   clinics: PublicClinic[];
 }
@@ -249,7 +250,7 @@ export default function DoctorPublicPage() {
   const [copied, setCopied] = useState(false);
 
   const [step, setStep] = useState<'select-clinic' | 'select-type' | 'select-date' | 'select-time' | 'details' | 'payment' | 'done'>('select-date');
-  const [consultationType, setConsultationType] = useState<'offline' | 'video'>('offline');
+  const [consultationType, setConsultationType] = useState<'offline' | 'phone' | 'video'>('offline');
   const [selectedClinic, setSelectedClinic] = useState<PublicClinic | null>(null);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
@@ -331,6 +332,8 @@ export default function DoctorPublicPage() {
   const bookingOpen = Boolean(doctor?.acceptingPatients && (doctor?.clinics ?? []).some(c => c.hasSchedule));
   // No clinic hours yet, but takes phone / video consults: offer that instead.
   const remoteOk = Boolean(doctor?.acceptingPatients && (doctor?.remotePhone || doctor?.remoteVideo));
+  // Phone / video consult fee (the doctor's tele fee, else their usual fee).
+  const teleFee = doctor?.teleFee ?? doctor?.consultationFee ?? null;
 
   // From the details form: go to payment step if the doctor requires an advance,
   // otherwise submit the booking directly.
@@ -656,7 +659,7 @@ export default function DoctorPublicPage() {
                 <>
                   <div style={{ marginBottom: 16 }}>
                     <h3 style={{ fontSize: 15, fontWeight: 800, color: '#1e293b', margin: '0 0 4px' }}>How would you like to consult?</h3>
-                    <p style={{ fontSize: 12, color: '#94a3b8', margin: 0 }}>Choose in-clinic or video consultation</p>
+                    <p style={{ fontSize: 12, color: '#94a3b8', margin: 0 }}>Choose {doctor.remotePhone && doctor.remoteVideo ? 'in-clinic, phone or video' : doctor.remotePhone ? 'in-clinic or phone' : doctor.remoteVideo ? 'in-clinic or video' : 'in-clinic'} consultation</p>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
                     {/* In-clinic */}
@@ -672,7 +675,27 @@ export default function DoctorPublicPage() {
                       </div>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
                     </button>
+                    {/* Phone: the doctor calls the patient at the booked time */}
+                    {doctor.remotePhone && (
+                    <button type="button"
+                      onClick={() => { setConsultationType('phone'); setStep('select-date'); }}
+                      style={{ textAlign: 'left', padding: '16px 18px', borderRadius: 16, border: `2px solid ${consultationType === 'phone' ? '#0284c7' : '#e2e8f0'}`, background: consultationType === 'phone' ? '#f0f9ff' : 'white', cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.15s', display: 'flex', alignItems: 'center', gap: 14 }}>
+                      <div style={{ width: 44, height: 44, borderRadius: 12, background: 'linear-gradient(135deg,#f0f9ff,#bae6fd)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <Phone style={{ width: 22, height: 22, color: '#0284c7' }} />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 14, fontWeight: 800, color: '#0f2040', marginBottom: 2 }}>Phone Consultation</div>
+                        <div style={{ fontSize: 12, color: '#64748b' }}>The doctor calls you{teleFee ? ` · ₹${teleFee}` : ''}</div>
+                        <div style={{ marginTop: 5, display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 20, padding: '2px 8px', fontSize: 10, fontWeight: 700, color: '#059669' }}>
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                          No travel needed
+                        </div>
+                      </div>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                    )}
                     {/* Video */}
+                    {doctor.remoteVideo && (
                     <button type="button"
                       onClick={() => { setConsultationType('video'); setStep('select-date'); }}
                       style={{ textAlign: 'left', padding: '16px 18px', borderRadius: 16, border: `2px solid ${consultationType === 'video' ? '#6366f1' : '#e2e8f0'}`, background: consultationType === 'video' ? '#eef2ff' : 'white', cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.15s', display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -681,7 +704,7 @@ export default function DoctorPublicPage() {
                       </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: 14, fontWeight: 800, color: '#0f2040', marginBottom: 2 }}>Video Consultation</div>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>Google Meet · Online{doctor.consultationFee ? ` · ₹${doctor.consultationFee}` : ''}</div>
+                        <div style={{ fontSize: 12, color: '#64748b' }}>Video call · Online{teleFee ? ` · ₹${teleFee}` : ''}</div>
                         <div style={{ marginTop: 5, display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 20, padding: '2px 8px', fontSize: 10, fontWeight: 700, color: '#059669' }}>
                           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                           No travel needed
@@ -689,6 +712,7 @@ export default function DoctorPublicPage() {
                       </div>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
                     </button>
+                    )}
                   </div>
                 </>
               )}
@@ -893,16 +917,22 @@ export default function DoctorPublicPage() {
                     <CheckCircle style={{ width: 40, height: 40, color: '#059669' }} />
                   </div>
                   <h3 style={{ color: '#065F46', fontWeight: 800, fontSize: 20, margin: '0 0 8px' }}>
-                    {consultationType === 'video' ? 'Video Consultation Requested!' : 'Appointment Requested!'}
+                    {consultationType === 'video' ? 'Video Consultation Requested!' : consultationType === 'phone' ? 'Phone Consultation Requested!' : 'Appointment Requested!'}
                   </h3>
                   <p style={{ color: '#047857', fontSize: 13, lineHeight: 1.8, margin: '0 0 12px' }}>
                     Dr. {doctor.name}'s team will call <strong>+91 {form.phone.replace(/\D/g,'').slice(-10)}</strong> to confirm.<br />
                     <strong>{fmtFullDate(selectedDate)}</strong> at <strong>{fmtTime12(selectedTime)}</strong>
                   </p>
+                  {consultationType === 'phone' && (
+                    <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 12, color: '#075985', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Phone style={{ width: 15, height: 15 }} />
+                      The doctor will call you on this number at the booked time. Keep your phone with you.
+                    </div>
+                  )}
                   {consultationType === 'video' && (
                     <div style={{ background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 12, color: '#4338ca', display: 'flex', alignItems: 'center', gap: 8 }}>
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-                      Google Meet link will be shared by the clinic on confirmation.
+                      The video call link will be sent to you when the clinic confirms.
                     </div>
                   )}
                   <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>

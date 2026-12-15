@@ -7,7 +7,7 @@ import { portalApi } from '@/lib/portal';
 import { OrdersButton } from '@/components/portal/OrdersButton';
 
 /** Centered card for sign-up and password pages. */
-export function AuthFrame({ title, subtitle, children, wide }: { title: string; subtitle?: string; children: React.ReactNode; wide?: boolean }) {
+export function AuthFrame({ title, subtitle, children, wide, signInTo = '/login' }: { title: string; subtitle?: string; children: React.ReactNode; wide?: boolean; signInTo?: string }) {
   return (
     <div className="min-h-screen bg-[#eef4f7] flex flex-col items-center px-4 py-8">
       <Link to="/login" className="flex items-center gap-2 mb-6">
@@ -19,7 +19,7 @@ export function AuthFrame({ title, subtitle, children, wide }: { title: string; 
         {subtitle && <p className="text-sm text-slate-500 mt-1">{subtitle}</p>}
         <div className="mt-5">{children}</div>
       </div>
-      <p className="text-xs text-slate-400 mt-6">Already have an account? <Link to="/login" className="text-teal-700 font-semibold">Sign in</Link></p>
+      <p className="text-xs text-slate-400 mt-6">Already have an account? <Link to={signInTo} className="text-teal-700 font-semibold">Sign in</Link></p>
     </div>
   );
 }
