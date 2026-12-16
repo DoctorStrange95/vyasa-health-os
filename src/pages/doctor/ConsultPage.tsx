@@ -1075,7 +1075,7 @@ export default function ConsultPage() {
                 style={{ background: '#0a1628' }}>
                 {patient.name.charAt(0)}
               </div>
-              <div className="min-w-0 flex-auto">
+              <div className="min-w-[5.5rem] flex-auto">
                 <div className="font-semibold text-slate-900 text-sm truncate leading-tight">{patient.name}</div>
                 <div className="text-[11px] text-slate-500 leading-tight truncate">{patientAge}y · {patient.gender} · {showMrn(patient.mrn)}{' · '}
                   {patient.phone
@@ -1089,7 +1089,7 @@ export default function ConsultPage() {
               </button>
               <PatientFilesChip patientId={patient.id} name={patient.name} />
               {isIPD ? (
-                <div className="flex items-center gap-1 bg-blue-50 rounded-lg px-2 py-0.5 flex-shrink-0">
+                <div className="hidden sm:flex items-center gap-1 bg-blue-50 rounded-lg px-2 py-0.5 flex-shrink-0">
                   <BedDouble className="w-3 h-3 text-blue-600" />
                   <span className="text-[11px] font-semibold text-blue-800">{patient.ward || 'Ward'}</span>
                 </div>
