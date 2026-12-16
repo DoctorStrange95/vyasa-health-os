@@ -32,8 +32,9 @@ export function PatientDocsTab({ patient, canBill, openBill = 0 }: { patient: Pa
 
   // The bill opens right here, beside the patient — not on the Billing page.
   const [open, setOpen] = useState<{ bill?: Bill } | null>(null);
-  const [tariffs, setTariffs] = useState<ClinicTariff[]>([]);
-  useEffect(() => { if (open && !tariffs.length) billingApi.tariffs().then(setTariffs).catch(() => {}); }, [open, tariffs.length]);
+  // The bill opens only once the price list is in: charges added before it came were priced ₹0 (bed day, tests).
+  const [tariffs, setTariffs] = useState<ClinicTariff[] | null>(null);
+  useEffect(() => { if (open && !tariffs) billingApi.tariffs().then(setTariffs).catch(() => setTariffs([])); }, [open, tariffs]);
   const running = bills?.find(b => b.status === 'open' || b.status === 'partial');
   // The Bill button at the top of the patient's page: open their running bill (or a new one) here.
   const [handled, setHandled] = useState(0);
@@ -98,7 +99,7 @@ export function PatientDocsTab({ patient, canBill, openBill = 0 }: { patient: Pa
           </ul>
         )}
       </section>
-      {open && <BillEditor key={open.bill?.id ?? patient.id} patient={patient} bill={open.bill} tariffs={tariffs} onClose={() => setOpen(null)} onChanged={onChanged} />}
+      {open && tariffs && <BillEditor key={open.bill?.id ?? patient.id} patient={patient} bill={open.bill} tariffs={tariffs} onClose={() => setOpen(null)} onChanged={onChanged} />}
     </div>
   );
 }
