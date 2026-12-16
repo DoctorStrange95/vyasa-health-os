@@ -58,7 +58,8 @@ export function Topbar({ title, subtitle }: TopbarProps) {
     ? patients.filter(p =>
         p.name.toLowerCase().includes(search.toLowerCase()) ||
         p.mrn.toLowerCase().includes(search.toLowerCase()) ||
-        (p.diagnosis || '').toLowerCase().includes(search.toLowerCase())
+        (p.diagnosis || '').toLowerCase().includes(search.toLowerCase()) ||
+        (search.replace(/\D/g, '').length >= 4 && (p.phone ?? '').replace(/\D/g, '').includes(search.replace(/\D/g, '')))
       ).slice(0, 7)
     : [];
 

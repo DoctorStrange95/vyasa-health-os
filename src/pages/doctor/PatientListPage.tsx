@@ -122,7 +122,8 @@ export default function PatientListPage() {
     const matchSearch =
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       p.mrn.toLowerCase().includes(search.toLowerCase()) ||
-      (p.diagnosis || '').toLowerCase().includes(search.toLowerCase());
+      (p.diagnosis || '').toLowerCase().includes(search.toLowerCase()) ||
+      (search.replace(/\D/g, '').length >= 4 && (p.phone ?? '').replace(/\D/g, '').includes(search.replace(/\D/g, '')));
     const matchFilter = filter === 'all' || p.status === filter;
     const matchClinic = clinicFilter === 'all' || p.clinicId === clinicFilter;
     return matchSearch && matchFilter && matchClinic;
@@ -188,7 +189,7 @@ export default function PatientListPage() {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search by name, MRN, diagnosis…"
+              placeholder="Search by name, MRN, mobile, diagnosis…"
               className="input pl-9"
             />
           </div>
