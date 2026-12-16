@@ -244,7 +244,7 @@ export default function PatientDetailPage() {
     <div>
       {/* Header — actions drop below the name on phones instead of squeezing it */}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 mb-5">
-        <Link to="/app/patients" className="btn-ghost btn-sm mt-0.5">
+        <Link to="/app/patients" className="btn-ghost btn-sm mt-0.5" aria-label="Back to patients">
           <ArrowLeft className="w-4 h-4" />
         </Link>
         <div className="flex-1 min-w-[220px]">
@@ -278,7 +278,7 @@ export default function PatientDetailPage() {
             <Printer className="w-3.5 h-3.5" /> Print
           </button>}
           {patient.status !== 'Deceased' && user?.role !== 'billing' && (
-            <button onClick={() => setShowSchedule(true)} className="btn-secondary btn-sm">
+            <button onClick={() => setShowSchedule(true)} className="btn-secondary btn-sm" aria-label="Schedule a visit">
               <Calendar className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Schedule</span>
             </button>
@@ -288,7 +288,7 @@ export default function PatientDetailPage() {
               <FileText className="w-3.5 h-3.5" /> Consult
             </Link>
           )}
-          <button type="button" onClick={() => { setTab('docs'); setBillNow(n => n + 1); }} className="btn-secondary btn-sm" title="Bill this patient">
+          <button type="button" onClick={() => { setTab('docs'); setBillNow(n => n + 1); }} className="btn-secondary btn-sm" title="Bill this patient" aria-label="Bill this patient">
             <Receipt className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Bill</span>
           </button>
           {/* Desktop: show buttons inline */}
@@ -298,7 +298,7 @@ export default function PatientDetailPage() {
             </Link>
           )}
           {treats && patient.status !== 'Deceased' && (
-            <button onClick={() => setDeathModal(true)} className="btn-sm bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-200 transition-colors hidden sm:flex">
+            <button onClick={() => setDeathModal(true)} aria-label="Record death" title="Record death" className="btn-sm bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-200 transition-colors hidden sm:flex">
               <Skull className="w-3.5 h-3.5" />
             </button>
           )}
@@ -307,7 +307,7 @@ export default function PatientDetailPage() {
           </button>}
           {/* Mobile: 3-dot kebab */}
           <div className="relative sm:hidden">
-            <button onClick={() => setIpdMenuOpen(o => !o)}
+            <button onClick={() => setIpdMenuOpen(o => !o)} aria-label="More actions"
               className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors">
               <MoreVertical className="w-4 h-4" />
             </button>
