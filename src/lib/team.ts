@@ -5,6 +5,10 @@ export type TeamStatus = 'approved' | 'pending' | 'suspended';
 export interface TeamMember {
   id: number; name: string; email: string; phone: string; role: string; status: TeamStatus;
   specialty: string; degrees: string; clinicId: string; clinicName: string;
+  /** e.g. OPD, ICU, Front desk. */
+  department: string;
+  /** The branches they work at. */
+  clinicIds: string[];
   lastSeen: string | null; lastLogin: string | null; joinedAt: string; online: boolean;
   today: { consults: number; rx: number; vitals: number; registered: number; actions: number };
   canManage: boolean;
@@ -17,7 +21,7 @@ export interface TeamSummary {
   appointments: number; waiting: number; inConsult: number; done: number; collected: number; consults: number;
   newPatients: number; bookingsPending: number; online: number; waitingApproval: number; partners: TeamPartner[];
 }
-export interface TeamData { needsClinic: boolean; clinics: { id: string; name: string }[]; members: TeamMember[]; summary: TeamSummary | null }
+export interface TeamData { needsClinic: boolean; clinics: { id: string; name: string; /** has an address, so it shows on the booking page */ listed?: boolean }[]; members: TeamMember[]; summary: TeamSummary | null }
 
 export const teamApi = {
   load: () => api.get<TeamData>('/team'),
@@ -27,7 +31,9 @@ export const teamApi = {
   remove: (id: number) => api.del<{ ok: boolean; freed?: boolean }>(`/team/${id}`),
   /** A one-time sign-in link (14 days) for a team member, to send on WhatsApp. */
   loginLink: (id: number) => api.post<{ url: string; name: string; phone: string }>(`/team/${id}/login-link`, {}),
-  add: (b: { name: string; email: string; phone: string; role: string; clinicId: string; regNo?: string; council?: string }) =>
+  /** Department and the branches someone works at. */
+  details: (id: number, b: { department?: string; clinicIds?: string[] }) => api.patch<{ ok: true; member: TeamMember }>(`/team/${id}/details`, b),
+  add: (b: { name: string; email: string; phone: string; role: string; clinicId: string; clinicIds?: string[]; department?: string; regNo?: string; council?: string }) =>
     api.post<{ id: number; name: string; email: string; tempPassword: string }>('/team', b),
   /** Admin turns on / off how patients reach a doctor (listed, clinic bookings, phone, video). */
   consult: (id: number, c: Partial<TeamConsult>) => api.patch<{ ok: true; consult: TeamConsult }>(`/team/${id}/consult`, c),

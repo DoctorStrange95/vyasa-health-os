@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity, CalendarCheck, Check, Copy, FlaskConical, IndianRupee, KeyRound, Link2, Loader2, MessageCircle, Phone, Pill, Plus,
+  Activity, CalendarCheck, Check, Copy, FlaskConical, IndianRupee, KeyRound, Link2, Loader2, Mail, MapPin, MessageCircle, Pencil, Phone, Pill, Plus,
   Power, Search, Stethoscope, Trash2, UserCheck, UserPlus, Users, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -14,6 +14,16 @@ import { InviteLinkModal } from '@/components/staff/InviteLinkModal';
 import { ClinicBookingLink } from '@/components/admin/ClinicBookingLink';
 
 const ROLE_CHOICES = ['doctor', 'nurse', 'receptionist', 'pharmacist', 'labtech', 'billing'];
+/** What each role does, shown when adding someone. */
+const ROLE_DESC: Record<string, string> = {
+  doctor: 'Sees patients, writes prescriptions', nurse: 'Vitals, medicines, nursing notes',
+  receptionist: 'Registration, appointments, queue', pharmacist: 'Dispenses medicines',
+  labtech: 'Runs tests, enters reports', billing: 'Bills and payments',
+};
+/** Common departments, offered as suggestions (any text works). */
+const DEPARTMENTS = ['OPD', 'IPD / Ward', 'ICU', 'Emergency', 'Front desk', 'Pharmacy', 'Lab', 'Billing', 'Operation theatre'];
+/** "not a real address": accounts added with only a mobile number. */
+const realEmail = (e: string) => !!e && !e.endsWith('.invalid');
 const FILTERS: [string, string][] = [['all', 'Everyone'], ['doctor', 'Doctors'], ['nurse', 'Nurses'], ['receptionist', 'Reception'], ['pharmacist', 'Pharmacy'], ['labtech', 'Lab'], ['off', 'Access off']];
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
@@ -44,6 +54,7 @@ export default function TeamPage() {
   const [secret, setSecret] = useState<{ name: string; email: string; password: string; isNew: boolean } | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<number | null>(null);
+  const [editing, setEditing] = useState<TeamMember | null>(null);
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null);
 
   const load = useCallback(() => {
@@ -69,7 +80,7 @@ export default function TeamPage() {
     const t = q.trim().toLowerCase();
     return members.filter(m => m.status !== 'pending'
       && (filter === 'all' || (filter === 'off' ? m.status === 'suspended' : m.role === filter || (filter === 'doctor' && m.role === 'clinic_admin')))
-      && (!t || [m.name, m.email, m.phone, m.clinicName, ROLE_LABEL[m.role]].some(x => (x ?? '').toLowerCase().includes(t))));
+      && (!t || [m.name, m.email, m.phone, m.clinicName, m.department, ROLE_LABEL[m.role]].some(x => (x ?? '').toLowerCase().includes(t))));
   }, [members, filter, q]);
   // A solo doctor (no clinic set up, nobody added yet) gets the three-step start instead of empty tiles.
   const solo = !!data && (data.needsClinic || (role === 'clinic_admin' && !clinicSetUp && members.length === 0));
@@ -100,12 +111,16 @@ export default function TeamPage() {
       {!solo && role === 'clinic_admin' && !clinicSetUp && data && (
         <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-2">
           <span>Add your clinic's address and timings so patients can find and book it.</span>
-          <Link to="/app/settings?tab=clinics" className="btn-secondary btn-sm">Finish clinic setup</Link>
+          <Link to="/app/clinics" className="btn-secondary btn-sm">Finish clinic setup</Link>
         </div>
       )}
 
-      {/* The clinic's / hospital's own booking page, listing every doctor there. */}
-      {(data?.clinics ?? []).map(c => <ClinicBookingLink key={c.id} clinicId={c.id} name={c.name} />)}
+      {/* The clinic's / hospital's own booking page: one link, every branch and doctor on it. */}
+      {(() => {
+        // Branches with an address show on the booking page; the link opens on the first of them.
+        const listed = (data?.clinics ?? []).filter(c => c.listed !== false);
+        return listed[0] ? <ClinicBookingLink clinicId={listed[0].id} name={listed[0].name} branches={listed.length} /> : null;
+      })()}
 
       {s && (
         <>
@@ -205,23 +220,32 @@ export default function TeamPage() {
                 const noLogin = (m.email ?? '').endsWith('.invalid') && !phone;
                 return (
                   <div key={m.id} className={cn('py-3', off && 'opacity-70')}>
-                  <div className="flex flex-col lg:flex-row lg:items-center gap-3">
-                    <div className="flex items-center gap-3 min-w-0 lg:w-72">
+                  <div className="flex flex-col 2xl:flex-row 2xl:items-center gap-2 2xl:gap-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 flex-1 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0 sm:w-80 flex-none">
                       <Avatar m={m} />
                       <div className="min-w-0">
                         <div className="font-semibold text-slate-900 truncate">{m.name}</div>
                         <div className="text-xs text-slate-500 flex items-center gap-1">
-                          <span className="text-teal-600">{ROLE_ICON[m.role]}</span>{ROLE_LABEL[m.role] ?? m.role}{m.clinicName && (data?.clinics.length ?? 0) > 1 ? ` · ${m.clinicName}` : ''}
+                          <span className="text-teal-600">{ROLE_ICON[m.role]}</span>{ROLE_LABEL[m.role] ?? m.role}{m.department ? ` · ${m.department}` : ''}
                         </div>
+                        {(phone || realEmail(m.email)) && (
+                          <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-2.5 mt-0.5">
+                            {phone && <span className="inline-flex items-center gap-1"><Phone className="w-3 h-3" />{m.phone}</span>}
+                            {realEmail(m.email) && <a href={`mailto:${m.email}`} className="inline-flex items-center gap-1 text-teal-700 hover:underline truncate max-w-[14rem]"><Mail className="w-3 h-3 flex-none" />{m.email}</a>}
+                          </div>
+                        )}
+                        <BranchLine ids={m.clinicIds} clinics={data?.clinics ?? []} />
                       </div>
                     </div>
-                    <div className="flex-1 min-w-0 space-y-0.5 text-xs">
+                    <div className="flex-1 min-w-[9rem] space-y-0.5 text-xs sm:pl-0 pl-[3.25rem]">
                       <div className={cn('font-semibold', m.online ? 'text-emerald-700' : 'text-slate-600')}>
                         {off ? <span className="text-red-700">Access off</span> : noLogin ? <span className="text-amber-700">No login yet — send a Sign-in link</span> : m.online ? 'Online now' : m.lastSeen ? `Active ${ago(m.lastSeen)}` : m.lastLogin ? `Signed in ${ago(m.lastLogin)}` : 'Never signed in'}
                       </div>
                       <div className="text-slate-600">{todayText(m)}</div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 pl-[3.25rem] 2xl:pl-0 flex-none">
                       {phone && <a href={`tel:${phone}`} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500" aria-label={`Call ${m.name}`}><Phone className="w-4 h-4" /></a>}
                       {wa && <a href={wa} target="_blank" rel="noreferrer" className="p-2 rounded-lg hover:bg-emerald-50 text-emerald-600" aria-label={`WhatsApp ${m.name}`}><MessageCircle className="w-4 h-4" /></a>}
                       {m.canManage && (
@@ -251,6 +275,7 @@ export default function TeamPage() {
                             }}>
                             <Link2 className="w-3.5 h-3.5" /> Sign-in link
                           </button>
+                          <button type="button" className="p-2 rounded-lg hover:bg-slate-100 text-slate-500" aria-label={`Edit ${m.name}'s department and branches`} title="Department and branches" onClick={() => setEditing(m)}><Pencil className="w-4 h-4" /></button>
                           {confirmRemove === m.id ? (
                             <span className="inline-flex items-center gap-1">
                               <button type="button" className="btn-secondary btn-sm !text-white !bg-red-600 !border-red-600" disabled={busy === m.id}
@@ -269,9 +294,6 @@ export default function TeamPage() {
                 );
               })}
             </div>
-            {role === 'clinic_manager' && (
-              <p className="text-xs text-slate-500">To edit details like which branch someone works at, use <Link to="/app/org/staff" className="text-teal-700 font-semibold hover:underline">Staff details</Link>.</p>
-            )}
           </section>
         </>
       )}
@@ -279,6 +301,10 @@ export default function TeamPage() {
       {adding && data && (
         <AddMember clinics={data.clinics} onClose={() => setAdding(false)}
           onAdded={r => { setAdding(false); setSecret({ name: r.name, email: r.email, password: r.tempPassword, isNew: true }); load(); }} />
+      )}
+      {editing && data && (
+        <EditDetails m={editing} clinics={data.clinics} onClose={() => setEditing(null)}
+          onSaved={mm => { setEditing(null); setData(d => d && { ...d, members: d.members.map(x => x.id === mm.id ? mm : x) }); setToast({ text: `${mm.name}'s details saved` }); }} />
       )}
       {secret && <PasswordCard {...secret} clinic={data?.clinics[0]?.name ?? 'our clinic'} onClose={() => setSecret(null)} />}
       <InviteLinkModal open={inviting} onClose={() => setInviting(false)} />
@@ -330,7 +356,7 @@ function ConsultSwitches({ m, onSaved }: { m: TeamMember; onSaved: (c: NonNullab
     finally { setBusy(''); }
   }
   return (
-    <div className="mt-2 lg:ml-[3.25rem] flex flex-wrap items-center gap-1.5">
+    <div className="mt-2 ml-[3.25rem] flex flex-wrap items-center gap-1.5">
       <span className="text-[11px] font-semibold text-slate-500 mr-1">Patients can:</span>
       {items.map(it => (
         <button key={it.key} type="button" role="switch" aria-checked={c[it.key]} disabled={!!busy} onClick={() => { void flip(it.key); }}
@@ -350,18 +376,21 @@ function AddMember({ clinics, onClose, onAdded }: {
   clinics: { id: string; name: string }[]; onClose: () => void;
   onAdded: (r: { name: string; email: string; tempPassword: string }) => void;
 }) {
-  const [f, setF] = useState({ name: '', email: '', phone: '', role: 'nurse', clinicId: clinics[0]?.id ?? '', regNo: '', council: '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', role: 'nurse', clinicId: clinics[0]?.id ?? '', regNo: '', council: '', department: '' });
+  const [branches, setBranches] = useState<string[]>(clinics[0] ? [clinics[0].id] : []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('');
-    try { onAdded(await teamApi.add(f)); }
+    e.preventDefault();
+    if (clinics.length > 1 && !branches.length) { setErr('Choose the branch they work at'); return; }
+    setBusy(true); setErr('');
+    try { onAdded(await teamApi.add({ ...f, clinicId: branches[0] ?? f.clinicId, clinicIds: branches })); }
     catch (e2) { setErr(e2 instanceof Error ? e2.message : 'Could not add them'); }
     finally { setBusy(false); }
   }
   return (
     <div className="fixed inset-0 z-[60] bg-slate-900/40 flex items-end sm:items-center justify-center" onClick={onClose}>
-      <form onSubmit={submit} onClick={e => e.stopPropagation()} className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md shadow-2xl">
+      <form onSubmit={submit} onClick={e => e.stopPropagation()} className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md shadow-2xl max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <h2 className="font-bold text-slate-900 flex items-center gap-2"><UserPlus className="w-5 h-5 text-teal-600" /> Add someone to your team</h2>
           <button type="button" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400" onClick={onClose} aria-label="Close"><X className="w-5 h-5" /></button>
@@ -374,6 +403,7 @@ function AddMember({ clinics, onClose, onAdded }: {
                 <button key={r} type="button" onClick={() => setF(x => ({ ...x, role: r }))}
                   className={cn('flex flex-col items-center gap-1 p-2 rounded-xl border-2 text-xs font-semibold', f.role === r ? 'border-teal-400 bg-teal-50 text-teal-700' : 'border-slate-200 text-slate-500 hover:border-slate-300')}>
                   <span className="text-teal-500">{ROLE_ICON[r]}</span>{ROLE_LABEL[r]}
+                  <span className="text-[10px] font-normal text-slate-400 leading-tight text-center">{ROLE_DESC[r]}</span>
                 </button>
               ))}
             </div>
@@ -388,14 +418,8 @@ function AddMember({ clinics, onClose, onAdded }: {
           <div><label className="label" htmlFor="tm-phone">Mobile</label><input id="tm-phone" className="input" inputMode="tel" value={f.phone} onChange={e => setF(x => ({ ...x, phone: e.target.value }))} placeholder="10-digit mobile" /></div>
           <div><label className="label" htmlFor="tm-email">Email <span className="font-normal text-slate-400">(optional if mobile given)</span></label><input id="tm-email" type="email" className="input" value={f.email} onChange={e => setF(x => ({ ...x, email: e.target.value }))} /></div>
           <p className="text-xs text-slate-500">They sign in with the email or mobile and a temporary password you share with them; they choose their own at first sign-in.</p>
-          {clinics.length > 1 && (
-            <div>
-              <label className="label" htmlFor="tm-clinic">Works at</label>
-              <select id="tm-clinic" className="input" value={f.clinicId} onChange={e => setF(x => ({ ...x, clinicId: e.target.value }))}>
-                {clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </div>
-          )}
+          <DepartmentField id="tm-dept" value={f.department} onChange={v => setF(x => ({ ...x, department: v }))} />
+          <BranchPicker clinics={clinics} value={branches} onChange={setBranches} />
           {err && <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-sm text-red-700">{err}</div>}
         </div>
         <div className="px-5 py-3 border-t border-slate-100 flex justify-end gap-2">
@@ -435,7 +459,7 @@ function PasswordCard({ name, email, password, isNew, clinic, onClose }: { name:
 /** A solo doctor's way into running a clinic with a team: three plain steps. */
 function StartClinic() {
   const steps = [
-    { n: 1, title: 'Add your clinic', text: 'Address, timings and fee. Patients can then book in-clinic visits, and you get Today’s OPD with token numbers.', to: '/app/settings?tab=clinics', cta: 'Add your clinic' },
+    { n: 1, title: 'Add your clinic', text: 'Address, timings and fee. Patients can then book in-clinic visits, and you get Today’s OPD with token numbers.', to: '/app/clinics', cta: 'Add your clinic' },
     { n: 2, title: 'Add your team', text: 'Doctors, nurses, reception, pharmacist, lab technician — each with their own login. You control everyone’s access.' },
     { n: 3, title: 'Open your clinic pharmacy & lab', text: 'Licence-verified on Vyasa. Patients near your clinic send prescription orders and test bookings.' },
   ];
@@ -457,5 +481,91 @@ function StartClinic() {
       </ol>
       <p className="text-xs text-slate-500">Online consultations, prescriptions and your public profile keep working exactly as they do now.</p>
     </section>
+  );
+}
+
+/** "Works at: Main clinic, Salt Lake branch" — always shown, so postings are never a guess. */
+function BranchLine({ ids, clinics }: { ids: string[]; clinics: { id: string; name: string }[] }) {
+  const names = ids.map(id => clinics.find(c => c.id === id)?.name).filter(Boolean) as string[];
+  if (!clinics.length) return null;
+  return (
+    <div className={cn('text-[11px] mt-0.5 inline-flex items-center gap-1', names.length ? 'text-slate-500' : 'text-amber-700 font-semibold')}>
+      <MapPin className="w-3 h-3 flex-none" />{names.length ? `Works at ${names.join(', ')}` : 'No branch set'}
+    </div>
+  );
+}
+
+function DepartmentField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <label className="label" htmlFor={id}>Department <span className="font-normal text-slate-400">(optional)</span></label>
+      <input id={id} className="input" list={`${id}-list`} maxLength={60} value={value} onChange={e => onChange(e.target.value)} placeholder="e.g. OPD, ICU, Front desk" />
+      <datalist id={`${id}-list`}>{DEPARTMENTS.map(d => <option key={d} value={d} />)}</datalist>
+    </div>
+  );
+}
+
+/** The branches someone works at: one or more; with a single clinic it is simply shown. */
+function BranchPicker({ clinics, value, onChange }: { clinics: { id: string; name: string }[]; value: string[]; onChange: (v: string[]) => void }) {
+  if (!clinics.length) return null;
+  if (clinics.length === 1) {
+    return (
+      <div>
+        <span className="label">Works at</span>
+        <div className="input !bg-slate-50 flex items-center gap-2 text-slate-700"><MapPin className="w-4 h-4 text-teal-600" />{clinics[0].name}</div>
+      </div>
+    );
+  }
+  return (
+    <fieldset>
+      <legend className="label">Works at <span className="font-normal text-slate-400">(choose one or more branches)</span></legend>
+      <div className="space-y-1.5">
+        {clinics.map(c => {
+          const on = value.includes(c.id);
+          return (
+            <label key={c.id} className={cn('flex items-center gap-2.5 rounded-xl border px-3 py-2 text-sm cursor-pointer', on ? 'border-teal-300 bg-teal-50 text-teal-900' : 'border-slate-200 text-slate-700 hover:border-slate-300')}>
+              <input type="checkbox" checked={on} onChange={() => onChange(on ? value.filter(x => x !== c.id) : [...value, c.id])} />
+              <MapPin className="w-4 h-4 text-teal-600" />{c.name}
+              {on && value[0] === c.id && value.length > 1 && <span className="ml-auto text-[10px] font-bold text-teal-700">MAIN</span>}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Change someone's department and the branches they work at. */
+function EditDetails({ m, clinics, onClose, onSaved }: { m: TeamMember; clinics: { id: string; name: string }[]; onClose: () => void; onSaved: (m: TeamMember) => void }) {
+  const [department, setDepartment] = useState(m.department);
+  const [branches, setBranches] = useState<string[]>(m.clinicIds.length ? m.clinicIds : clinics[0] ? [clinics[0].id] : []);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (clinics.length && !branches.length) { setErr('Choose at least one branch'); return; }
+    setBusy(true); setErr('');
+    try { onSaved((await teamApi.details(m.id, { department, ...(clinics.length ? { clinicIds: branches } : {}) })).member); }
+    catch (e2) { setErr(e2 instanceof Error ? e2.message : 'Could not save'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="fixed inset-0 z-[60] bg-slate-900/40 flex items-end sm:items-center justify-center" onClick={onClose}>
+      <form onSubmit={save} onClick={e => e.stopPropagation()} className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <h2 className="font-bold text-slate-900">{m.name}</h2>
+          <button type="button" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400" onClick={onClose} aria-label="Close"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          <DepartmentField id="ed-dept" value={department} onChange={setDepartment} />
+          <BranchPicker clinics={clinics} value={branches} onChange={setBranches} />
+          {err && <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-sm text-red-700">{err}</div>}
+        </div>
+        <div className="px-5 py-3 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save</button>
+        </div>
+      </form>
+    </div>
   );
 }

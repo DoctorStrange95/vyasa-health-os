@@ -54,7 +54,7 @@ const CLINIC_ADMIN_GROUPS: NavGroup[] = [
       { icon: UserCheck,       label: 'My Team',          to: '/app/team' },
       { icon: Building2,       label: 'Pharmacy & Lab',   to: '/app/clinic-partners' },
       { icon: DollarSign,      label: 'Billing',          to: '/app/billing' },
-      { icon: MapPin,          label: 'Clinics & branches', to: '/app/settings?tab=clinics' },
+      { icon: MapPin,          label: 'Clinics & branches', to: '/app/clinics' },
     ],
   },
   {
@@ -81,6 +81,7 @@ const CLINIC_MANAGER_GROUPS: NavGroup[] = [
     pro: true,
     items: [
       { icon: UserCheck,       label: 'My Team',          to: '/app/team' },
+      { icon: MapPin,          label: 'Clinics & branches', to: '/app/clinics' },
       { icon: Building2,       label: 'Pharmacy & Lab',   to: '/app/clinic-partners' },
       { icon: BedDouble,       label: 'Beds & Wards',     to: '/app/beds' },
       { icon: DollarSign,      label: 'Billing',          to: '/app/billing' },
@@ -236,7 +237,6 @@ export function Sidebar() {
 
   const isActive = (to: string) => {
     if (to.includes('?')) return (location.pathname + location.search) === to;
-    if (to === '/app/settings' && location.search.includes('tab=clinics')) return false;
     return location.pathname === to || location.pathname.startsWith(to + '/');
   };
 

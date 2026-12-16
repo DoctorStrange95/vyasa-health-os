@@ -13,6 +13,8 @@ interface ClinicDoctor {
 interface ClinicPage {
   id: string; name: string; branch: string; type: string; address: string; phone: string; map: string; fee: number | null;
   schedule: { day: number; open: boolean; sessions?: { start: string; end: string }[] }[];
+  /** Every branch of this clinic / hospital (empty when there is just one). */
+  branches?: { id: string; name: string; area: string }[];
   doctors: ClinicDoctor[]; shops: { kind: 'pharmacy' | 'lab'; name: string; homeService: boolean; hours: string }[];
 }
 
@@ -72,6 +74,21 @@ export default function ClinicBookingPage() {
       </header>
 
       <main className="max-w-3xl mx-auto px-5 -mt-4 pb-12 space-y-5">
+        {/* One link for every branch: patients pick the one near them. */}
+        {(d.branches?.length ?? 0) > 1 && (
+          <nav aria-label="Choose a branch" className="rounded-3xl bg-white border border-slate-200 p-3">
+            <div className="text-xs font-semibold text-slate-500 px-1 pb-2">Choose a branch · {d.branches!.length}</div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {d.branches!.map(b => (
+                <Link key={b.id} to={`/book/${encodeURIComponent(b.id)}`} replace aria-current={b.id === d.id ? 'page' : undefined}
+                  className={`flex-none rounded-2xl border px-3 py-2 text-left max-w-[16rem] ${b.id === d.id ? 'border-teal-500 bg-teal-50' : 'border-slate-200 hover:border-teal-300'}`}>
+                  <div className={`text-sm font-bold truncate ${b.id === d.id ? 'text-teal-800' : 'text-slate-800'}`}>{b.name}</div>
+                  {b.area && <div className="text-[11px] text-slate-500 truncate flex items-center gap-1"><MapPin className="w-3 h-3 flex-none" />{b.area}</div>}
+                </Link>
+              ))}
+            </div>
+          </nav>
+        )}
         <section className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-bold text-slate-900">Our doctors · {d.doctors.length}</h2>

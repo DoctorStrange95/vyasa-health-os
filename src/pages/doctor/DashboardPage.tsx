@@ -136,7 +136,7 @@ function TodayClinicWidget() {
             {clinicId === c.id && <CheckCircle2 className="w-4 h-4 text-teal-500 flex-shrink-0 ml-auto" />}
           </button>
         ))}
-        <Link to="/app/settings?tab=clinics" onClick={() => setOpen(false)}
+        <Link to="/app/clinics" onClick={() => setOpen(false)}
           className="flex items-center gap-2 p-3 rounded-xl border-2 border-dashed border-slate-200 text-slate-400 hover:border-teal-300 hover:text-teal-600 transition-colors text-sm">
           <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0">
             <UserPlus className="w-4 h-4" />

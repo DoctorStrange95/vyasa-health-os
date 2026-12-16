@@ -12,7 +12,7 @@ const LINKS: [string, string][] = [
   ['https://app.vyasaa.com/patient/ask', 'Patients: consult a doctor'],
   ['https://app.vyasaa.com/patient/book', 'Patients: book a doctor'],
   ['https://app.vyasaa.com/patient/records', 'Patients: health records'],
-  ['https://app.vyasaa.com/app/settings?tab=clinics', 'Doctors: clinic setup'],
+  ['https://app.vyasaa.com/app/clinics', 'Doctors: clinic setup'],
   ['https://app.vyasaa.com/app/profile', 'Doctors: profile & consults'],
   ['https://app.vyasaa.com/partner/stock', 'Pharmacies: stock'],
   ['https://app.vyasaa.com/partner/billing', 'Pharmacies: billing'],

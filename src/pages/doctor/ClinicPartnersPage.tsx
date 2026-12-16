@@ -77,7 +77,7 @@ export default function ClinicPartnersPage() {
         <div className="rounded-3xl bg-white border border-slate-200 p-6 text-center space-y-2">
           <div className="font-semibold text-slate-900">Add your clinic first</div>
           <p className="text-sm text-slate-600">A pharmacy or lab is opened at your clinic's address.</p>
-          <Link to="/app/settings?tab=clinics" className="btn-primary inline-flex">Go to My Clinics <ArrowRight className="w-4 h-4" /></Link>
+          <Link to="/app/clinics" className="btn-primary inline-flex">Go to My Clinics <ArrowRight className="w-4 h-4" /></Link>
         </div>
       )}
 
@@ -143,7 +143,7 @@ export default function ClinicPartnersPage() {
                   {c.canAdd ? (
                     c.ready
                       ? <button type="button" className="btn-secondary justify-center" onClick={() => setAdding({ clinic: c, kind })}><Plus className="w-4 h-4" /> Add a {K.title.toLowerCase()}</button>
-                      : <Link to="/app/settings?tab=clinics" className="btn-secondary justify-center">Add the clinic's full address first</Link>
+                      : <Link to="/app/clinics" className="btn-secondary justify-center">Add the clinic's full address first</Link>
                   ) : (
                     <p className="text-xs text-slate-500">Ask the doctor who owns this clinic to add it.</p>
                   )}

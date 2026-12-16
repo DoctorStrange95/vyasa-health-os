@@ -173,7 +173,7 @@ export const STARTERS: (CampaignDraft & { key: string; why: string })[] = [
   { key: 'clinic_setup', why: 'Doctors without clinic hours', name: 'Doctors: add your clinic hours', channel: 'both', audience: { segment: 'doctors_no_clinic' },
     subject: 'Patients near you are looking for a doctor',
     body: 'Dear Dr. {first_name},\n\nAdd your clinic address and opening days so patients nearby can find and book you. It takes a minute — “Use GPS” fills in the address.',
-    ctaLabel: 'Set up my clinic', ctaUrl: 'https://app.vyasaa.com/app/settings?tab=clinics' },
+    ctaLabel: 'Set up my clinic', ctaUrl: 'https://app.vyasaa.com/app/clinics' },
   { key: 'pharmacy_stock', why: 'Pharmacies without a stock list', name: 'Pharmacies: set up stock & billing', channel: 'both', audience: { segment: 'pharmacy_no_stock' },
     subject: 'Run your counter on Vyasa',
     body: 'Hello {first_name},\n\nScan your medicines once and Vyasa keeps your stock, expiry and GST bills in order — and shows what to re-order.',
@@ -187,7 +187,7 @@ export const STARTERS: (CampaignDraft & { key: string; why: string })[] = [
 /** Where a bell message can take each kind of user (pages inside Vyasa). */
 export const NOTIFY_LINKS: Record<RoleGroup, [string, string][]> = {
   patient: [['/patient/ask', 'Consult a doctor'], ['/patient/book', 'Book a doctor'], ['/patient/records', 'Health records'], ['/patient/orders', 'Orders'], ['/patient', 'Home']],
-  doctor: [['/app/settings?tab=clinics', 'Clinic setup'], ['/app/profile', 'Profile & consults'], ['/app', 'Dashboard']],
+  doctor: [['/app/clinics', 'Clinic setup'], ['/app/profile', 'Profile & consults'], ['/app', 'Dashboard']],
   staff: [['/app', 'Dashboard']],
   pharmacy: [['/partner/orders', 'Orders'], ['/partner/stock', 'Stock'], ['/partner/billing', 'Billing'], ['/partner/profile', 'Profile'], ['/partner', 'Dashboard']],
   lab: [['/partner/orders', 'Bookings'], ['/partner/tests', 'Tests & prices'], ['/partner/profile', 'Profile'], ['/partner', 'Dashboard']],

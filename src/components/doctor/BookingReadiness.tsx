@@ -43,7 +43,7 @@ export function BookingReadiness({ flags, compact = false, onlyIfMissing = false
   const ready = clinics.filter(c => openDays(c).length > 0 && hasPlace(c));
   const half = clinics.find(c => openDays(c).length > 0 && !hasPlace(c));
   const toFix = half ?? clinics[0];
-  const setupLink = `/app/settings?tab=clinics${toFix ? `&edit=${encodeURIComponent(toFix.id)}` : ''}`;
+  const setupLink = `/app/clinics${toFix ? `?edit=${encodeURIComponent(toFix.id)}` : ''}`;
   const remoteOn = f.remotePhone || f.remoteVideo;
   const notFindable = ready.length > 0 && !ready.some(findable);
   const missing = !f.accepting || ready.length === 0 || notFindable;
