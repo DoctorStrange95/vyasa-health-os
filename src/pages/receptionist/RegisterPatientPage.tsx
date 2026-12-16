@@ -32,8 +32,9 @@ function getSlotsForDate(clinicSchedule: { day: number; open: boolean; sessions:
   const day = clinicSchedule.find(d => d.day === dow);
   if (!day?.open || !day.sessions.length) return { slots: [] as string[], maxPerSlot: 1, dayMax: 0 };
   const slots = day.sessions.flatMap(s => generateSlots(s.start, s.end));
-  const dayMax = day.maxPatients;
-  const maxPerSlot = Math.max(1, Math.ceil(dayMax / Math.max(slots.length, 1)));
+  // No daily cap set → slots never fill up (was NaN, shown as "6/NaN").
+  const dayMax = Number(day.maxPatients) || 0;
+  const maxPerSlot = dayMax ? Math.max(1, Math.ceil(dayMax / Math.max(slots.length, 1))) : Infinity;
   return { slots, maxPerSlot, dayMax };
 }
 
@@ -408,7 +409,7 @@ export default function RegisterPatientPage() {
                       <div className="font-semibold">{slot}</div>
                       {booked > 0 && (
                         <div className={`text-[10px] mt-0.5 ${isSelected ? 'text-teal-100' : ''}`}>
-                          {booked}/{maxPerSlot}
+                          {Number.isFinite(maxPerSlot) ? `${booked}/${maxPerSlot}` : `${booked} booked`}
                         </div>
                       )}
                     </button>
