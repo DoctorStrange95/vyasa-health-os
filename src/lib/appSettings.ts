@@ -2,7 +2,7 @@ import { api } from './api';
 
 // ─── Platform settings every screen needs (set in CRM → Settings) ────────────
 // Kept on the device so screens don't wait for them; refreshed once per visit.
-export interface PublicSettings { freeUntil: string; proPaymentsEnabled: boolean; doctorCertificateRequired: boolean }
+export interface PublicSettings { freeUntil: string; proPaymentsEnabled: boolean; doctorCertificateRequired: boolean; proPopupEnabled?: boolean }
 
 const KEY = 'vyasa_app_settings';
 const DEFAULT: PublicSettings = { freeUntil: '2026-12-31', proPaymentsEnabled: false, doctorCertificateRequired: true };

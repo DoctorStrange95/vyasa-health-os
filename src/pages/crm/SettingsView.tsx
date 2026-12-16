@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { opsApi, type OpsSettings } from '@/lib/crm';
+import { opsApi, type OpsSettings, type PlanKind, type PlanPrice } from '@/lib/crm';
 import { setAppSettings } from '@/lib/appSettings';
 
 type Key = keyof OpsSettings;
@@ -10,9 +10,8 @@ interface Row { key: Key; label: string; help: string; kind: 'date' | 'toggle' |
 const SECTIONS: { title: string; rows: Row[] }[] = [
   { title: 'Prelaunch & Vyasa Pro', rows: [
     { key: 'freeUntil', label: 'Everything free until', help: 'Shown in the welcome popup and on the Plans page.', kind: 'date' },
-    { key: 'proPaymentsEnabled', label: 'Charge for Pro', help: 'Off: the popup is a free-prelaunch announcement. On: it asks doctors to pay (needs Razorpay keys in Render).', kind: 'toggle', warnOn: 'Doctors will be asked to pay. Make sure Razorpay keys are set (see Health).' },
-    { key: 'proPrice', label: 'Pro price (₹ a month)', help: 'What is charged when Pro is on.', kind: 'rupees' },
-    { key: 'proListPrice', label: 'Usual price shown struck through (₹)', help: '0 to show no offer.', kind: 'rupees' },
+    { key: 'proPaymentsEnabled', label: 'Charge for Pro', help: 'Off: the popup is a free-prelaunch announcement. On: it asks doctors, clinics, pharmacies and labs to pay (needs Razorpay keys in Render). Staff and patients are never asked.', kind: 'toggle', warnOn: 'Paying accounts will be asked to pay. Make sure Razorpay keys are set (see Health).' },
+    { key: 'proPopupEnabled', label: 'Show the Pro popup after sign-in', help: 'Off: no Pro popup at all (the Upgrade button and Plans page stay). Your own popups (Popups) still show.', kind: 'toggle' },
   ] },
   { title: 'Messages', rows: [
     { key: 'campaignDailyCap', label: 'Campaign emails a day', help: "Stay within your Brevo plan's daily limit; booking emails need room too.", kind: 'number' },
@@ -41,7 +40,7 @@ export default function SettingsView() {
       const r = await opsApi.saveSetting(key, value);
       setData(d => d && { ...d, values: r.values, changed: { ...d.changed, [key]: { at: new Date().toISOString(), by: 'you' } } });
       setDraft(dr => { const n = { ...dr }; delete n[key]; return n; });
-      setAppSettings({ freeUntil: r.values.freeUntil, proPaymentsEnabled: r.values.proPaymentsEnabled, doctorCertificateRequired: r.values.doctorCertificateRequired });
+      setAppSettings({ freeUntil: r.values.freeUntil, proPaymentsEnabled: r.values.proPaymentsEnabled, doctorCertificateRequired: r.values.doctorCertificateRequired, proPopupEnabled: r.values.proPopupEnabled });
       setSaved(key); setTimeout(() => setSaved(s => (s === key ? null : s)), 2000);
     } catch (e) { setError({ key, text: e instanceof Error ? e.message : 'Could not save' }); }
     finally { setBusy(null); }
@@ -55,6 +54,8 @@ export default function SettingsView() {
         <h1 className="text-2xl font-extrabold text-slate-900">Settings</h1>
         <p className="text-sm text-slate-500">Changes apply within a minute for everyone. Keys and passwords live in Render — their status is under <Link to="/crm/health" className="font-semibold text-teal-700 hover:underline">Health</Link>.</p>
       </div>
+      <PlanPrices plans={data.values.plans} busy={busy === 'plans'} saved={saved === 'plans'} error={error?.key === 'plans' ? error.text : ''}
+        onSave={p => { void save('plans', p); }} />
       {SECTIONS.map(sec => (
         <section key={sec.title} className="rounded-3xl bg-white border border-slate-200 overflow-hidden">
           <h2 className="font-bold text-slate-900 px-5 pt-4 pb-2">{sec.title}</h2>
@@ -102,5 +103,61 @@ export default function SettingsView() {
         </section>
       ))}
     </div>
+  );
+}
+
+const PLAN_ROWS: { kind: PlanKind; label: string; who: string }[] = [
+  { kind: 'doctor', label: 'Doctor', who: 'A doctor working on their own, no staff' },
+  { kind: 'clinic', label: 'Clinic / hospital', who: 'Owner or admin of a clinic or hospital with staff — covers all its staff and doctors' },
+  { kind: 'pharmacy', label: 'Pharmacy', who: 'A pharmacy account, independent or a clinic\'s own shop' },
+  { kind: 'lab', label: 'Lab', who: 'A lab account, independent or a clinic\'s own lab' },
+];
+
+/** Price per kind of account. Staff working under a clinic and patients never pay. */
+function PlanPrices({ plans, busy, saved, error, onSave }: {
+  plans: Record<PlanKind, PlanPrice>; busy: boolean; saved: boolean; error: string; onSave: (p: Record<PlanKind, PlanPrice>) => void;
+}) {
+  const [draft, setDraft] = useState<Record<PlanKind, { price: string; list: string; on: boolean }> | null>(null);
+  const shown = draft ?? Object.fromEntries(PLAN_ROWS.map(r => [r.kind, { price: String(plans[r.kind].price), list: String(plans[r.kind].list), on: plans[r.kind].on }])) as Record<PlanKind, { price: string; list: string; on: boolean }>;
+  const set = (k: PlanKind, patch: Partial<{ price: string; list: string; on: boolean }>) => setDraft({ ...shown, [k]: { ...shown[k], ...patch } });
+  return (
+    <section className="rounded-3xl bg-white border border-slate-200 overflow-hidden">
+      <div className="px-5 pt-4 pb-2">
+        <h2 className="font-bold text-slate-900">Prices by account type</h2>
+        <p className="text-xs text-slate-500">Each account sees only its own price. Staff (nurses, reception, billing, pharmacists, lab techs, doctors employed by a clinic) and patients never see a payment popup.</p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-slate-500 border-y border-slate-100 bg-slate-50">
+            <th className="px-5 py-2 font-semibold">Account</th><th className="px-3 py-2 font-semibold">₹ a month</th>
+            <th className="px-3 py-2 font-semibold">Usual price (struck through)</th><th className="px-3 py-2 font-semibold">Can buy Pro</th>
+          </tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {PLAN_ROWS.map(r => (
+              <tr key={r.kind}>
+                <td className="px-5 py-3"><div className="font-semibold text-slate-900">{r.label}</div><div className="text-xs text-slate-500">{r.who}</div></td>
+                <td className="px-3 py-3"><input type="number" min={1} className="input !w-28" aria-label={`${r.label} price`} value={shown[r.kind].price} onChange={e => set(r.kind, { price: e.target.value })} /></td>
+                <td className="px-3 py-3"><input type="number" min={0} className="input !w-28" aria-label={`${r.label} usual price`} value={shown[r.kind].list} onChange={e => set(r.kind, { list: e.target.value })} /></td>
+                <td className="px-3 py-3">
+                  <button type="button" role="switch" aria-checked={shown[r.kind].on} aria-label={`${r.label} can buy Pro`} onClick={() => set(r.kind, { on: !shown[r.kind].on })}
+                    className={cn('relative w-12 h-7 rounded-full transition-colors', shown[r.kind].on ? 'bg-teal-600' : 'bg-slate-300')}>
+                    <span className={cn('absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-all', shown[r.kind].on ? 'left-6' : 'left-1')} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="px-5 py-3 flex items-center gap-3 border-t border-slate-100">
+        <button type="button" className="btn-primary btn-sm" disabled={!draft || busy}
+          onClick={() => { if (!draft) return; onSave(Object.fromEntries(PLAN_ROWS.map(r => [r.kind, { price: Number(draft[r.kind].price), list: Number(draft[r.kind].list || 0), on: draft[r.kind].on }])) as Record<PlanKind, PlanPrice>); setDraft(null); }}>
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save prices'}
+        </button>
+        {draft && <button type="button" className="text-xs font-semibold text-slate-500 hover:text-slate-800" onClick={() => setDraft(null)}>Undo changes</button>}
+        {saved && <span className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1"><Check className="w-3.5 h-3.5" /> Saved</span>}
+        {error && <span className="text-xs font-semibold text-red-600">{error}</span>}
+      </div>
+    </section>
   );
 }

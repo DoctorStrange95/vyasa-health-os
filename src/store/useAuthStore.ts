@@ -23,6 +23,8 @@ interface AuthState {
   recentAccount: RecentAccount | null;
   /** Vyasa Pro is paid up to this time — from the server (/pro/status), never set by the browser alone. */
   proUntil: string | null;
+  /** What this account pays for ('doctor', 'clinic', 'pharmacy', 'lab'), or null when it never pays (staff, patients). undefined: not asked yet. */
+  proPlan?: string | null;
   login: (email: string, password: string, geo?: { lat: number; lng: number; locationLabel?: string }) => Promise<void>;
   register: (data: RegisterPayload) => Promise<void>;
   loginWithGoogle: (credential: string, geo?: { lat: number; lng: number }) => Promise<GoogleResult>;
@@ -32,6 +34,7 @@ interface AuthState {
   portalSignIn: (data: BackendAuthResponse) => void;
   recordConsent: () => Promise<void>;
   setProUntil: (until: string | null) => void;
+  setProPlan: (plan: string | null) => void;
 }
 
 export interface RegisterPayload {
@@ -77,6 +80,12 @@ export function subscriptionIsActive(proUntil: string | null): boolean {
 // "Remind me later" on the paywall is remembered per browser tab. Clearing it on
 // every login and logout makes the paywall show again after each sign-in, instead
 // of staying hidden for the rest of the tab once someone dismissed it.
+/** Accounts that can pay for Vyasa: everyone else (staff, patients) never sees a payment popup. */
+export function mayPay(role: string | undefined, proPlan: string | null | undefined): boolean {
+  if (proPlan !== undefined) return proPlan !== null;
+  return ['doctor', 'clinic_admin', 'admin', 'pharmacy', 'lab'].includes(role ?? '');
+}
+
 export const PAYWALL_DISMISSED_KEY = 'vyasa_paywall_dismissed';
 function resetPaywallDismissal() {
   try { sessionStorage.removeItem(PAYWALL_DISMISSED_KEY); } catch { /* private mode */ }
@@ -280,7 +289,7 @@ export const useAuthStore = create<AuthState>()(
         // The Rx pad (letterhead, registration, e-signature) is this person's — not the next one's.
         void import('./usePadStore').then(({ usePadStore }) => usePadStore.getState().useFor(null));
         // recentAccount intentionally kept — used for quick re-login on the login page
-        set(s => ({ user: null, token: null, isDemo: false, sessionExpired: false, approvalStatus: null, recentAccount: s.recentAccount, proUntil: null }));
+        set(s => ({ user: null, token: null, isDemo: false, sessionExpired: false, approvalStatus: null, recentAccount: s.recentAccount, proUntil: null, proPlan: undefined }));
       },
 
       // ─── Record consent (Privacy Policy + Terms) ─────────────────────────
@@ -296,6 +305,7 @@ export const useAuthStore = create<AuthState>()(
 
       // ─── Vyasa Pro status, as the server reports it ───────────────────────
       setProUntil: (until) => set({ proUntil: until }),
+      setProPlan: (plan) => set({ proPlan: plan }),
     }),
     {
       name: 'vyasa-auth',

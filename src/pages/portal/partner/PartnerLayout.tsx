@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { AccountPopups } from '@/components/AccountPopups';
 import { ArrowLeft, Handshake, Lock, ShieldCheck, BarChart3, BellRing, Boxes, Gift, ClipboardList, FlaskConical, Inbox, LayoutDashboard, Loader2, MoreHorizontal, ReceiptText, Store, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { onRealtime } from '@/lib/socket';
@@ -185,6 +186,8 @@ export default function PartnerLayout() {
             <main className="flex-1 min-w-0 pb-24 md:pb-6">{!cameFrom && <PushPrompt audience="partner" className="mb-4" />}
               {/* A hospital's own pharmacy / lab: ward medicines and tests pop up here */}
               <WardOrderAlert />
+              {/* Vyasa Pro (the shop's own plan; never for clinic staff working in it) and popups from Vyasa */}
+              <AccountPopups />
               {/* Billing, stock, indent and analytics open once setup is done (password + shop address). */}
               {staff && STAFF_HIDDEN.some(p => here.pathname.startsWith(p)) ? <Navigate to="/partner" replace />
                 : !setupDone && ['/partner/billing', '/partner/stock', '/partner/indents', '/partner/analytics'].some(p => here.pathname.startsWith(p))

@@ -1,13 +1,11 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { lazyPage } from '@/lib/staleBuild';
-import { Suspense, useEffect, useState } from 'react';
-import { useAuthStore, subscriptionIsActive, PAYWALL_DISMISSED_KEY } from '@/store/useAuthStore';
+import { Suspense, useEffect } from 'react';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PWAUpdateBanner } from '@/components/PWAUpdateBanner';
-import { PaywallModal } from '@/components/PaywallModal';
-import { proApi } from '@/lib/pro';
-import { useAppSettings } from '@/hooks/useAppSettings';
+import { AccountPopups } from '@/components/AccountPopups';
 import { installAnalytics, trackPageView } from '@/lib/analytics';
 import { Loader2 } from 'lucide-react';
 import { isPortalRole, portalHome } from '@/lib/portal';
@@ -47,6 +45,7 @@ const CrmPlaces = lazyPage(() => import('@/pages/crm/PlacesView'));
 const CrmClinics = lazyPage(() => import('@/pages/crm/ClinicsView'));
 const CrmHealth = lazyPage(() => import('@/pages/crm/HealthView'));
 const CrmSettings = lazyPage(() => import('@/pages/crm/SettingsView'));
+const CrmPopups = lazyPage(() => import('@/pages/crm/PopupsView'));
 const InviteLandingPage = lazyPage(() => import('@/pages/public/InviteLandingPage'));
 const InvitePage = lazyPage(() => import('@/pages/shared/InvitePage'));
 const PlansPage = lazyPage(() => import('@/pages/shared/PlansPage'));
@@ -119,39 +118,8 @@ function Spinner() {
 }
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { user, isDemo, proUntil, setProUntil } = useAuthStore();
-  const { proPaymentsEnabled } = useAppSettings();
+  const { user, isDemo } = useAuthStore();
   const { patients, loadDemo } = useAppStore();
-  // Remembered for the browsing session, not just this component. It used to
-  // be plain state here, so any remount or page refresh re-showed the modal —
-  // which is why it kept reappearing. sessionStorage means it shows once when
-  // the app is opened and then stays out of the way until it is opened afresh.
-  const [paywallDismissed, setPaywallDismissed] = useState(
-    () => { try { return sessionStorage.getItem(PAYWALL_DISMISSED_KEY) === '1'; } catch { return false; } }
-  );
-  const dismissPaywall = () => {
-    try { sessionStorage.setItem(PAYWALL_DISMISSED_KEY, '1'); } catch { /* private mode */ }
-    setPaywallDismissed(true);
-  };
-
-  const subscriptionActive = subscriptionIsActive(proUntil);
-
-  // Ask the server whether this account is on Pro (it records verified payments).
-  // The reminder waits for that answer, so people who paid never see it flash up.
-  const [proChecked, setProChecked] = useState(false);
-  useEffect(() => {
-    if (!user || isDemo || !proPaymentsEnabled) return;
-    let alive = true;
-    proApi.status()
-      .then(r => { if (alive) setProUntil(r.proUntil); })
-      .catch(() => { /* offline or old server: use what we last knew */ })
-      .finally(() => { if (alive) setProChecked(true); });
-    return () => { alive = false; };
-  }, [user?.id, isDemo, setProUntil, proPaymentsEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Show the Pro reminder to signed-in users who haven't paid
-  const needsPaywall = !!user && user.role !== 'superadmin' && (isDemo || proChecked || !proPaymentsEnabled) && !subscriptionActive && !paywallDismissed;
-
   useEffect(() => {
     if (!user) return;
     if (isDemo) {
@@ -218,9 +186,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
-      {needsPaywall && (
-        <PaywallModal onClose={dismissPaywall} autoCloseMs={4000} />
-      )}
+      <AccountPopups />
     </>
   );
 }
@@ -369,6 +335,7 @@ export default function App() {
             <Route path="clinics" element={<Suspense fallback={<Spinner />}><CrmClinics /></Suspense>} />
             <Route path="health" element={<Suspense fallback={<Spinner />}><CrmHealth /></Suspense>} />
             <Route path="settings" element={<Suspense fallback={<Spinner />}><CrmSettings /></Suspense>} />
+            <Route path="popups" element={<Suspense fallback={<Spinner />}><CrmPopups /></Suspense>} />
             <Route path="followups" element={<Suspense fallback={<Spinner />}><CrmFollowups /></Suspense>} />
             <Route path="signups" element={<Suspense fallback={<Spinner />}><CrmSignups /></Suspense>} />
             <Route path="campaigns" element={<Suspense fallback={<Spinner />}><CrmCampaigns /></Suspense>} />

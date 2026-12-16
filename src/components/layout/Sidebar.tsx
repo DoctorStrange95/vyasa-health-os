@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAuthStore, subscriptionIsActive } from '@/store/useAuthStore';
+import { useAuthStore, subscriptionIsActive, mayPay } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -217,7 +217,7 @@ function navGroupsFor(role: Role): NavGroup[] {
 
 
 export function Sidebar() {
-  const { user, logout, proUntil } = useAuthStore();
+  const { user, logout, proUntil, proPlan } = useAuthStore();
   const [showPaywall, setShowPaywall] = useState(false);
   const subscriptionActive = subscriptionIsActive(proUntil);
   const { proPaymentsEnabled, freeUntil } = useAppSettings();
@@ -382,7 +382,7 @@ export function Sidebar() {
         {showPaywall && <PaywallModal onClose={() => setShowPaywall(false)} />}
 
         {/* ── Upgrade CTA (hidden in prelaunch: everything is free until 31 December) ── */}
-        {proPaymentsEnabled && !subscriptionActive && (
+        {proPaymentsEnabled && !subscriptionActive && mayPay(user.role, proPlan) && (
           <div className={cn('px-3 pb-3', sidebarCollapsed && 'lg:px-2')}>
             <button
               onClick={() => { setShowPaywall(true); closeMobileSidebar(); }}

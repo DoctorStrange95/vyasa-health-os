@@ -60,10 +60,11 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
   const [price, setPrice] = useState(499);
   const [listPrice, setListPrice] = useState<number | null>(999); // the usual price, struck through during the launch offer
   const [days, setDays] = useState(30);
+  const [planLabel, setPlanLabel] = useState<string | null>(null);
   useEffect(() => {
     if (isDemo || prelaunch) return;
     let alive = true;
-    proApi.status().then(r => { if (alive && r.price) { setPrice(r.price); setListPrice(r.listPrice ?? null); setDays(r.days || 30); } }).catch(() => {});
+    proApi.status().then(r => { if (alive && r.price) { setPrice(r.price); setListPrice(r.listPrice ?? null); setDays(r.days || 30); setPlanLabel(r.planLabel ?? null); } }).catch(() => {});
     return () => { alive = false; };
   }, [isDemo, prelaunch]);
   const [loading, setLoading] = useState(false);
@@ -154,7 +155,7 @@ export function PaywallModal({ onClose, autoCloseMs }: Props) {
               <img src="/logos/vyasa-logo.svg" alt="Vyasa" className="w-5 h-5" />
             </div>
             <div>
-              <div className="font-bold text-slate-900 text-base leading-tight">{prelaunch ? 'Prelaunch offer' : 'Vyasa Pro'}</div>
+              <div className="font-bold text-slate-900 text-base leading-tight">{prelaunch ? 'Prelaunch offer' : `Vyasa Pro${planLabel ? ` · ${planLabel}` : ''}`}</div>
               <div className="text-xs text-slate-400">{prelaunch ? `Every feature, free until ${FREE_UNTIL_LABEL}` : 'Full access to all features'}</div>
             </div>
           </div>

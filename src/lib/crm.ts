@@ -269,7 +269,10 @@ export interface OpsHealth {
 }
 export interface OpsSettings {
   freeUntil: string; proPaymentsEnabled: boolean; proPrice: number; proListPrice: number; campaignDailyCap: number; doctorCertificateRequired: boolean;
+  proPopupEnabled: boolean; plans: Record<PlanKind, PlanPrice>;
 }
+export type PlanKind = 'doctor' | 'clinic' | 'pharmacy' | 'lab';
+export interface PlanPrice { price: number; list: number; on: boolean }
 export const opsApi = {
   live: () => api.get<OpsLive>('/admin/crm/ops/live'),
   places: () => api.get<{ places: OpsPlace[]; needHelp: number }>('/admin/crm/ops/attention'),
