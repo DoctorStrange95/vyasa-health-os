@@ -67,6 +67,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
               style={{ background: '#0d9488', color: 'white', border: 'none', borderRadius: 12, padding: '12px 28px', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
               Tap here to reload
             </button>
+            {/* A short line to screenshot, so the cause can be found. */}
+            <p style={{ fontSize: 11, color: '#94a3b8', margin: '16px 0 0', wordBreak: 'break-word' }}>
+              {window.location.pathname} · {String(this.state.error.message || this.state.error).slice(0, 160)}
+            </p>
           </div>
         </div>
       )

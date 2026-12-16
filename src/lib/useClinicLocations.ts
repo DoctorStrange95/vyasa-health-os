@@ -30,8 +30,9 @@ export function useBedLabel(): (p: { ward?: string; bed?: string; clinicId?: str
   const clinics = useClinicLocations();
   return p => {
     if (!p.bed) return p.ward ?? '';
-    const beds = (clinics.find(c => c.id === p.clinicId) ?? null)?.beds ?? clinics.flatMap(c => c.beds ?? []);
-    const b = beds.find(x => x.id === p.bed);
+    const own = clinics.find(c => c.id === p.clinicId)?.beds;
+    const beds = Array.isArray(own) ? own : clinics.flatMap(c => (Array.isArray(c.beds) ? c.beds : []));
+    const b = beds.find(x => x?.id === p.bed);
     return [p.ward || b?.ward, `Bed ${b?.number ?? p.bed}`].filter(Boolean).join(' · ');
   };
 }

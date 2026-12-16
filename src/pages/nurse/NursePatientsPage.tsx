@@ -8,6 +8,16 @@ import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
 import { useBedLabel } from '@/lib/useClinicLocations';
 
+// Data from older app versions or other screens can be missing or oddly shaped:
+// never let one patient's record take the whole page down.
+function arr<T>(v: T[] | undefined | null | unknown): T[] { return Array.isArray(v) ? v as T[] : []; }
+function text(v: unknown): string {
+  if (v == null) return '';
+  if (typeof v === 'string' || typeof v === 'number') return String(v);
+  if (Array.isArray(v)) return v.map(text).filter(Boolean).join(', ');
+  return '';
+}
+
 function priorityColor(p: string) {
   if (p === 'Critical') return 'bg-red-100 text-red-700 border-red-200';
   if (p === 'High') return 'bg-orange-100 text-orange-700 border-orange-200';
@@ -78,9 +88,9 @@ export default function NursePatientsPage() {
   const isIpd = (p: Patient) => p.status === 'IPD' || p.status === 'Critical';
   const isCritical = (p: Patient) => {
     if (p.priority === 'Critical') return true;
-    const v = (vitals[p.id] ?? [])[0];
+    const v = arr(vitals[p.id])[0];
     if (!v) return false;
-    const sys = v.bp ? parseInt(v.bp) : NaN;
+    const sys = v.bp ? parseInt(String(v.bp)) : NaN;
     return (!Number.isNaN(sys) && (sys > 160 || sys < 90)) || (v.spo2 != null && v.spo2 < 94);
   };
   const inPosting = (p: Patient) => {
@@ -90,7 +100,8 @@ export default function NursePatientsPage() {
   };
   // Nurses assigned to particular clinics see those clinics' patients.
   const myClinicIds = usePadStore(s => s.org?.myClinicIds ?? []);
-  const assigned = patients.filter(p => {
+  const assigned = arr(patients).filter(p => {
+    if (!p || !p.id) return false;
     if (!inPosting(p)) return false;
     if (myClinicIds.length && p.clinicId && !myClinicIds.includes(p.clinicId)) return false;
     if (cardFilter === 'assigned') return p.assignedNurseId === user?.id;
@@ -98,7 +109,7 @@ export default function NursePatientsPage() {
     if (cardFilter === 'critical') return isCritical(p);
     return true;
   });
-  const myQueue   = queue.filter(q => (q as { assignedNurse?: string }).assignedNurse === user?.name);
+  const myQueue   = arr(queue).filter(q => (q as { assignedNurse?: string }).assignedNurse === user?.name);
 
   const activeList: Patient[] = tab === 'assigned' ? assigned : myQueue.map(q => patients.find(p => p.id === q.patientId)).filter(Boolean) as Patient[];
 
@@ -150,12 +161,12 @@ export default function NursePatientsPage() {
       ) : (
         <div className="space-y-2">
           {activeList.map(p => {
-            const latestVitals = (vitals[p.id] ?? []).at(0);
-            const needsVitals = !latestVitals || new Date(latestVitals.time).getTime() < Date.now() - 4 * 60 * 60 * 1000;
+            const latestVitals = arr(vitals[p.id])[0];
+            const needsVitals = !latestVitals || !(new Date(latestVitals.time as string).getTime() >= Date.now() - 4 * 60 * 60 * 1000);
             const vitalsRecent = !needsVitals;
             const todayStr = new Date().toISOString().slice(0, 10);
-            const hasNote = (nursingNotes[p.id] ?? []).some(n => n.time.slice(0, 10) === todayStr);
-            const hasMar = (marEntries[p.id] ?? []).some(m => m.scheduledTime.slice(0, 10) === todayStr && m.status === 'given');
+            const hasNote = arr(nursingNotes[p.id]).some(n => String(n?.time ?? '').slice(0, 10) === todayStr);
+            const hasMar = arr(marEntries[p.id]).some(m => String(m?.scheduledTime ?? m?.givenTime ?? '').slice(0, 10) === todayStr && m?.status === 'given');
             return (
               <div key={p.id} className={cn('card p-4 hover:shadow-md transition-shadow border-l-4',
                 p.priority === 'Critical' ? 'border-l-red-500' :
@@ -164,24 +175,24 @@ export default function NursePatientsPage() {
                 <div className="flex items-center gap-4">
                 {/* Avatar */}
                 <div className="w-10 h-10 rounded-full bg-teal-100 flex items-center justify-center font-bold text-teal-700 flex-shrink-0">
-                  {p.name.split(' ').map(w => w[0]).join('').slice(0, 2)}
+                  {String(p.name ?? '?').split(' ').map(w => w[0] ?? '').join('').slice(0, 2)}
                 </div>
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-slate-900">{p.name}</span>
+                    <span className="font-bold text-slate-900">{String(p.name ?? 'Patient')}</span>
                     <span className="text-xs text-slate-400">{p.age}Y/{p.gender}</span>
                     <span className={cn('text-xs font-semibold px-2 py-0.5 rounded-full border', priorityColor(p.priority))}>
-                      {p.priority}
+                      {String(p.priority ?? 'Stable')}
                     </span>
                   </div>
-                  <div className="text-sm text-slate-500 truncate mt-0.5">{p.diagnosis ?? 'No diagnosis yet'}</div>
+                  <div className="text-sm text-slate-500 truncate mt-0.5">{text(p.diagnosis) || 'No diagnosis yet'}</div>
                   {latestVitals ? (
                     <div className="text-xs text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
-                      <span>BP {latestVitals.bp}</span>
-                      {latestVitals.pulse && <span>Pulse {latestVitals.pulse}</span>}
-                      {latestVitals.spo2 && <span>SpO₂ {latestVitals.spo2}%</span>}
-                      {latestVitals.temp && <span>Temp {latestVitals.temp}°F</span>}
+                      {latestVitals.bp && <span>BP {text(latestVitals.bp)}</span>}
+                      {latestVitals.pulse && <span>Pulse {text(latestVitals.pulse)}</span>}
+                      {latestVitals.spo2 && <span>SpO₂ {text(latestVitals.spo2)}%</span>}
+                      {latestVitals.temp && <span>Temp {text(latestVitals.temp)}°F</span>}
                     </div>
                   ) : (
                     <div className="text-xs text-amber-500 mt-1 flex items-center gap-1">
