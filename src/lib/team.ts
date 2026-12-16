@@ -5,10 +5,10 @@ export type TeamStatus = 'approved' | 'pending' | 'suspended';
 export interface TeamMember {
   id: number; name: string; email: string; phone: string; role: string; status: TeamStatus;
   specialty: string; degrees: string; clinicId: string; clinicName: string;
-  /** e.g. OPD, ICU, Front desk. */
-  department: string;
-  /** The branches they work at. */
-  clinicIds: string[];
+  /** e.g. OPD, ICU, Front desk. (Missing from an older server.) */
+  department?: string;
+  /** The branches they work at. (Missing from an older server.) */
+  clinicIds?: string[];
   lastSeen: string | null; lastLogin: string | null; joinedAt: string; online: boolean;
   today: { consults: number; rx: number; vitals: number; registered: number; actions: number };
   canManage: boolean;

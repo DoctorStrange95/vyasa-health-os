@@ -235,7 +235,7 @@ export default function TeamPage() {
                             {realEmail(m.email) && <a href={`mailto:${m.email}`} className="inline-flex items-center gap-1 text-teal-700 hover:underline truncate max-w-[14rem]"><Mail className="w-3 h-3 flex-none" />{m.email}</a>}
                           </div>
                         )}
-                        <BranchLine ids={m.clinicIds} clinics={data?.clinics ?? []} />
+                        <BranchLine ids={m.clinicIds ?? []} clinics={data?.clinics ?? []} />
                       </div>
                     </div>
                     <div className="flex-1 min-w-[9rem] space-y-0.5 text-xs sm:pl-0 pl-[3.25rem]">
@@ -537,8 +537,8 @@ function BranchPicker({ clinics, value, onChange }: { clinics: { id: string; nam
 
 /** Change someone's department and the branches they work at. */
 function EditDetails({ m, clinics, onClose, onSaved }: { m: TeamMember; clinics: { id: string; name: string }[]; onClose: () => void; onSaved: (m: TeamMember) => void }) {
-  const [department, setDepartment] = useState(m.department);
-  const [branches, setBranches] = useState<string[]>(m.clinicIds.length ? m.clinicIds : clinics[0] ? [clinics[0].id] : []);
+  const [department, setDepartment] = useState(m.department ?? '');
+  const [branches, setBranches] = useState<string[]>(m.clinicIds?.length ? m.clinicIds : clinics[0] ? [clinics[0].id] : []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   async function save(e: React.FormEvent) {
