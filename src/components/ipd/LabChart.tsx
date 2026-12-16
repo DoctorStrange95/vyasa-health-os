@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { LabOrder } from '@/types';
+import { flagOf } from '@/lib/labs';
 
 const COMMON = ['Hb', 'TLC', 'Platelets', 'RBS', 'Urea', 'Creatinine', 'Na', 'K', 'CRP', 'SGPT', 'Bilirubin'];
 const EDITORS = ['doctor', 'clinic_admin', 'nurse', 'labtech'];
@@ -29,7 +30,10 @@ export function LabChart({ patientId }: { patientId: string }) {
   const [newTest, setNewTest] = useState('');
   const [draft, setDraft] = useState<Record<string, string>>({});
 
-  const dates = useMemo(() => [...new Set([...labs.map(dayOf), today])].sort().slice(-10), [labs, today]);
+  const [allDays, setAllDays] = useState(false);
+  const everyDate = useMemo(() => [...new Set([...labs.map(dayOf), today])].sort(), [labs, today]);
+  // The last 10 days by default; every earlier date one tap away.
+  const dates = allDays ? everyDate : everyDate.slice(-10);
   const rows = useMemo(() => {
     const out = new Map<string, Row>();
     for (const l of [...labs].sort((a, b) => a.orderedAt.localeCompare(b.orderedAt))) {
@@ -80,8 +84,13 @@ export function LabChart({ patientId }: { patientId: string }) {
     <div className="space-y-3">
       <div>
         <h2 className="font-bold text-slate-900">Lab chart</h2>
-        <p className="text-xs text-slate-500">Values by day. {canEdit ? 'Type a value in the test’s row — it saves when you leave the box.' : 'Doctors, nurses and the lab enter values.'}</p>
+        <p className="text-xs text-slate-500">Values by day; high / low against the reference range are in red. {canEdit ? 'Type a value in the test’s row — it saves when you leave the box.' : 'Doctors, nurses and the lab enter values.'}</p>
       </div>
+      {everyDate.length > 10 && (
+        <button type="button" className="text-xs font-semibold text-teal-700" onClick={() => setAllDays(a => !a)}>
+          {allDays ? 'Show the last 10 days only' : `Show all ${everyDate.length} dates`}
+        </button>
+      )}
       <div className="rounded-xl border border-slate-200 overflow-x-auto">
         <table className="text-sm min-w-full">
           <thead className="bg-slate-50 text-xs text-slate-500">
@@ -101,13 +110,15 @@ export function LabChart({ patientId }: { patientId: string }) {
                   const lab = cellLab(r, d);
                   const val = draft[k] ?? cellValue(r, d);
                   const waiting = lab && lab.status !== 'resulted';
+                  const flag = flagOf(val, r.ref);
                   return (
                     <td key={d} className={cn('px-1 py-1 text-center', d === today && 'bg-teal-50/40')}>
                       {canEdit
-                        ? <input className={cn('input !py-1 !px-1.5 text-sm text-center w-20', lab?.critical && 'text-red-700 font-bold', waiting && '!border-amber-300')} value={val} placeholder={waiting ? 'ordered' : ''}
+                        ? <input className={cn('input !py-1 !px-1.5 text-sm text-center w-20', (lab?.critical || flag) && 'text-red-700 font-bold', flag && '!border-red-300 bg-red-50', waiting && '!border-amber-300')}
+                            title={flag === 'H' ? 'High' : flag === 'L' ? 'Low' : undefined} value={val} placeholder={waiting ? 'ordered' : ''}
                             onChange={e => setDraft(x => ({ ...x, [k]: e.target.value }))} onBlur={e => commit(r, d, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                             aria-label={`${r.param ?? r.test} on ${d}`} />
-                        : <span className={cn(lab?.critical && 'text-red-700 font-bold', waiting && 'text-amber-700 text-xs')}>{val || (waiting ? 'ordered' : '—')}</span>}
+                        : <span className={cn((lab?.critical || flag) && 'text-red-700 font-bold', waiting && 'text-amber-700 text-xs')}>{val || (waiting ? 'ordered' : '—')}{val && flag ? <span className="ml-0.5 text-[10px]">{flag === 'H' ? '↑' : '↓'}</span> : null}</span>}
                     </td>
                   );
                 })}

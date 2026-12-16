@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { VitalsFields } from '@/components/vitals/VitalsForm';
+import { draftToVitals, emptyVitals, type VitalsDraft } from '@/lib/vitals';
 import { Activity, Plus, Users, BedDouble } from 'lucide-react';
 import { useAppStore, uid, nowIso } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -13,7 +15,8 @@ export default function VitalsPage() {
   const [open, setOpen] = useState(false);
   const [selPid, setSelPid] = useState('');
   const [selName, setSelName] = useState('');
-  const [form, setForm] = useState({ bp: '', pulse: '', temp: '', spo2: '', rr: '', sugar: '', notes: '' });
+  const [form, setForm] = useState<VitalsDraft>(emptyVitals);
+  const [err, setErr] = useState('');
   const [tab, setTab] = useState<'ipd' | 'opd'>('ipd');
 
   // IPD = admitted patients
@@ -31,20 +34,12 @@ export default function VitalsPage() {
     setSelPid(pid); setSelName(name); setOpen(true);
   }
   function submit() {
-    addVitals({
-      id: uid(), patientId: selPid, time: nowIso(),
-      recordedBy: user?.name || 'Nurse',
-      bp: form.bp || undefined,
-      pulse: form.pulse ? +form.pulse : undefined,
-      temp: form.temp ? +form.temp : undefined,
-      spo2: form.spo2 ? +form.spo2 : undefined,
-      rr: form.rr ? +form.rr : undefined,
-      sugar: form.sugar ? +form.sugar : undefined,
-      notes: form.notes || undefined,
-    });
+    const v = draftToVitals(form, { id: uid(), patientId: selPid, time: nowIso(), recordedBy: user?.name || 'Nurse' });
+    if (typeof v === 'string') { setErr(v); return; }
+    addVitals(v);
     showToast('Vitals saved', 'success');
-    setOpen(false);
-    setForm({ bp: '', pulse: '', temp: '', spo2: '', rr: '', sugar: '', notes: '' });
+    setOpen(false); setErr('');
+    setForm(emptyVitals());
   }
 
   return (
@@ -136,30 +131,8 @@ export default function VitalsPage() {
           </>
         }
       >
-        <div className="grid grid-cols-2 gap-4">
-          {[
-            ['Blood Pressure', 'bp', '120/80'],
-            ['Pulse (bpm)', 'pulse', '72'],
-            ['Temperature (°F)', 'temp', '98.6'],
-            ['SpO2 (%)', 'spo2', '98'],
-            ['Resp. Rate (/min)', 'rr', '16'],
-            ['Blood Sugar', 'sugar', '—'],
-          ].map(([label, key, ph]) => (
-            <div key={key as string}>
-              <label className="label">{label}</label>
-              <input
-                className="input"
-                placeholder={ph as string}
-                value={(form as Record<string, string>)[key as string]}
-                onChange={e => setForm(f => ({ ...f, [key as string]: e.target.value }))}
-              />
-            </div>
-          ))}
-          <div className="col-span-2">
-            <label className="label">Notes</label>
-            <textarea className="input resize-none h-16" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
-          </div>
-        </div>
+        <VitalsFields draft={form} setDraft={setForm} admitted={tab === 'ipd'} />
+        {err && <p className="text-sm text-red-600 mt-3" role="alert">{err}</p>}
       </Modal>
     </div>
   );

@@ -376,8 +376,8 @@ export const ordersApi = {
   respond: (id: string, b: { action: 'quote' | 'decline' | 'accept'; total?: number; note?: string; slot?: string; available?: boolean[] }) =>
     api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/respond`, b),
   setStatus: (id: string, status: OrderStatus) => api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/status`, { status }),
-  uploadReport: (id: string, dataUrl: string, fileName: string) =>
-    api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/report`, { dataUrl, fileName }),
+  uploadReport: (id: string, dataUrl: string, fileName: string, values?: { name: string; value: string; unit?: string; ref?: string }[]) =>
+    api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/report`, { dataUrl, fileName, values: values ?? [] }),
 };
 
 /** Open a data: URL (a PDF or photo report) in a new tab. */

@@ -6,6 +6,9 @@ import { shrinkImage } from '@/lib/image';
 import { FULFIL_LABEL, medicineLine, ordersApi, type OrderStatus, type PartnerOrder } from '@/lib/portal';
 import { IssuedPrescription } from './PatientActivity';
 import { mapsLink } from '@/lib/maps';
+import { templateFor } from '@/lib/labs';
+import type { LabParam } from '@/types';
+import { LabValuesEntry } from './LabValuesEntry';
 
 /** What a delivery person / sample collector needs — and nothing more from the patient's records. */
 function deliveryMessage(o: PartnerOrder): string {
@@ -115,6 +118,8 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
   const comparing = (o.groupSize ?? 1) > 1;
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  // A lab's typed values (optional), one row per test — or per parameter for panels like CBC.
+  const [values, setValues] = useState<LabParam[]>(() => (lab ? o.items.flatMap(i => templateFor(i.name ?? '') ?? [{ name: i.name ?? '', value: '', unit: '', ref: '' }]).filter(v => v.name) : []));
   const [showRx, setShowRx] = useState(false);
   const [picking, setPicking] = useState(false);
   const [pick, setPick] = useState<Record<number, { itemId: string; qty: string }>>({});
@@ -178,7 +183,8 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
         const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error('Could not read the file')); r.readAsDataURL(file);
       });
     }
-    await run('report', () => ordersApi.uploadReport(o.id, dataUrl, file.name));
+    const typed = values.filter(v => v.name.trim() && v.value.trim());
+    await run('report', () => ordersApi.uploadReport(o.id, dataUrl, file.name, typed));
   }
 
   return (
@@ -366,6 +372,9 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
           <button type="button" className="btn-secondary btn-sm" disabled={!!busy} onClick={() => run('step', () => ordersApi.setStatus(o.id, 'sample_collected'))}>
             {busy === 'step' && <Loader2 className="w-4 h-4 animate-spin" />} Sample collected
           </button>
+        )}
+        {lab && (o.status === 'confirmed' || o.status === 'sample_collected') && (
+          <div className="basis-full"><LabValuesEntry values={values} onChange={setValues} /></div>
         )}
         {lab && (o.status === 'confirmed' || o.status === 'sample_collected') && (
           <label className={cn('btn-primary btn-sm cursor-pointer', busy && 'opacity-60 pointer-events-none')}>

@@ -37,6 +37,7 @@ import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
 import { whatsAppWithLink } from '@/lib/patientLink';
 import { PatientProfileEditor } from '@/components/patient/PatientProfileEditor';
 import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
+import { LabChart } from '@/components/ipd/LabChart';
 import { bareDoctorName } from '@/lib/portal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -1294,6 +1295,13 @@ export default function ConsultPage() {
         {/* 1. Vitals */}
         {/* Readings the patient records at home and shares live (BP, sugar…) */}
         {patient?.id && <HomeReadingsCard patientId={patient.id} />}
+        {/* Investigations over time: one table, a row per test, a column per date */}
+        {patient?.id && prevLabs.length > 0 && (
+          <details className="rounded-2xl border border-slate-200 bg-white p-4">
+            <summary className="cursor-pointer text-sm font-bold text-slate-800">Lab results table <span className="font-normal text-slate-500">({prevLabs.length} test{prevLabs.length === 1 ? '' : 's'})</span></summary>
+            <div className="mt-3"><LabChart patientId={patient.id} /></div>
+          </details>
+        )}
         <Section id="s-vitals" title="Vitals" icon={Activity} filled={filled.vitals}>
           <div className="pt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             {([

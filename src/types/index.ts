@@ -127,6 +127,9 @@ export interface Vitals {
   sugar?: number;
   urineOutput?: number;
   drainOutput?: number;
+  /** Intake (ml): by mouth and IV fluids. */
+  intakeOral?: number;
+  intakeIv?: number;
   notes?: string;
   alert?: boolean;
 }

@@ -17,7 +17,7 @@ import { VisitEditBar, VisitAddenda } from '@/components/patient/VisitEditPanel'
 import { normalizeLab, cacheReport } from '@/lib/labs';
 import { Modal } from '@/components/ui/Modal';
 import { cn, formatDateTime } from '@/lib/utils';
-import type { AppointmentEntry, LabOrder, VisitRecord } from '@/types';
+import type { AppointmentEntry, LabOrder, VisitRecord, Vitals } from '@/types';
 import { isAuthor } from '@/lib/visitEdit';
 import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
@@ -28,6 +28,9 @@ import { MedicationChart } from '@/components/ipd/MedicationChart';
 import { LabChart } from '@/components/ipd/LabChart';
 import { PatientContactLine } from '@/components/patient/PatientProfileEditor';
 import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
+import { VitalsFields } from '@/components/vitals/VitalsForm';
+import { draftToVitals, emptyVitals, type VitalsDraft } from '@/lib/vitals';
+import { VitalsTable } from '@/components/vitals/VitalsTable';
 import { bareDoctorName } from '@/lib/portal';
 
 type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments' | 'docs';
@@ -373,7 +376,7 @@ export default function PatientDetailPage() {
       )}
       {tab === 'docs' && <PatientDocsTab patient={patient} canBill={!isNurse} />}
       {tab === 'history' && <VisitsTab visits={visits[id!] ?? []} duplicates={voidedVisits[id!] ?? []} patient={patient} />}
-      {tab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} />}
+      {tab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} admitted={isIPD} />}
       {tab === 'prescriptions' && <div className="card p-4 space-y-4"><MedicationChart patientId={id!} />
         {consultRx.length > 0 && (
           <div>
@@ -973,88 +976,34 @@ function AppointmentsTab({ appointments, onCancel, onSchedule }: {
 
 // ─── Tab: Vitals ─────────────────────────────────────────────────────────────
 
-function VitalsTab({ vitals, patientId, onAdd, showToast }: { vitals: any[]; patientId: string; onAdd: (v: any) => void; showToast: (m: string, t?: any) => void }) {
+function VitalsTab({ vitals, patientId, onAdd, showToast, admitted }: { vitals: Vitals[]; patientId: string; onAdd: (v: Vitals) => void; showToast: (m: string, t?: 'success' | 'error' | 'info') => void; admitted?: boolean }) {
   const [open, setOpen] = useState(false);
   const { user } = useAuthStore();
-  const [form, setForm] = useState({ bp: '', pulse: '', temp: '', spo2: '', rr: '', sugar: '', notes: '' });
+  const [draft, setDraft] = useState<VitalsDraft>(emptyVitals);
+  const [err, setErr] = useState('');
 
   function submit() {
-    onAdd({ id: uid(), patientId, time: nowIso(), recordedBy: user?.name || 'Staff', ...form, pulse: form.pulse ? +form.pulse : undefined, temp: form.temp ? +form.temp : undefined, spo2: form.spo2 ? +form.spo2 : undefined, rr: form.rr ? +form.rr : undefined, sugar: form.sugar ? +form.sugar : undefined });
+    const v = draftToVitals(draft, { id: uid(), patientId, time: nowIso(), recordedBy: user?.name || 'Staff' });
+    if (typeof v === 'string') { setErr(v); return; }
+    onAdd(v);
     showToast('Vitals recorded', 'success');
-    setOpen(false);
-    setForm({ bp: '', pulse: '', temp: '', spo2: '', rr: '', sugar: '', notes: '' });
+    setOpen(false); setErr('');
+    setDraft(emptyVitals());
   }
-
-  const VITAL_META = [
-    { key: 'bp',    label: 'BP',      unit: 'mmHg', alert: (v: any) => v.bp && parseInt(v.bp) > 160 },
-    { key: 'pulse', label: 'Pulse',   unit: 'bpm',  alert: (v: any) => v.pulse && (v.pulse > 100 || v.pulse < 50) },
-    { key: 'temp',  label: 'Temp',    unit: '°F',   alert: (v: any) => v.temp && v.temp > 100 },
-    { key: 'spo2',  label: 'SpO₂',   unit: '%',    alert: (v: any) => v.spo2 && v.spo2 < 94 },
-    { key: 'rr',    label: 'RR',      unit: '/min', alert: () => false },
-    { key: 'sugar', label: 'Sugar',   unit: 'mg/dL', alert: (v: any) => v.sugar && v.sugar > 250 },
-  ];
 
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <p className="text-xs text-slate-400">{vitals.length} reading{vitals.length !== 1 ? 's' : ''} recorded</p>
+        <p className="text-xs text-slate-400">{vitals.length} reading{vitals.length !== 1 ? 's' : ''} recorded at the clinic</p>
         <button onClick={() => setOpen(true)} className="btn-primary btn-sm">
           <Plus className="w-4 h-4" /> Record Vitals
         </button>
       </div>
-
-      {vitals.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-14 text-center">
-          <Activity className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-          <p className="text-sm text-slate-400">No vitals recorded yet</p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {vitals.map(v => (
-            <div key={v.id} className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50/80 border-b border-slate-100">
-                <span className="text-xs font-semibold text-slate-600">{formatDateTime(v.time)}</span>
-                <span className="text-[11px] text-slate-400">by {v.recordedBy}</span>
-              </div>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-0 divide-x divide-slate-100">
-                {VITAL_META.map(m => {
-                  const val = v[m.key as keyof typeof v];
-                  const isAlert = m.alert(v);
-                  if (!val) return (
-                    <div key={m.key} className="px-3 py-2.5 text-center">
-                      <div className="text-[9px] font-bold uppercase text-slate-300 tracking-wide">{m.label}</div>
-                      <div className="text-sm text-slate-300 mt-0.5">—</div>
-                    </div>
-                  );
-                  return (
-                    <div key={m.key} className={cn('px-3 py-2.5 text-center', isAlert ? 'bg-red-50' : '')}>
-                      <div className={cn('text-[9px] font-bold uppercase tracking-wide', isAlert ? 'text-red-400' : 'text-slate-400')}>{m.label}</div>
-                      <div className={cn('text-sm font-bold mt-0.5', isAlert ? 'text-red-600' : 'text-slate-800')}>{String(val)}</div>
-                      <div className={cn('text-[9px]', isAlert ? 'text-red-400' : 'text-slate-400')}>{m.unit}</div>
-                    </div>
-                  );
-                })}
-              </div>
-              {v.notes && <div className="px-4 py-2 text-xs text-slate-500 border-t border-slate-100 bg-slate-50/50">{v.notes}</div>}
-            </div>
-          ))}
-        </div>
-      )}
-
+      <VitalsTable vitals={vitals} patientId={patientId} />
       <Modal open={open} onClose={() => setOpen(false)} title="Record Vitals"
         footer={<><button onClick={() => setOpen(false)} className="btn-secondary">Cancel</button><button onClick={submit} className="btn-primary">Save</button></>}>
-        <div className="grid grid-cols-2 gap-4">
-          {[['Blood Pressure', 'bp', '120/80'], ['Pulse (bpm)', 'pulse', '72'], ['Temperature (°F)', 'temp', '98.6'], ['SpO2 (%)', 'spo2', '98'], ['Resp. Rate (/min)', 'rr', '16'], ['Blood Sugar (mg/dL)', 'sugar', '100']].map(([label, key, ph]) => (
-            <div key={key}>
-              <label className="label">{label}</label>
-              <input className="input" placeholder={ph as string} value={(form as any)[key as string]} onChange={e => setForm(f => ({ ...f, [key as string]: e.target.value }))} />
-            </div>
-          ))}
-          <div className="col-span-2">
-            <label className="label">Notes</label>
-            <textarea className="input resize-none h-16" placeholder="Optional notes…" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
-          </div>
-        </div>
+        <VitalsFields draft={draft} setDraft={setDraft} admitted={admitted} />
+        {err && <p className="text-sm text-red-600 mt-3" role="alert">{err}</p>}
       </Modal>
     </div>
   );

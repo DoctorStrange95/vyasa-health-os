@@ -5,6 +5,7 @@ import { bookingApi, type OrderKind, type PatientProfile, type PortalRecords, ty
 import { cn } from '@/lib/utils';
 import { IssuedPrescription } from './PatientActivity';
 import { OrderSheet } from './OrderSheet';
+import { LabValuesTable } from './LabValuesTable';
 
 const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -76,6 +77,8 @@ export function ReportList({ data, profileId }: { data: PortalRecords; profileId
   }
   if (!labs.length) return <p className="text-sm text-slate-500 py-3">No reports yet. Results from your doctor's clinic and from labs you book through Vyasa appear here.</p>;
   return (
+    <div className="space-y-3">
+    <LabValuesTable labs={labs} />
     <div className="divide-y divide-slate-100">
       {labs.map(l => {
         const ready = !!(l.result || l.params?.length || l.hasReport);
@@ -100,6 +103,7 @@ export function ReportList({ data, profileId }: { data: PortalRecords; profileId
           </div>
         );
       })}
+    </div>
     </div>
   );
 }
