@@ -16,7 +16,7 @@ import { LabsPanel } from '@/components/patient/LabsPanel';
 import { VisitEditBar, VisitAddenda } from '@/components/patient/VisitEditPanel';
 import { normalizeLab, cacheReport } from '@/lib/labs';
 import { Modal } from '@/components/ui/Modal';
-import { cn, formatDateTime } from '@/lib/utils';
+import { cn, formatDateTime, tempUnit } from '@/lib/utils';
 import type { AppointmentEntry, LabOrder, VisitRecord, Vitals } from '@/types';
 import { isAuthor } from '@/lib/visitEdit';
 import { showMrn } from '@/lib/mrn';
@@ -715,7 +715,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
                   {[
                     { label: 'BP', value: vs.bp, unit: 'mmHg' },
                     { label: 'Pulse', value: vs.hr, unit: 'bpm' },
-                    { label: 'Temp', value: vs.temp, unit: '°C' },
+                    { label: 'Temp', value: vs.temp, unit: tempUnit(vs.temp) },
                     { label: 'SpO₂', value: vs.spo2, unit: '%' },
                     { label: 'RR', value: vs.rr, unit: '/min' },
                     { label: 'Weight', value: vs.weight, unit: 'kg' },

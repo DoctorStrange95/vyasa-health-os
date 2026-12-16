@@ -7,7 +7,7 @@ import { Printer, Send, X, ChevronDown, Settings2, Share2, Handshake } from 'luc
 import { createPortal } from 'react-dom';
 import { SendToPartner } from '@/components/partners/SendToPartner';
 import { doctorPartnersApi, sentLine, type VisitSend } from '@/lib/doctorPartners';
-import { cn } from '@/lib/utils';
+import { cn, tempUnit } from '@/lib/utils';
 import type { VaccineEntry, ProcedureEntry } from '@/types';
 import { buildExamSummary } from '@/lib/examModel';
 import { showMrn } from '@/lib/mrn';
@@ -329,7 +329,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     const vitalsItems = [
       ps.vitalsRow && draft.vitals.bp     ? `BP: <b>${esc(draft.vitals.bp)}</b>` : '',
       ps.vitalsRow && draft.vitals.hr     ? `Pulse: <b>${esc(draft.vitals.hr)}/min</b>` : '',
-      ps.vitalsRow && draft.vitals.temp   ? `Temp: <b>${esc(draft.vitals.temp)}°C</b>` : '',
+      ps.vitalsRow && draft.vitals.temp   ? `Temp: <b>${esc(draft.vitals.temp)}${tempUnit(draft.vitals.temp)}</b>` : '',
       ps.vitalsRow && draft.vitals.spo2   ? `SpO₂: <b>${esc(draft.vitals.spo2)}%</b>` : '',
       ps.vitalsRow && draft.vitals.weight ? `Wt: <b>${esc(draft.vitals.weight)} kg</b>` : '',
       ps.vitalsRow && bmiVal              ? `BMI: <b>${esc(bmiVal)}</b>` : '',
@@ -764,7 +764,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           <div style={{ padding: '8px 20px', fontSize: 12, color: '#475569', display: 'flex', flexWrap: 'wrap' as const, gap: '0 14px', background: '#f8fafc' }}>
             {draft.vitals.bp && <span>BP: <strong>{draft.vitals.bp}</strong></span>}
             {draft.vitals.hr && <span>Pulse: <strong>{draft.vitals.hr}/min</strong></span>}
-            {draft.vitals.temp && <span>Temp: <strong>{draft.vitals.temp}°C</strong></span>}
+            {draft.vitals.temp && <span>Temp: <strong>{draft.vitals.temp}{tempUnit(draft.vitals.temp)}</strong></span>}
             {draft.vitals.spo2 && <span>SpO₂: <strong>{draft.vitals.spo2}%</strong></span>}
             {draft.vitals.weight && <span>Wt: <strong>{draft.vitals.weight} kg</strong></span>}
             {bmiVal && <span>BMI: <strong>{bmiVal}</strong></span>}

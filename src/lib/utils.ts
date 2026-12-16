@@ -52,3 +52,9 @@ export function age(dob: string) {
   const diff = Date.now() - d.getTime();
   return Math.floor(diff / (1000 * 60 * 60 * 24 * 365.25));
 }
+
+/** Temperature unit from the number itself: nurses chart in °F (98.6), some doctors type °C (37). Empty → °F. */
+export function tempUnit(t: string | number | null | undefined): '°F' | '°C' {
+  const n = Number(t);
+  return t === '' || t == null || !Number.isFinite(n) || n > 50 ? '°F' : '°C';
+}

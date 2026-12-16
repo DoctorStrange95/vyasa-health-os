@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LogOut, Search, CheckCircle2, Printer, AlertCircle, ChevronDown, ChevronUp, FlaskConical, Pill, Activity, ClipboardList, Plus, Trash2, IndianRupee } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
-import { cn, formatDate } from '@/lib/utils';
+import { cn, formatDate, tempUnit } from '@/lib/utils';
 import Modal from '@/components/ui/Modal';
 import { usePadStore, orgAddress } from '@/store/usePadStore';
 import { useClinicLocations } from '@/lib/useClinicLocations';
@@ -301,7 +301,7 @@ export default function DischargePage() {
                         {[
                           { label: 'BP', val: lastVitals.bp },
                           { label: 'Pulse', val: lastVitals.pulse ? `${lastVitals.pulse} bpm` : null },
-                          { label: 'Temp', val: lastVitals.temp ? `${lastVitals.temp}°C` : null },
+                          { label: 'Temp', val: lastVitals.temp ? `${lastVitals.temp}${tempUnit(lastVitals.temp)}` : null },
                           { label: 'SpO₂', val: lastVitals.spo2 ? `${lastVitals.spo2}%` : null },
                           { label: 'Sugar', val: lastVitals.sugar !== undefined ? `${lastVitals.sugar} mg/dL` : null },
                         ].filter(x => x.val).map(x => (

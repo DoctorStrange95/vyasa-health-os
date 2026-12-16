@@ -28,7 +28,7 @@ import { RxSection, type RxRow, type RxForm } from '@/components/prescription/Rx
 import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
 import { SpecialtyExamSection, detectSpecialty, specialtyLabel, ALL_SPECIALTY_MODULES, MODULE_META, SPECIALTY_COLORS } from '@/components/prescription/SpecialtyExamSection';
 import type { SpecialtyKey } from '@/components/prescription/SpecialtyExamSection';
-import { cn, formatDateTime, localDate } from '@/lib/utils';
+import { cn, formatDateTime, localDate, tempUnit } from '@/lib/utils';
 import { api, isApiEnabled, trackEvent } from '@/lib/api';
 import { connectSocket, joinPatientRoom, leavePatientRoom } from '@/lib/socket';
 import type { VaccineEntry, ProcedureEntry, AttachmentEntry, VisitRecord, LabOrder, Vitals } from '@/types';
@@ -144,7 +144,7 @@ function PreviousVisitsPanel({ visits, labs }: { patientId: string; visits: Visi
                         <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-slate-500 bg-slate-50 rounded px-2 py-1.5">
                           {v.vitalsSnapshot.bp && <span>BP: <b>{v.vitalsSnapshot.bp}</b></span>}
                           {v.vitalsSnapshot.hr && <span>Pulse: <b>{v.vitalsSnapshot.hr}</b></span>}
-                          {v.vitalsSnapshot.temp && <span>Temp: <b>{v.vitalsSnapshot.temp}°C</b></span>}
+                          {v.vitalsSnapshot.temp && <span>Temp: <b>{v.vitalsSnapshot.temp}{tempUnit(v.vitalsSnapshot.temp)}</b></span>}
                           {v.vitalsSnapshot.spo2 && <span>SpO₂: <b>{v.vitalsSnapshot.spo2}%</b></span>}
                           {v.vitalsSnapshot.weight && <span>Wt: <b>{v.vitalsSnapshot.weight}kg</b></span>}
                         </div>
@@ -904,7 +904,7 @@ export default function ConsultPage() {
     <div class="val">${[
       draft.vitals.bp && `BP: ${draft.vitals.bp}`,
       draft.vitals.hr && `Pulse: ${draft.vitals.hr}/min`,
-      draft.vitals.temp && `Temp: ${draft.vitals.temp}°C`,
+      draft.vitals.temp && `Temp: ${draft.vitals.temp}${tempUnit(draft.vitals.temp)}`,
       draft.vitals.spo2 && `SpO₂: ${draft.vitals.spo2}%`,
     ].filter(Boolean).join(' · ')}</div>` : ''}
 
@@ -1313,7 +1313,7 @@ export default function ConsultPage() {
             {([
               { key: 'bp',     label: 'BP',      placeholder: '120/80', unit: 'mmHg' },
               { key: 'hr',     label: 'Pulse',   placeholder: '72',     unit: '/min' },
-              { key: 'temp',   label: 'Temp',    placeholder: '37.0',   unit: '°C' },
+              { key: 'temp',   label: 'Temp',    placeholder: '98.6',   unit: '°F' },
               { key: 'spo2',   label: 'SpO₂',    placeholder: '98',     unit: '%' },
               { key: 'rr',     label: 'RR',      placeholder: '16',     unit: '/min' },
               { key: 'weight', label: 'Weight',  placeholder: '70',     unit: 'kg' },
@@ -1332,7 +1332,7 @@ export default function ConsultPage() {
                     }}
                     placeholder={v.placeholder}
                     className="input text-sm pr-8 text-center" />
-                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">{v.unit}</span>
+                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">{v.key === 'temp' ? tempUnit(draft.vitals.temp) : v.unit}</span>
                 </div>
               </div>
             ))}
