@@ -32,7 +32,7 @@ function AskForm({ onSend, busy, priced, tariff, known }: { onSend: (items: Supp
     <div className="space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {COMMON_SUPPLIES.map(s => (
-          <button key={s} type="button" onClick={() => add(s)} className="text-xs font-semibold rounded-full border border-slate-200 px-2.5 py-1 text-slate-700 hover:border-teal-400 hover:bg-teal-50">+ {s}</button>
+          <button key={s} type="button" onClick={() => add(s)} className="text-xs font-semibold rounded-full border border-slate-200 px-3 py-2 text-slate-700 hover:border-teal-400 hover:bg-teal-50">+ {s}</button>
         ))}
       </div>
       <div className="flex gap-2">
@@ -70,8 +70,8 @@ function ItemRows({ items, set, remove, priced }: { items: SupplyItem[]; set: (i
   return (
     <div className="rounded-xl border border-slate-200 divide-y divide-slate-100">
       {items.map((it, i) => (
-        <div key={i} className="flex items-center gap-2 px-2 py-1.5">
-          <input className="input !py-1 text-sm flex-1 min-w-0" value={it.name} onChange={e => set(i, { name: e.target.value })} aria-label="Item" />
+        <div key={i} className="flex flex-wrap items-center gap-2 px-2 py-1.5">
+          <input className="input !py-1 text-sm flex-1 min-w-[9rem]" value={it.name} onChange={e => set(i, { name: e.target.value })} aria-label="Item" />
           <label className="flex items-center gap-1 text-xs text-slate-500">Qty
             <input className="input !py-1 !px-1.5 text-sm w-16 text-center" inputMode="decimal" value={String(it.qty)} onChange={e => set(i, { qty: Number(e.target.value) || 0 })} aria-label={`${it.name} quantity`} />
           </label>
