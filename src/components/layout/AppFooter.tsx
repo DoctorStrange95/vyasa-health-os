@@ -9,7 +9,7 @@ export function AppFooter() {
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             System operational
           </span>
-          <span>v1.8.0</span>
+          <span title={`Updated on ${__BUILD_DATE__}`}>v{__APP_VERSION__} · {__BUILD_DATE__}</span>
         </div>
       </div>
     </footer>
