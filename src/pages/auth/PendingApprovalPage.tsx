@@ -73,11 +73,17 @@ export default function PendingApprovalPage() {
     setChecking(true);
     setStatusMsg('');
     try {
-      const data = await api.get<{ approvalStatus: string }>('/auth/me');
+      const data = await api.get<Me>('/auth/me');
       if (data.approvalStatus === 'approved') {
         useAuthStore.setState({ approvalStatus: 'approved' });
         await refreshSession(); // the new sign-in carries full access
         navigate('/app/dashboard');
+      } else if (data.approvalStatus === 'rejected') {
+        // Show the reason and the fix-and-resend form instead of "still pending".
+        useAuthStore.setState({ approvalStatus: 'rejected' });
+        setMe(data);
+        setForm({ name: data.name ?? '', licenseNumber: data.licenseNumber ?? data.reg_number ?? '', medicalCouncil: data.medicalCouncil ?? '', regState: data.regState ?? '',
+          degrees: data.degrees ?? '', specialty: data.specialty ?? '', phone: data.phone ?? '' });
       } else {
         setStatusType('info');
         setStatusMsg('Still pending. Our team will notify you by email once approved.');
