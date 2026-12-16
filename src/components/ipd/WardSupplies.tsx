@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Package, Plus, Trash2, X } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
+import { onRealtime } from '@/lib/socket';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { cn, formatDateTime } from '@/lib/utils';
@@ -57,7 +58,11 @@ const lastPrices = (list: WardSupply[] | null): Record<string, number> => {
 /** Price list first, then what the pharmacy charged last time. */
 const priceOf = (tariff: TariffItem[] | undefined, name: string, known: Record<string, number> = {}) => {
   const t = tariff?.length ? (tariffFor(tariff, 'consumable', name) ?? tariffFor(tariff, 'medicine', name))?.rate : undefined;
-  return t || known[name.trim().toLowerCase()] || 0;
+  const n = name.trim().toLowerCase();
+  if (t || known[n]) return t || known[n];
+  // A shop's stock name is often longer ("Surgical gloves 7.5") — take the first one that contains it.
+  const k = n.length >= 4 ? Object.keys(known).find(x => x.includes(n)) : undefined;
+  return k ? known[k] : 0;
 };
 
 /** Item lines: name, quantity — and with prices for the pharmacy. */
@@ -109,7 +114,7 @@ export function IssueForm({ supply, tariff, known = {}, onDone }: { supply: Ward
       {err && <p className="text-sm text-red-600" role="alert">{err}</p>}
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm text-slate-600">Goes on the bill: <b>{rupees(total)}</b></span>
-        <button type="button" className="btn-primary btn-sm" disabled={busy || !items.length} onClick={issue}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} Issued</button>
+        <button type="button" className="btn-primary btn-sm" disabled={busy || !items.length} onClick={issue}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} Mark as issued</button>
       </div>
     </div>
   );
@@ -185,19 +190,28 @@ export function WardSuppliesCard({ patientId, patientName }: { patientId: string
 }
 
 /** For the pharmacy: every waiting request in the hospital, to issue one by one. */
-export function WardSupplyQueue() {
+export function WardSupplyQueue({ prices, shop = false }: { prices?: Record<string, number>; shop?: boolean } = {}) {
   const [list, setList] = useState<WardSupply[] | null>(null);
   const [tariff, setTariff] = useState<TariffItem[]>([]);
   const [issuing, setIssuing] = useState<number | null>(null);
-  const showToast = useAppStore(s => s.showToast);
+  const [done, setDone] = useState('');
+  const appToast = useAppStore(s => s.showToast);
+  // The hospital's own pharmacy shop (its own login) has no pop-up messages: say it on the card.
+  const showToast = (m: string, kind: 'success' | 'error') => { if (shop) { setDone(m); setTimeout(() => setDone(''), 4000); } else appToast(m, kind); };
   const load = useCallback(() => suppliesApi.queue().then(setList).catch(() => setList([])), []);
   useEffect(() => { void load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
-  useEffect(() => { billingApi.tariffs().then(ts => setTariff(ts.flatMap(t => t.items))).catch(() => {}); }, []);
+  // A new request from the ward shows at once.
+  useEffect(() => onRealtime<{ type?: string }>('notification', d => { if (d?.type === 'ward_order') void load(); }), [load]);
+  // The hospital's price list (staff), or — for the shop — its own selling prices.
+  useEffect(() => { if (!shop) billingApi.tariffs().then(ts => setTariff(ts.flatMap(t => t.items))).catch(() => {}); }, [shop]);
+  const known = (l: WardSupply[] | null) => ({ ...(prices ?? {}), ...lastPrices(l) });
   const waiting = (list ?? []).filter(s => s.status === 'requested');
   if (!list || !list.length) return null;
   return (
     <section className="rounded-2xl border-2 border-amber-200 bg-amber-50/30 p-3 space-y-2">
       <h2 className="font-bold text-slate-900 flex items-center gap-2"><Package className="w-4 h-4 text-amber-600" /> Ward supply requests {waiting.length > 0 && <span className="text-xs font-semibold bg-amber-500 text-white rounded-full px-2">{waiting.length} waiting</span>}</h2>
+      {shop && <p className="text-xs text-slate-500">From the hospital's nurses and doctors — gloves, strips, cannulas and the like. What you issue goes on the patient's hospital bill.</p>}
+      {done && <p className="text-sm font-semibold text-emerald-700" role="status">{done}</p>}
       <ul className="space-y-2">
         {list.map(s => (
           <li key={s.id} className="rounded-xl bg-white border border-slate-200 p-3 space-y-1.5">
@@ -211,7 +225,7 @@ export function WardSupplyQueue() {
                 ? issuing !== s.id && <button type="button" className="btn-primary btn-sm" onClick={() => setIssuing(s.id)}>Issue</button>
                 : <span className={cn('text-[11px] font-semibold border rounded-full px-2 py-0.5', STATUS[s.status][1])}>{STATUS[s.status][0]}</span>}
             </div>
-            {issuing === s.id && <IssueForm supply={s} tariff={tariff} known={lastPrices(list)} onDone={() => { setIssuing(null); showToast('Issued — it goes on the bill', 'success'); void load(); }} />}
+            {issuing === s.id && <IssueForm supply={s} tariff={tariff} known={known(list)} onDone={() => { setIssuing(null); showToast('Issued — it goes on the bill', 'success'); void load(); }} />}
           </li>
         ))}
       </ul>

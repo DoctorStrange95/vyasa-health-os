@@ -184,7 +184,7 @@ export default function PartnerLayout() {
             </nav>
             <main className="flex-1 min-w-0 pb-24 md:pb-6">{!cameFrom && <PushPrompt audience="partner" className="mb-4" />}
               {/* A hospital's own pharmacy / lab: ward medicines and tests pop up here */}
-              {actingAs && <WardOrderAlert />}
+              <WardOrderAlert />
               {/* Billing, stock, indent and analytics open once setup is done (password + shop address). */}
               {staff && STAFF_HIDDEN.some(p => here.pathname.startsWith(p)) ? <Navigate to="/partner" replace />
                 : !setupDone && ['/partner/billing', '/partner/stock', '/partner/indents', '/partner/analytics'].some(p => here.pathname.startsWith(p))

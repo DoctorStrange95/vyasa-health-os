@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CalendarX2, CheckCircle2, ChevronRight, Circle, Clock, History, IndianRupee, Inbox, PackageCheck, PackageX, Timer } from 'lucide-react';
 import { daysLeft, isLow, stockApi, type StockItem } from '@/lib/stock';
@@ -7,6 +7,7 @@ import { FULFIL_LABEL, ORDER_OPEN, portalApi, type PartnerActivity, type Partner
 import { cn, localDate } from '@/lib/utils';
 import { partnerLinksApi } from '@/lib/doctorPartners';
 import { api } from '@/lib/api';
+import { WardSupplyQueue } from '@/components/ipd/WardSupplies';
 
 const ago = (d: string) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 60000));
@@ -31,6 +32,7 @@ export default function PartnerDashboard() {
     stockApi.list().then(r => { if (alive) setStock(Array.isArray(r) ? r : []); }).catch(() => {});
     return () => { alive = false; };
   }, [lab, approved]);
+  const shopPrices = useMemo(() => Object.fromEntries((stock ?? []).filter(i => i.mrp).map(i => [i.name.trim().toLowerCase(), Number(i.mrp)])), [stock]);
   const lowOrOut = (stock ?? []).filter(i => i.stock === 0 || isLow(i)).length;
   const expiring30 = (stock ?? []).filter(i => i.stock > 0 && (daysLeft(i.nearestExpiry) ?? 999) <= 90).length;
 
@@ -84,6 +86,9 @@ export default function PartnerDashboard() {
           ))}
         </div>
       )}
+
+      {/* A hospital's own pharmacy: the wards' requests for gloves, strips… (shows only when there are any). */}
+      {approved && !lab && <WardSupplyQueue shop prices={shopPrices} />}
 
       {approved && !lab && stock && stock.length > 0 && (lowOrOut > 0 || expiring30 > 0) && (
         <div className="grid grid-cols-2 gap-3">

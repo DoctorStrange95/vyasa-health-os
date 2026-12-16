@@ -18,11 +18,14 @@ export const COMMON_SUPPLIES = [
   'Micropore tape', 'Face mask', 'Spirit swab', 'Bandage', 'Oxygen mask', 'Nebulisation mask',
 ];
 
+// The hospital's own pharmacy shop, signed in on its own login, reaches this under /portal.
+const base = () => (typeof window !== 'undefined' && window.location.pathname.startsWith('/partner') ? '/portal/ward-supplies' : '/ward-supplies');
+
 export const suppliesApi = {
-  forPatient: (patientId: string) => api.get<WardSupply[]>(`/ward-supplies/patient/${encodeURIComponent(patientId)}`),
-  queue: () => api.get<WardSupply[]>('/ward-supplies'),
-  ask: (patientId: string, items: SupplyItem[], note: string) => api.post<WardSupply>('/ward-supplies', { patientId, items, note }),
-  issueNow: (patientId: string, items: SupplyItem[], note: string) => api.post<WardSupply>('/ward-supplies', { patientId, items, note, issueNow: true }),
-  issue: (id: number, items: SupplyItem[], note: string) => api.post<WardSupply>(`/ward-supplies/${id}/issue`, { items, note }),
-  cancel: (id: number, note = '') => api.post<WardSupply>(`/ward-supplies/${id}/cancel`, { note }),
+  forPatient: (patientId: string) => api.get<WardSupply[]>(`${base()}/patient/${encodeURIComponent(patientId)}`),
+  queue: () => api.get<WardSupply[]>(base()),
+  ask: (patientId: string, items: SupplyItem[], note: string) => api.post<WardSupply>(base(), { patientId, items, note }),
+  issueNow: (patientId: string, items: SupplyItem[], note: string) => api.post<WardSupply>(base(), { patientId, items, note, issueNow: true }),
+  issue: (id: number, items: SupplyItem[], note: string) => api.post<WardSupply>(`${base()}/${id}/issue`, { items, note }),
+  cancel: (id: number, note = '') => api.post<WardSupply>(`${base()}/${id}/cancel`, { note }),
 };
