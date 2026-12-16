@@ -387,7 +387,7 @@ export default function DashboardPage() {
               )}
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <button onClick={() => navigate('/app/register')}
+              <button onClick={() => navigate('/app/queue', { state: { walkin: true } })}
                 style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#f0fdfa', color: '#0d9488', border: '1.5px solid #99f6e4', borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                 <UserPlus size={12} /> Walk-in
               </button>
@@ -403,7 +403,7 @@ export default function DashboardPage() {
               <div style={{ fontSize: 14, fontWeight: 600, color: '#374151', marginBottom: 4 }}>No patients yet today</div>
               <div style={{ fontSize: 13, color: '#9ca3af', marginBottom: 16 }}>Register a walk-in or schedule an appointment</div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-                <button onClick={() => navigate('/app/register')}
+                <button onClick={() => navigate('/app/queue', { state: { walkin: true } })}
                   style={{ display: 'flex', alignItems: 'center', gap: 7, background: '#0d9488', color: 'white', border: 'none', borderRadius: 9, padding: '9px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                   <UserPlus size={14} /> Register Walk-in
                 </button>

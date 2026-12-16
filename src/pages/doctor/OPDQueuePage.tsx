@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Stethoscope, Plus, UserPlus, CalendarCheck, RefreshCw, CheckCircle2, XCircle, Phone, PlayCircle,
 } from 'lucide-react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { api, isApiEnabled } from '@/lib/api';
@@ -63,8 +63,10 @@ export default function OPDQueuePage() {
   } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [showAddWalkin, setShowAddWalkin] = useState(false);
+  // Dashboard "Walk-in" lands here with the quick add-to-queue form already open.
+  const [showAddWalkin, setShowAddWalkin] = useState(() => !!(location.state as { walkin?: boolean } | null)?.walkin);
   const [refreshing, setRefreshing] = useState(false);
 
   const todayDateStr = localDate();
