@@ -119,6 +119,8 @@ const cleanDrug = (name: string) =>
 // Strip embedded concentration (e.g. "Amoxicillin 228.5mg/5ml" → "Amoxicillin") so (strength) doesn't duplicate it
 const CONC_RE = /\s*\d+(?:\.\d+)?\s*(?:mg|mcg|IU|g)\s*\/\s*\d+(?:\.\d+)?\s*(?:mL|ml|L|g)\b/gi;
 const stripConc = (name: string) => name.replace(CONC_RE, '').replace(/\s+/g, ' ').trim();
+// When a dose is written, drop the strength baked into the picked name ("Paracetamol 500mg" + 650mg → "Paracetamol 650mg", not "500mg 650mg").
+const stripStrength = (name: string, dose?: string) => dose ? name.replace(/\s+\d+(?:\.\d+)?\s*(?:mg|mcg|g|IU|ml)\.?$/i, '') : name;
 
 // "5 days" -> "5 days", "1 d" -> "1 day"; anything else is left as written.
 // The old regex /(day|days|d)/ matched "day" inside "days" and left the
@@ -373,7 +375,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     const rxHtml = (ps.rx && activeDrugs.length > 0) ? (() => {
       const rows = activeDrugs.map((r, i) => {
         const formLabel = rxFormPrefix(r.form, r.drug);
-        const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
+        const drugName = `${formLabel}${stripStrength(stripConc(cleanDrug(r.drug)), r.dose)}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
         const timing = r.frequency || '';
         const durationStr = formatDuration(r.duration);
         const dosage = [r.route !== 'Oral' && r.route ? r.route : '', r.instructions].filter(Boolean).join(' · ');
@@ -818,7 +820,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             <div>
               {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
                 const formLabel = rxFormPrefix(r.form, r.drug);
-                const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
+                const drugName = `${formLabel}${stripStrength(stripConc(cleanDrug(r.drug)), r.dose)}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
                 const details = [
                   r.frequency,
                   formatDuration(r.duration),
@@ -848,7 +850,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             <tbody>
               {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
                 const formLabel = rxFormPrefix(r.form, r.drug);
-                const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
+                const drugName = `${formLabel}${stripStrength(stripConc(cleanDrug(r.drug)), r.dose)}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
                 const dosage = [r.route !== 'Oral' && r.route ? r.route : '', r.instructions].filter(Boolean).join(' · ');
                 const durationDisplay = formatDuration(r.duration);
                 return (
