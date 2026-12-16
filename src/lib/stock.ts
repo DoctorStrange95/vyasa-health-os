@@ -16,7 +16,7 @@ export type ItemDraft = Pick<StockItem, 'name' | 'brand' | 'salt' | 'form' | 'st
 export interface StockMove { id: number; change: number; reason: string; ref: string; note: string; batchNo: string; at: string }
 export interface PickedLine { itemId: string; name: string; qty: number; batches: { batchNo: string; qty: number }[] }
 
-export const FORMS = ['Tab', 'Cap', 'Syrup', 'Susp', 'Inj', 'Drops', 'Cream', 'Ointment', 'Gel', 'Inhaler', 'Sachet', 'Powder', 'Device', 'Other'];
+export const FORMS = ['Tab', 'Cap', 'Syrup', 'Susp', 'Inj', 'Drops', 'Cream', 'Ointment', 'Gel', 'Inhaler', 'Sachet', 'Powder', 'Device', 'Vati', 'Churna', 'Kashaya', 'Arishta', 'Taila', 'Ghrita', 'Avaleha', 'Bhasma', 'Other'];
 export const emptyItem = (): ItemDraft => ({ name: '', brand: '', salt: '', form: 'Tab', strength: '', unit: 'strip of 10', barcode: '', hsn: '', rack: '', gstPct: 12, mrp: null, reorderLevel: 0 });
 
 export const stockApi = {

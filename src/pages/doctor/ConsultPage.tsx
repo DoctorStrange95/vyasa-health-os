@@ -92,7 +92,7 @@ const BLANK_DRAFT: ConsultDraft = {
   specialtyExam: {},
 };
 
-const FORM_ROUTES: Record<RxForm, string> = { Tab: 'Oral', Cap: 'Oral', Syr: 'Oral', MDI: 'Inhaled', Drops: 'Topical', Cream: 'Topical', Inj: 'IM', Sachet: 'Oral' };
+const FORM_ROUTES: Record<RxForm, string> = { Tab: 'Oral', Cap: 'Oral', Syr: 'Oral', MDI: 'Inhaled', Drops: 'Topical', Cream: 'Topical', Inj: 'IM', Sachet: 'Oral', Vati: 'Oral', Churna: 'Oral', Kashaya: 'Oral', Arishta: 'Oral', Taila: 'Topical', Ghrita: 'Oral', Avaleha: 'Oral', Bhasma: 'Oral' };
 const FOLLOW_UPS = ['2 days', '3 days', '1 week', '2 weeks', '1 month', '3 months', 'As needed', 'No follow-up'];
 
 // ─── Previous Visits panel ────────────────────────────────────────────────────

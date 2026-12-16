@@ -13,6 +13,14 @@ import { buildExamSummary } from '@/lib/examModel';
 import { showMrn } from '@/lib/mrn';
 import QRCode from 'qrcode';
 
+const AYUR_FORMS = ['Vati', 'Churna', 'Kashaya', 'Arishta', 'Taila', 'Ghrita', 'Avaleha', 'Bhasma'];
+/** "Cap. ", "Syr. " before the medicine; Ayurveda forms as a word, and not at all when the name already says it. */
+function rxFormPrefix(form: string | undefined, drug: string): string {
+  if (!form || form === 'Tab') return '';
+  if (!AYUR_FORMS.includes(form)) return `${form}. `;
+  return new RegExp(form.slice(0, 4), 'i').test(drug) ? '' : `${form} `;
+}
+
 const THEME_COLORS: Record<string, string> = {
   teal: '#0d9488', navy: '#0a1628', maroon: '#7f1d1d', dark: '#1e293b',
 };
@@ -339,7 +347,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     // ── MEDICATION TABLE ────────────────────────────────────────────────────
     const rxHtml = (ps.rx && activeDrugs.length > 0) ? (() => {
       const rows = activeDrugs.map((r, i) => {
-        const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
+        const formLabel = rxFormPrefix(r.form, r.drug);
         const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
         const timing = r.frequency || '';
         const durationStr = formatDuration(r.duration);
@@ -784,7 +792,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           {narrow ? (
             <div>
               {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
-                const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
+                const formLabel = rxFormPrefix(r.form, r.drug);
                 const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
                 const details = [
                   r.frequency,
@@ -814,7 +822,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             </thead>
             <tbody>
               {draft.rxRows.filter(r => r.drug.trim()).map((r, i) => {
-                const formLabel = r.form && r.form !== 'Tab' ? `${r.form}. ` : '';
+                const formLabel = rxFormPrefix(r.form, r.drug);
                 const drugName = `${formLabel}${stripConc(cleanDrug(r.drug))}${r.dose ? ` ${r.dose}` : ''}${r.strength ? ` (${r.strength})` : ''}`;
                 const dosage = [r.route !== 'Oral' && r.route ? r.route : '', r.instructions].filter(Boolean).join(' · ');
                 const durationDisplay = formatDuration(r.duration);

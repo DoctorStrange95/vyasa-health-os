@@ -6,7 +6,9 @@ import type { DrugKB } from '@/types';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export type RxForm = 'Tab' | 'Cap' | 'Syr' | 'MDI' | 'Drops' | 'Cream' | 'Inj' | 'Sachet';
+export type RxForm = 'Tab' | 'Cap' | 'Syr' | 'MDI' | 'Drops' | 'Cream' | 'Inj' | 'Sachet'
+  // Ayurveda
+  | 'Vati' | 'Churna' | 'Kashaya' | 'Arishta' | 'Taila' | 'Ghrita' | 'Avaleha' | 'Bhasma';
 
 export interface RxRow {
   id: string;
@@ -39,7 +41,7 @@ interface RxSectionProps {
 
 const ROUTES = ['Oral', 'IV', 'IM', 'SC', 'Topical', 'Inhaled', 'Sublingual', 'Rectal', 'Nasal'];
 
-const RX_FORMS: { key: RxForm; label: string; desc: string; dotClass: string; badgeClass: string }[] = [
+const RX_FORMS: { key: RxForm; label: string; desc: string; dotClass: string; badgeClass: string; ayur?: boolean }[] = [
   { key: 'Tab',    label: 'Tablet',        desc: 'Oral solid',          dotClass: 'bg-teal-500',   badgeClass: 'bg-teal-50 text-teal-700 border-teal-200'   },
   { key: 'Cap',    label: 'Capsule',       desc: 'Oral solid',          dotClass: 'bg-indigo-500', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   { key: 'Syr',    label: 'Syrup / Susp.', desc: 'Oral liquid',         dotClass: 'bg-blue-500',   badgeClass: 'bg-blue-50 text-blue-700 border-blue-200'   },
@@ -48,6 +50,15 @@ const RX_FORMS: { key: RxForm; label: string; desc: string; dotClass: string; ba
   { key: 'Drops',  label: 'Drops',         desc: 'Ear / Eye / Nasal',   dotClass: 'bg-cyan-500',   badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200'   },
   { key: 'Cream',  label: 'Cream / Gel',   desc: 'Topical',             dotClass: 'bg-pink-500',   badgeClass: 'bg-pink-50 text-pink-700 border-pink-200'   },
   { key: 'Inj',    label: 'Injection',     desc: 'IV / IM / SC',        dotClass: 'bg-red-500',    badgeClass: 'bg-red-50 text-red-700 border-red-200'      },
+  // Ayurveda
+  { key: 'Vati',    label: 'Vati / Gutika',     desc: 'Tablet / pill',             dotClass: 'bg-lime-600',    badgeClass: 'bg-lime-50 text-lime-800 border-lime-200', ayur: true },
+  { key: 'Churna',  label: 'Churna',            desc: 'Herbal powder',             dotClass: 'bg-yellow-600',  badgeClass: 'bg-yellow-50 text-yellow-800 border-yellow-200', ayur: true },
+  { key: 'Kashaya', label: 'Kashaya / Kwath',   desc: 'Decoction',                 dotClass: 'bg-amber-700',   badgeClass: 'bg-amber-50 text-amber-800 border-amber-200', ayur: true },
+  { key: 'Arishta', label: 'Arishta / Asava',   desc: 'Fermented liquid',          dotClass: 'bg-orange-600',  badgeClass: 'bg-orange-50 text-orange-800 border-orange-200', ayur: true },
+  { key: 'Taila',   label: 'Taila (oil)',       desc: 'Massage / nasya / oral',    dotClass: 'bg-emerald-600', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200', ayur: true },
+  { key: 'Ghrita',  label: 'Ghrita (ghee)',     desc: 'Medicated ghee',            dotClass: 'bg-yellow-500',  badgeClass: 'bg-yellow-50 text-yellow-800 border-yellow-200', ayur: true },
+  { key: 'Avaleha', label: 'Avaleha / Lehyam',  desc: 'Herbal jam / paste',        dotClass: 'bg-rose-700',    badgeClass: 'bg-rose-50 text-rose-800 border-rose-200', ayur: true },
+  { key: 'Bhasma',  label: 'Bhasma / Pishti',   desc: 'Mineral preparation',       dotClass: 'bg-stone-500',   badgeClass: 'bg-stone-50 text-stone-700 border-stone-200', ayur: true },
 ];
 
 const FORM_META = Object.fromEntries(RX_FORMS.map(f => [f.key, f])) as Record<RxForm, typeof RX_FORMS[0]>;
@@ -61,10 +72,20 @@ const FORM_PLACEHOLDERS: Record<RxForm, string> = {
   Cream:  'Betamethasone, Mupirocin, Clotrimazole…',
   Inj:    'Ceftriaxone, Ondansetron, Tramadol…',
   Sachet: 'Electral, Macrogol, Sucralfate, Nutrela…',
+  Vati:    'Sanshamani Vati, Arogyavardhini Vati, Chandraprabha Vati…',
+  Churna:  'Triphala Churna, Hingvashtak Churna, Avipattikar Churna…',
+  Kashaya: 'Dashamoola Kashayam, Rasnadi Kwath, Guduchyadi Kashayam…',
+  Arishta: 'Ashwagandharishta, Dashmularishta, Kumaryasava…',
+  Taila:   'Mahanarayan Taila, Anu Taila, Ksheerabala Taila…',
+  Ghrita:  'Brahmi Ghrita, Triphala Ghrita, Panchatikta Ghrita…',
+  Avaleha: 'Chyawanprash, Agastya Haritaki Rasayana, Kushmanda Avaleha…',
+  Bhasma:  'Godanti Bhasma, Praval Pishti, Shankh Bhasma…',
 };
 
-const DOSE_LABEL: Record<RxForm, string>        = { Tab:'Dose', Cap:'Dose', Syr:'Dose (mg)', MDI:'Dose (mcg)', Drops:'Dose', Cream:'Amount', Inj:'Dose', Sachet:'Qty' };
-const DOSE_PLACEHOLDER: Record<RxForm, string>  = { Tab:'500 mg', Cap:'500 mg', Syr:'250 mg', MDI:'100 mcg', Drops:'2 drops', Cream:'Thin layer', Inj:'1 g', Sachet:'1 sachet' };
+const DOSE_LABEL: Record<RxForm, string>        = { Tab:'Dose', Cap:'Dose', Syr:'Dose (mg)', MDI:'Dose (mcg)', Drops:'Dose', Cream:'Amount', Inj:'Dose', Sachet:'Qty',
+  Vati:'Dose', Churna:'Dose', Kashaya:'Dose', Arishta:'Dose', Taila:'Amount', Ghrita:'Dose', Avaleha:'Dose', Bhasma:'Dose' };
+const DOSE_PLACEHOLDER: Record<RxForm, string>  = { Tab:'500 mg', Cap:'500 mg', Syr:'250 mg', MDI:'100 mcg', Drops:'2 drops', Cream:'Thin layer', Inj:'1 g', Sachet:'1 sachet',
+  Vati:'2 tab', Churna:'3 g (½ tsp)', Kashaya:'15 mL', Arishta:'20 mL', Taila:'For massage / 2 drops nasya', Ghrita:'1 tsp', Avaleha:'1 tsp', Bhasma:'125 mg' };
 const INSTRUCTIONS_HINT: Record<RxForm, string> = {
   Tab:    'After food, with water',
   Cap:    'After food, do not crush or chew',
@@ -74,6 +95,14 @@ const INSTRUCTIONS_HINT: Record<RxForm, string> = {
   Cream:  'Apply thin layer BD, avoid eyes and mucous membranes',
   Inj:    'IV over 30 min in 100 mL NS, monitor vitals',
   Sachet: 'Dissolve 1 sachet in 200 mL water, drink immediately',
+  Vati:    'After food, with warm water',
+  Churna:  'With warm water / honey (anupana), after food',
+  Kashaya: 'Mix with equal warm water, before food',
+  Arishta: 'Mix with equal water, after food',
+  Taila:   'Warm and massage, wash after 30 min / 2 drops each nostril (nasya)',
+  Ghrita:  'With warm milk, empty stomach in the morning',
+  Avaleha: 'With warm milk, morning',
+  Bhasma:  'With honey, after food',
 };
 
 const FREQ_PRIMARY   = ['OD', 'BD', 'TDS', 'QID', 'SOS', 'OD HS'];
@@ -109,9 +138,10 @@ function FormDropdown({ value, onChange }: { value: RxForm; onChange: (f: RxForm
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden w-52">
-          {RX_FORMS.map(f => (
-            <button key={f.key} type="button"
+        <div className="absolute left-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-y-auto max-h-[min(24rem,55vh)] w-56">
+          {RX_FORMS.map((f, i) => (<div key={f.key}>
+            {f.ayur && !RX_FORMS[i - 1]?.ayur && <div className="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-lime-700 border-t border-slate-100 bg-lime-50/50">Ayurveda</div>}
+            <button type="button"
               onClick={() => { onChange(f.key); setOpen(false); }}
               className={cn(
                 'w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50 transition-colors',
@@ -126,7 +156,7 @@ function FormDropdown({ value, onChange }: { value: RxForm; onChange: (f: RxForm
               </div>
               {value === f.key && <span className="text-teal-500 text-xs font-bold">selected</span>}
             </button>
-          ))}
+          </div>))}
         </div>
       )}
     </div>

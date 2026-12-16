@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { FileText, Loader2, Printer, Receipt } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { billingApi, rupees, type Bill } from '@/lib/billing';
+import { billingApi, rupees, type Bill, type ClinicTariff } from '@/lib/billing';
+import { BillEditor } from '@/components/billing/BillEditor';
 import { printBill } from '@/lib/billPrint';
 import { dischargeApi, printDischarge, type SavedDischarge } from '@/lib/dischargeDoc';
 import { usePadStore, orgAddress } from '@/store/usePadStore';
@@ -17,7 +17,7 @@ const STATUS: Record<Bill['status'], [string, string]> = {
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** The patient's bills and discharge summaries, saved with their profile and ready to print again. */
-export function PatientDocsTab({ patient, canBill }: { patient: Patient; canBill: boolean }) {
+export function PatientDocsTab({ patient, canBill, openBill = 0 }: { patient: Patient; canBill: boolean; openBill?: number }) {
   const [bills, setBills] = useState<Bill[] | null>(null);
   const [summaries, setSummaries] = useState<SavedDischarge[] | null>(null);
   const org = usePadStore(s => s.org);
@@ -29,6 +29,18 @@ export function PatientDocsTab({ patient, canBill }: { patient: Patient; canBill
     dischargeApi.forPatient(patient.id).then(d => { if (alive) setSummaries(d); }).catch(() => { if (alive) setSummaries([]); });
     return () => { alive = false; };
   }, [patient.id]);
+
+  // The bill opens right here, beside the patient — not on the Billing page.
+  const [open, setOpen] = useState<{ bill?: Bill } | null>(null);
+  const [tariffs, setTariffs] = useState<ClinicTariff[]>([]);
+  useEffect(() => { if (open && !tariffs.length) billingApi.tariffs().then(setTariffs).catch(() => {}); }, [open, tariffs.length]);
+  const running = bills?.find(b => b.status === 'open' || b.status === 'partial');
+  // The Bill button at the top of the patient's page: open their running bill (or a new one) here.
+  const [handled, setHandled] = useState(0);
+  if (canBill && bills && openBill !== handled) {
+    setHandled(openBill); setOpen({ bill: bills.find(b => b.status === 'open' || b.status === 'partial') });
+  }
+  const onChanged = (b: Bill) => setBills(xs => (xs ?? []).some(x => x.id === b.id) ? (xs ?? []).map(x => x.id === b.id ? b : x) : [b, ...(xs ?? [])]);
 
   function printOne(b: Bill) {
     const clinic = clinics.find(c => c.id === b.clinicId) ?? clinics[0];
@@ -64,7 +76,7 @@ export function PatientDocsTab({ patient, canBill }: { patient: Patient; canBill
       <section className="card p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-bold text-slate-900 flex items-center gap-2"><Receipt className="w-4 h-4 text-teal-600" /> Bills</h2>
-          {canBill && <Link to={`/app/billing?patient=${encodeURIComponent(patient.id)}`} className="btn-primary btn-sm">Open running bill</Link>}
+          {canBill && <button type="button" className="btn-primary btn-sm" disabled={!bills} onClick={() => setOpen({ bill: running })}>{running ? 'Open running bill' : 'New bill'}</button>}
         </div>
         {!bills ? <Loader2 className="w-5 h-5 animate-spin text-teal-500" /> : bills.length === 0 ? (
           <p className="text-sm text-slate-500">No bills yet.</p>
@@ -74,7 +86,7 @@ export function PatientDocsTab({ patient, canBill }: { patient: Patient; canBill
               const [label, tone] = STATUS[b.status];
               return (
                 <li key={b.id} className="py-2.5 flex items-center gap-3">
-                  <div className="flex-1 min-w-0">
+                  <div className={cn('flex-1 min-w-0', canBill && 'cursor-pointer')} onClick={canBill ? () => setOpen({ bill: b }) : undefined}>
                     <div className="font-semibold text-slate-900">{b.billNo} · {rupees(b.total)}</div>
                     <div className="text-xs text-slate-500">{day(b.createdAt)} · {b.items.length} item{b.items.length === 1 ? '' : 's'}{b.insurance?.company ? ` · ${b.insurance.company}` : ''}{b.balance > 0 && b.status !== 'cancelled' ? ` · ${rupees(b.balance)} due` : ''}</div>
                   </div>
@@ -86,6 +98,7 @@ export function PatientDocsTab({ patient, canBill }: { patient: Patient; canBill
           </ul>
         )}
       </section>
+      {open && <BillEditor key={open.bill?.id ?? patient.id} patient={patient} bill={open.bill} tariffs={tariffs} onClose={() => setOpen(null)} onChanged={onChanged} />}
     </div>
   );
 }

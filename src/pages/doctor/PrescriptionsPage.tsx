@@ -47,7 +47,7 @@ export default function PrescriptionsPage() {
   }, [patients, prescriptions]);
 
   function updateRxForm(id: string, form: RxRow['form']) {
-    const FORM_ROUTES: Record<RxRow['form'], string> = { Tab: 'Oral', Cap: 'Oral', Syr: 'Oral', MDI: 'Inhaled', Drops: 'Topical', Cream: 'Topical', Inj: 'IM', Sachet: 'Oral' };
+    const FORM_ROUTES: Record<RxRow['form'], string> = { Tab: 'Oral', Cap: 'Oral', Syr: 'Oral', MDI: 'Inhaled', Drops: 'Topical', Cream: 'Topical', Inj: 'IM', Sachet: 'Oral', Vati: 'Oral', Churna: 'Oral', Kashaya: 'Oral', Arishta: 'Oral', Taila: 'Topical', Ghrita: 'Oral', Avaleha: 'Oral', Bhasma: 'Oral' };
     setRxRows(rows => rows.map(r => r.id === id ? { ...r, form, route: FORM_ROUTES[form] } : r));
   }
 

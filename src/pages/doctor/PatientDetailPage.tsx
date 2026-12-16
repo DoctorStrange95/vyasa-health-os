@@ -43,6 +43,7 @@ export default function PatientDetailPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>((searchParams.get('tab') as Tab) || 'overview');
+  const [billNow, setBillNow] = useState(0); // the Bill button: open the bill on this page
   const [chatInput, setChatInput] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -280,9 +281,9 @@ export default function PatientDetailPage() {
               <FileText className="w-3.5 h-3.5" /> Consult
             </Link>
           )}
-          <Link to={`/app/billing?patient=${id}`} className="btn-secondary btn-sm" title="Bill this patient">
+          <button type="button" onClick={() => { setTab('docs'); setBillNow(n => n + 1); }} className="btn-secondary btn-sm" title="Bill this patient">
             <Receipt className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Bill</span>
-          </Link>
+          </button>
           {/* Desktop: show buttons inline */}
           {treats && isIPD && (
             <Link to={`/app/discharge?pid=${id}`} className="btn-secondary btn-sm hidden sm:flex">
@@ -346,7 +347,7 @@ export default function PatientDetailPage() {
           {TABS.map(t => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => { setTab(t.id); setBillNow(0); }}
               className={cn(
                 'flex-shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all duration-200 cursor-pointer min-h-[40px]',
                 tab === t.id
@@ -376,7 +377,7 @@ export default function PatientDetailPage() {
           onSchedule={() => setShowSchedule(true)}
         />
       )}
-      {tab === 'docs' && <PatientDocsTab patient={patient} canBill={!isNurse} />}
+      {tab === 'docs' && <PatientDocsTab patient={patient} canBill={!isNurse} openBill={billNow} />}
       {tab === 'history' && <VisitsTab visits={visits[id!] ?? []} duplicates={voidedVisits[id!] ?? []} patient={patient} />}
       {tab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} admitted={isIPD} />}
       {tab === 'prescriptions' && <div className="card p-4 space-y-4"><MedicationChart patientId={id!} />

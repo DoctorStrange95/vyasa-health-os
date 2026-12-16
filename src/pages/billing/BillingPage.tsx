@@ -77,6 +77,18 @@ export default function BillingPage() {
   const shown = bills.filter(b => status === 'all' ? true : status === 'due' ? (b.status === 'open' || b.status === 'partial') : b.status === 'paid');
   const live = useMemo(() => bills.filter(b => b.status !== 'cancelled'), [bills]);
   const sum = { billed: live.reduce((s, b) => s + b.total, 0), collected: live.reduce((s, b) => s + b.paid, 0), due: live.reduce((s, b) => s + b.balance, 0), dueCount: live.filter(b => b.balance > 0).length };
+  // The list is by patient: each patient once, their bills underneath (newest first).
+  const byPatient = useMemo(() => {
+    const m = new Map<string, Bill[]>();
+    for (const b of shown) m.set(b.patientId, [...(m.get(b.patientId) ?? []), b]);
+    return [...m.values()].map(list => {
+      const sorted = [...list].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+      const counted = sorted.filter(b => b.status !== 'cancelled');
+      return { id: sorted[0].patientId, name: sorted[0].patientName, mrn: sorted[0].mrn, bills: sorted,
+        total: counted.reduce((t, b) => t + b.total, 0), paid: counted.reduce((t, b) => t + b.paid, 0), balance: counted.reduce((t, b) => t + b.balance, 0),
+        running: sorted.find(b => b.status === 'open' || b.status === 'partial') };
+    });
+  }, [shown]);
   const dueByPatient = useMemo(() => {
     const m = new Map<string, number>();
     for (const b of live) if (b.balance > 0) m.set(b.patientId, (m.get(b.patientId) ?? 0) + b.balance);
@@ -151,7 +163,7 @@ export default function BillingPage() {
             { l: 'Billed', v: rupees(sum.billed) },
             { l: 'Collected', v: rupees(sum.collected) },
             { l: 'Balance due', v: rupees(sum.due), red: sum.due > 0 },
-            { l: 'Bills with dues', v: String(sum.dueCount) },
+            { l: 'Patients with dues', v: String(new Set(live.filter(b => b.balance > 0).map(b => b.patientId)).size) },
           ].map(x => (
             <div key={x.l} className="card p-4">
               <div className="text-xs font-semibold text-slate-500">{x.l}</div>
@@ -180,19 +192,37 @@ export default function BillingPage() {
 
         <div className="table-wrapper">
           <table className="data-table">
-            <thead><tr><th>Bill</th><th>Patient</th><th className="text-right">Total</th><th className="text-right">Paid</th><th className="text-right">Balance</th><th>Status</th></tr></thead>
-            <tbody>
-              {shown.map(b => (
-                <tr key={b.id} className="cursor-pointer hover:bg-slate-50" onClick={() => openBill(b)}>
-                  <td className="whitespace-nowrap"><div className="font-semibold text-slate-800">{b.billNo}</div><div className="text-[11px] text-slate-500">{new Date(b.createdAt).toLocaleDateString('en-IN')}{b.clinicName ? ` · ${b.clinicName}` : ''}</div></td>
-                  <td><div className="font-semibold text-slate-900">{b.patientName}</div><div className="text-[11px] text-slate-500">{showMrn(b.mrn)} · {b.items.length} item{b.items.length === 1 ? '' : 's'}</div></td>
-                  <td className="text-right tabular-nums">{rupees(b.total)}</td>
-                  <td className="text-right tabular-nums text-emerald-700">{rupees(b.paid)}</td>
-                  <td className={cn('text-right tabular-nums font-semibold', b.balance > 0 ? 'text-red-700' : 'text-slate-500')}>{rupees(b.balance)}</td>
-                  <td><span className={cn('text-xs font-semibold px-2 py-0.5 rounded-full', STATUS_STYLE[b.status])}>{STATUS_LABEL[b.status]}</span></td>
+            <thead><tr><th>Patient / bill</th><th className="text-right">Total</th><th className="text-right">Paid</th><th className="text-right">Balance</th><th>Status</th></tr></thead>
+            {byPatient.map(g => (
+              <tbody key={g.id} className="border-t-2 border-slate-200">
+                <tr className="bg-slate-50/70">
+                  <td>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900">{g.name}</div>
+                        <div className="text-[11px] text-slate-500">{showMrn(g.mrn)} · {g.bills.length} bill{g.bills.length === 1 ? '' : 's'}</div>
+                      </div>
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => { void openPatient(g.id, g.running?.id); }}>
+                        <FilePlus2 className="w-3.5 h-3.5" /> {g.running ? 'Open running bill' : 'New bill'}
+                      </button>
+                    </div>
+                  </td>
+                  <td className="text-right tabular-nums font-semibold">{rupees(g.total)}</td>
+                  <td className="text-right tabular-nums font-semibold text-emerald-700">{rupees(g.paid)}</td>
+                  <td className={cn('text-right tabular-nums font-bold', g.balance > 0 ? 'text-red-700' : 'text-slate-500')}>{rupees(g.balance)}</td>
+                  <td>{g.balance > 0 ? <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700">Due</span> : <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Settled</span>}</td>
                 </tr>
-              ))}
-            </tbody>
+                {g.bills.map(b => (
+                  <tr key={b.id} className="cursor-pointer hover:bg-slate-50" onClick={() => openBill(b)}>
+                    <td className="!pl-8 whitespace-nowrap"><span className="font-semibold text-slate-800">{b.billNo}</span> <span className="text-[11px] text-slate-500">{new Date(b.createdAt).toLocaleDateString('en-IN')}{b.clinicName ? ` · ${b.clinicName}` : ''} · {b.items.length} item{b.items.length === 1 ? '' : 's'}</span></td>
+                    <td className="text-right tabular-nums">{rupees(b.total)}</td>
+                    <td className="text-right tabular-nums text-emerald-700">{rupees(b.paid)}</td>
+                    <td className={cn('text-right tabular-nums', b.balance > 0 ? 'text-red-700 font-semibold' : 'text-slate-500')}>{rupees(b.balance)}</td>
+                    <td><span className={cn('text-xs font-semibold px-2 py-0.5 rounded-full', STATUS_STYLE[b.status])}>{STATUS_LABEL[b.status]}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
           </table>
           {loading && <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-teal-500" /></div>}
           {!loading && !error && shown.length === 0 && <div className="text-center py-12 text-slate-400 text-sm">No bills in this period. Search a patient by MRN above to start one.</div>}
