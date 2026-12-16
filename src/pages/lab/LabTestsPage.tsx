@@ -116,6 +116,9 @@ export default function LabTestsPage() {
                       </li>
                     );
                   })}
+                  <li className="pt-1">
+                    <Link to={`/app/patients/${p.id}?tab=labs`} className="btn-secondary btn-sm">Enter results / upload report</Link>
+                  </li>
                 </ul>
               )}
             </div>
