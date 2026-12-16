@@ -65,7 +65,7 @@ export default function PopupsView() {
   async function remove(p: Popup) {
     if (!window.confirm(`Delete the popup "${p.title}"?`)) return;
     try {
-      await api.delete(`/admin/crm/announcements/${p.id}`);
+      await api.del(`/admin/crm/announcements/${p.id}`);
       setList(l => (l ?? []).filter(x => x.id !== p.id));
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not delete'); }
   }

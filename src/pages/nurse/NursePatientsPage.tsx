@@ -10,7 +10,7 @@ import { useBedLabel } from '@/lib/useClinicLocations';
 
 // Data from older app versions or other screens can be missing or oddly shaped:
 // never let one patient's record take the whole page down.
-function arr<T>(v: T[] | undefined | null | unknown): T[] { return Array.isArray(v) ? v as T[] : []; }
+function arr<T>(v: T[] | null | undefined): T[] { return Array.isArray(v) ? v : []; }
 function text(v: unknown): string {
   if (v == null) return '';
   if (typeof v === 'string' || typeof v === 'number') return String(v);
