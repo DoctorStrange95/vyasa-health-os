@@ -30,6 +30,9 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
   onClose: () => void; onChanged: (b: Bill) => void;
 }) {
   const { appointments, labOrders, visits, marEntries, loadClinicMAR, showToast } = useAppStore();
+  const clinicDoctors = usePadStore(st => st.clinicDoctors);
+  const loadClinicDoctors = usePadStore(st => st.loadClinicDoctors);
+  useEffect(() => { void loadClinicDoctors(); }, [loadClinicDoctors]);
   const role = useAuthStore(st => st.user?.role);
   const org = usePadStore(s => s.org);
   const clinics = useClinicLocations();
@@ -205,7 +208,14 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
     if (!ok) showToast('Allow pop-ups to print the bill', 'error');
   }
 
-  const nameOptions = tariff.filter(t => t.category === row.category);
+  // Consultation: each of the clinic's doctors with their own fee, as well as the price list.
+  const doctorOptions: TariffItem[] = row.category === 'consultation'
+    ? clinicDoctors.flatMap(d => [
+        ...(d.fee != null ? [{ id: `doc-${d.id}`, category: 'consultation' as const, name: `Consultation — ${d.name}`, rate: Number(d.fee) }] : []),
+        ...(d.tele_fee != null ? [{ id: `doctele-${d.id}`, category: 'consultation' as const, name: `Phone/video consultation — ${d.name}`, rate: Number(d.tele_fee) }] : []),
+      ])
+    : [];
+  const nameOptions = [...doctorOptions, ...tariff.filter(t => t.category === row.category)];
 
   return createPortal(
     <div className="fixed inset-0 z-[60] bg-black/40 flex justify-end" onClick={onClose}>

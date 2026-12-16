@@ -7,6 +7,7 @@ import { emitChatMessage } from '@/lib/socket';
 import { Pill, CheckCircle2, ChevronRight, ClipboardList } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
+import { useBedLabel } from '@/lib/useClinicLocations';
 
 // Medication Administration Record — the nurse sees the doctor's active
 // medicines per patient and records each dose. Doses are stored on the server,
@@ -18,6 +19,7 @@ const msSince = (iso: string) => Date.now() - new Date(iso).getTime();
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 
 export default function NurseMARPage() {
+  const bedOf = useBedLabel();
   const { patients, prescriptions, showToast, marEntries, addMAREntry, loadClinicMAR } = useAppStore();
   const user = useAuthStore(s => s.user);
   const [posting, setPosting] = useState<string>('');
@@ -99,7 +101,7 @@ export default function NurseMARPage() {
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="font-bold text-slate-900 truncate">{p.name}</span>
                   <span className="text-xs text-slate-400">{p.age}Y/{p.gender}</span>
-                  {p.ward && <span className="text-xs text-slate-400">· {p.ward}{p.bed ? ` ${p.bed}` : ''}</span>}
+                  {(p.ward || p.bed) && <span className="text-xs text-slate-400">· {bedOf(p)}</span>}
                 </div>
                 <Link to={`/app/patients/${p.id}`} className="text-xs text-teal-600 font-semibold flex items-center gap-0.5 flex-shrink-0">
                   View <ChevronRight className="w-3 h-3" />

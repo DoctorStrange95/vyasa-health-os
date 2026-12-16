@@ -23,6 +23,8 @@ import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
 import { PatientDocsTab } from '@/components/patient/PatientDocsTab';
 import { IpdCarePanel } from '@/components/ipd/IpdCarePanel';
+import { DeskOverview } from '@/components/patient/DeskOverview';
+import { useBedLabel } from '@/lib/useClinicLocations';
 import { WardSuppliesCard } from '@/components/ipd/WardSupplies';
 import { canTreat } from '@/lib/ipd';
 import { MedicationChart } from '@/components/ipd/MedicationChart';
@@ -43,6 +45,7 @@ export default function PatientDetailPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>((searchParams.get('tab') as Tab) || 'overview');
+  const bedOf = useBedLabel();
   const [billNow, setBillNow] = useState(0); // the Bill button: open the bill on this page
   const [chatInput, setChatInput] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -201,7 +204,11 @@ export default function PatientDetailPage() {
     { id: 'notes', label: 'Notes', icon: ClipboardList, ipdOnly: true },
     { id: 'chat', label: 'Care Team Chat', icon: MessageSquare, ipdOnly: true },
   ];
-  const TABS = ALL_TABS.filter(t => !t.ipdOnly || isIPD);
+  // The front desk sees what it works with — details, visits booked, bills — not the medical record.
+  const desk = user?.role === 'receptionist' || user?.role === 'billing';
+  const DESK_TABS: Tab[] = user?.role === 'billing' ? ['overview', 'docs'] : ['overview', 'appointments', 'docs'];
+  const TABS = ALL_TABS.filter(t => (!t.ipdOnly || isIPD) && (!desk || DESK_TABS.includes(t.id)));
+  const shownTab: Tab = TABS.some(t => t.id === tab) ? tab : 'overview';
 
   function confirmDeath() {
     upsertPatient({ ...patient!, status: 'Deceased', deathDate: deathDate.replace('T', ' '), deathCause });
@@ -258,7 +265,7 @@ export default function PatientDetailPage() {
             {patient.locality && <span>{patient.locality}</span>}
             {patient.email && <span>{patient.email}</span>}
             {patient.bloodGroup && <span>Blood: {patient.bloodGroup}</span>}
-            {isIPD && patient.ward && <span>Ward: {patient.ward} · Bed: {patient.bed}</span>}
+            {isIPD && (patient.ward || patient.bed) && <span>{bedOf(patient)}</span>}
             {isIPD && patient.admitDate && <span>Admitted: {patient.admitDate}</span>}
             {patient.status === 'Deceased' && patient.deathDate && <span className="text-red-500">Deceased: {patient.deathDate}</span>}
             {patient.status === 'Deceased' && patient.deathCause && <span className="text-slate-600">Cause: {patient.deathCause}</span>}
@@ -267,10 +274,10 @@ export default function PatientDetailPage() {
         </div>
         {!isNurse && (
         <div className="flex gap-2 flex-shrink-0 flex-wrap justify-end ml-auto">
-          <button onClick={() => setShowTopPrint(true)} className="btn-secondary btn-sm hidden sm:flex">
+          {user?.role !== 'billing' && <button onClick={() => setShowTopPrint(true)} className="btn-secondary btn-sm hidden sm:flex">
             <Printer className="w-3.5 h-3.5" /> Print
-          </button>
-          {patient.status !== 'Deceased' && (
+          </button>}
+          {patient.status !== 'Deceased' && user?.role !== 'billing' && (
             <button onClick={() => setShowSchedule(true)} className="btn-secondary btn-sm">
               <Calendar className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Schedule</span>
@@ -295,9 +302,9 @@ export default function PatientDetailPage() {
               <Skull className="w-3.5 h-3.5" />
             </button>
           )}
-          <button onClick={() => setConfirmDelete(true)} title="Delete record" className="btn-sm bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-200 transition-colors hidden sm:flex">
+          {!desk && <button onClick={() => setConfirmDelete(true)} title="Delete record" className="btn-sm bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-200 transition-colors hidden sm:flex">
             <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          </button>}
           {/* Mobile: 3-dot kebab */}
           <div className="relative sm:hidden">
             <button onClick={() => setIpdMenuOpen(o => !o)}
@@ -308,11 +315,11 @@ export default function PatientDetailPage() {
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIpdMenuOpen(false)} />
                 <div className="absolute right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden w-48">
-                  <button onClick={() => { setShowTopPrint(true); setIpdMenuOpen(false); }}
+                  {user?.role !== 'billing' && <button onClick={() => { setShowTopPrint(true); setIpdMenuOpen(false); }}
                     className="w-full flex items-center gap-3 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50">
                     <Printer className="w-4 h-4 text-slate-400" />
                     Print Prescription
-                  </button>
+                  </button>}
                   {treats && isIPD && (
                     <Link to={`/app/discharge?pid=${id}`}
                       onClick={() => setIpdMenuOpen(false)}
@@ -328,11 +335,13 @@ export default function PatientDetailPage() {
                       Record Death
                     </button>
                   )}
+{!desk && (
                   <button onClick={() => { setConfirmDelete(true); setIpdMenuOpen(false); }}
                     className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-600 hover:bg-red-50 border-t border-slate-100">
                     <Trash2 className="w-4 h-4" />
                     Delete Record
                   </button>
+                  )}
                 </div>
               </>
             )}
@@ -350,7 +359,7 @@ export default function PatientDetailPage() {
               onClick={() => { setTab(t.id); setBillNow(0); }}
               className={cn(
                 'flex-shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all duration-200 cursor-pointer min-h-[40px]',
-                tab === t.id
+                shownTab === t.id
                   ? 'bg-teal-500 text-white shadow-sm shadow-teal-200 font-semibold'
                   : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
               )}>
@@ -362,10 +371,11 @@ export default function PatientDetailPage() {
       </div>
 
       {/* Tab content */}
-      {tab === 'overview' && <div className="mb-4"><IpdCarePanel patient={patient} /></div>}
-      {tab === 'overview' && isIPD && <div className="mb-4"><WardSuppliesCard patientId={patient.id} patientName={patient.name} /></div>}
-      {tab === 'overview' && <HomeReadingsCard patientId={patient.id} className="mb-4" />}
-      {tab === 'overview' && (
+      {shownTab === 'overview' && desk && <DeskOverview patient={patient} appointments={appointments.filter(a => a.patientId === id)} billing={user?.role === 'billing'} onBill={() => { setTab('docs'); setBillNow(n => n + 1); }} />}
+      {shownTab === 'overview' && !desk && <div className="mb-4"><IpdCarePanel patient={patient} /></div>}
+      {shownTab === 'overview' && !desk && isIPD && <div className="mb-4"><WardSuppliesCard patientId={patient.id} patientName={patient.name} /></div>}
+      {shownTab === 'overview' && !desk && <HomeReadingsCard patientId={patient.id} className="mb-4" />}
+      {shownTab === 'overview' && !desk && (
         <PatientOverview
           patient={patient}
           visits={ptVisits}
@@ -377,10 +387,10 @@ export default function PatientDetailPage() {
           onSchedule={() => setShowSchedule(true)}
         />
       )}
-      {tab === 'docs' && <PatientDocsTab patient={patient} canBill={!isNurse} openBill={billNow} />}
-      {tab === 'history' && <VisitsTab visits={visits[id!] ?? []} duplicates={voidedVisits[id!] ?? []} patient={patient} />}
-      {tab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} admitted={isIPD} />}
-      {tab === 'prescriptions' && <div className="card p-4 space-y-4"><MedicationChart patientId={id!} />
+      {shownTab === 'docs' && <PatientDocsTab patient={patient} canBill={!isNurse} openBill={billNow} />}
+      {shownTab === 'history' && <VisitsTab visits={visits[id!] ?? []} duplicates={voidedVisits[id!] ?? []} patient={patient} />}
+      {shownTab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} admitted={isIPD} />}
+      {shownTab === 'prescriptions' && <div className="card p-4 space-y-4"><MedicationChart patientId={id!} />
         {consultRx.length > 0 && (
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">Prescribed in consultations</h3>
@@ -392,17 +402,17 @@ export default function PatientDetailPage() {
           </div>
         )}
       </div>}
-      {tab === 'labs' && <div className="card p-4 mb-4"><LabChart patientId={id!} /></div>}
-      {tab === 'labs' && <LabsPanel labs={ptLabs as LabOrder[]} patientId={id!} doctorName={user?.name || ''} readOnly={isNurse} />}
-      {tab === 'appointments' && (
+      {shownTab === 'labs' && <div className="card p-4 mb-4"><LabChart patientId={id!} /></div>}
+      {shownTab === 'labs' && <LabsPanel labs={ptLabs as LabOrder[]} patientId={id!} doctorName={user?.name || ''} readOnly={isNurse} />}
+      {shownTab === 'appointments' && (
         <AppointmentsTab
           appointments={appointments.filter(a => a.patientId === id)}
           onCancel={aptId => updateAppointment(aptId, { status: 'cancelled' })}
           onSchedule={() => setShowSchedule(true)}
         />
       )}
-      {tab === 'notes' && <NotesTab notes={ptNotes} patientId={id!} nursePhotos={nursingPhotos[id!] ?? []} onAddPhoto={addNursingPhoto} nurseUser={user} />}
-      {tab === 'chat' && (
+      {shownTab === 'notes' && <NotesTab notes={ptNotes} patientId={id!} nursePhotos={nursingPhotos[id!] ?? []} onAddPhoto={addNursingPhoto} nurseUser={user} />}
+      {shownTab === 'chat' && (
         <ChatTab
           messages={ptChat}
           currentUser={user!}
@@ -497,6 +507,7 @@ export default function PatientDetailPage() {
             pad={padTop}
             patient={patient}
             draft={draft}
+            printVisit={latest ? { id: latest.id, doctorId: latest.doctorId } : undefined}
             onClose={() => setShowTopPrint(false)}
           />
         );
@@ -891,6 +902,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
           clinicAddress={visitClinic?.address}
           clinicPhone={visitClinic?.phone}
           sendVisitId={visit.id}
+          printVisit={{ id: visit.id, doctorId: visit.doctorId }}
           onClose={() => setShowPrint(false)}
         />
       )}

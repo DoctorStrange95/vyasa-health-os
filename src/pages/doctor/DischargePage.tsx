@@ -11,11 +11,13 @@ import { labsTable, printDischarge, stayMedsFrom, uniqueMeds, type DischargeDoc,
 import { billingApi, rupees } from '@/lib/billing';
 import { api } from '@/lib/api';
 import type { Patient } from '@/types';
+import { useBedLabel } from '@/lib/useClinicLocations';
 
 const DISCHARGE_TYPES = ['Improved', 'Cured', 'Referred', 'LAMA (Left Against Medical Advice)', 'Death', 'Transfer'];
 const FOLLOW_UP = ['1 week', '2 weeks', '1 month', '3 months', '6 months', 'As needed', 'No follow-up'];
 
 export default function DischargePage() {
+  const bedOf = useBedLabel();
   const { patients, prescriptions, labOrders, vitals, visits, beds, setBeds, upsertPatient, showToast } = useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
@@ -235,7 +237,7 @@ export default function DischargePage() {
                 </div>
                 <div className="text-sm text-slate-500 mt-0.5 flex flex-wrap gap-3">
                   <span>{p.diagnosis}</span>
-                  {p.bed && <span>Bed {p.bed}</span>}
+                  {p.bed && <span>{bedOf({ bed: p.bed, clinicId: p.clinicId })}</span>}
                   {p.ward && <span>{p.ward}</span>}
                   {p.admitDate && <span>Admitted {formatDate(p.admitDate)}</span>}
                 </div>

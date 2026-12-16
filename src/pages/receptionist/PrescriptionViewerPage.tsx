@@ -485,6 +485,7 @@ export default function PrescriptionViewerPage() {
           vaccines={visitVaccines(selectedVisit.visit)}
           procedures={visitProcedures(selectedVisit.visit)}
           pad={settings}
+          printVisit={{ id: selectedVisit.visit.id, doctorId: selectedVisit.visit.doctorId }}
           onClose={() => { setShowPrint(false); setWaIntent(false); }}
           highlightWhatsApp={waIntent}
           onWhatsApp={makePdf => handleWhatsApp(selectedVisit.patient, selectedVisit.visit, makePdf)}

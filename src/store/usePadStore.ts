@@ -151,7 +151,7 @@ export function orgAddress(o: OrgInfo | null | undefined): string {
   return o ? [o.address, o.city, o.state].map(s => s?.trim()).filter(Boolean).join(', ') : '';
 }
 
-export interface ClinicDoctor { id: number; name: string; specialty?: string; department?: string; clinic_ids?: string[] }
+export interface ClinicDoctor { id: number; name: string; specialty?: string; department?: string; clinic_ids?: string[]; fee?: number | null; tele_fee?: number | null }
 
 interface PadStore {
   org: OrgInfo | null;

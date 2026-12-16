@@ -6,6 +6,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { Activity, Stethoscope, AlertTriangle, Clock, ChevronRight, User2, HeartPulse, CheckCircle2, Circle, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
+import { useBedLabel } from '@/lib/useClinicLocations';
 
 function priorityColor(p: string) {
   if (p === 'Critical') return 'bg-red-100 text-red-700 border-red-200';
@@ -58,6 +59,7 @@ function TaskChecklist({ patientId, vitalsRecent, hasMar, hasNote }: {
 }
 
 export default function NursePatientsPage() {
+  const bedOf = useBedLabel();
   const { user } = useAuthStore();
   const { patients, vitals, queue, nursingNotes, marEntries } = useAppStore();
   const [tab, setTab] = useState<'assigned' | 'queue'>('assigned');
@@ -186,7 +188,7 @@ export default function NursePatientsPage() {
                       <AlertTriangle className="w-3 h-3" /> No vitals recorded
                     </div>
                   )}
-                  {p.ward && <div className="text-xs text-slate-400">{p.ward}{p.bed ? ` · Bed ${p.bed}` : ''}</div>}
+                  {(p.ward || p.bed) && <div className="text-xs text-slate-400">{bedOf(p)}</div>}
                 </div>
 
                 <div className="flex flex-col gap-1.5 flex-shrink-0">

@@ -24,3 +24,14 @@ export function useClinicLocations(): Clinic[] {
       } as Clinic;
     });
 }
+
+/** "General · Bed 5" — the bed's number from the clinic's beds, not its internal id ("bed-1797…"). */
+export function useBedLabel(): (p: { ward?: string; bed?: string; clinicId?: string }) => string {
+  const clinics = useClinicLocations();
+  return p => {
+    if (!p.bed) return p.ward ?? '';
+    const beds = (clinics.find(c => c.id === p.clinicId) ?? null)?.beds ?? clinics.flatMap(c => c.beds ?? []);
+    const b = beds.find(x => x.id === p.bed);
+    return [p.ward || b?.ward, `Bed ${b?.number ?? p.bed}`].filter(Boolean).join(' · ');
+  };
+}

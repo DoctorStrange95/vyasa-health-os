@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { usePadStore } from '@/store/usePadStore';
 import { Loader2, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useClinicLocations } from '@/lib/useClinicLocations';
@@ -9,6 +10,10 @@ import { billingApi, CATEGORIES, CATEGORY_LABEL, newId, rupees, starterTariff, t
  * procedures, services. Bills pick rates (and GST) from here; the manager, cashier and reception edit it.
  */
 export function PriceList({ tariffs, canEdit, onSaved }: { tariffs: ClinicTariff[]; canEdit: boolean; onSaved: (t: ClinicTariff) => void }) {
+  // The clinic's doctors and their consultation fees (set on each doctor's profile).
+  const clinicDoctors = usePadStore(st => st.clinicDoctors);
+  const loadClinicDoctors = usePadStore(st => st.loadClinicDoctors);
+  useEffect(() => { void loadClinicDoctors(); }, [loadClinicDoctors]);
   const showToast = useAppStore(s => s.showToast);
   const clinics = useClinicLocations();
   const choices = tariffs.length ? tariffs : clinics.map(c => ({ clinicId: c.id, clinicName: c.name, items: [], bedTypes: [] }));
@@ -75,7 +80,8 @@ export function PriceList({ tariffs, canEdit, onSaved }: { tariffs: ClinicTariff
 
       {CATEGORIES.map(cat => {
         const rows = shown.filter(i => i.category === cat);
-        if (!rows.length && (!canEdit || ql)) return null;
+        const doctorFees = cat === 'consultation' ? clinicDoctors.filter(d => (d.fee != null || d.tele_fee != null) && (!ql || d.name.toLowerCase().includes(ql))) : [];
+        if (!rows.length && !doctorFees.length && (!canEdit || ql)) return null;
         return (
           <div key={cat} className="card overflow-hidden">
             <div className="flex items-center justify-between px-4 py-2 bg-slate-50 border-b">
@@ -83,7 +89,19 @@ export function PriceList({ tariffs, canEdit, onSaved }: { tariffs: ClinicTariff
               {canEdit && <button type="button" className="text-xs font-semibold text-teal-700 flex items-center gap-1"
                 onClick={() => edit([...items, { id: newId('t'), category: cat as ChargeCategory, name: '', rate: 0, unit: cat === 'bed' ? 'day' : '' }])}><Plus className="w-3.5 h-3.5" /> Add</button>}
             </div>
-            {rows.length === 0 && <p className="px-4 py-3 text-xs text-slate-400">Nothing yet.</p>}
+            {cat === 'consultation' && doctorFees.length > 0 && (
+              <div className="divide-y divide-slate-100 bg-teal-50/30">
+                {doctorFees.map(d => (
+                  <div key={d.id} className="flex items-center gap-2 px-4 py-1.5 text-sm">
+                    <span className="flex-1 text-slate-800">Consultation — {d.name}{d.specialty ? <span className="text-xs text-slate-500"> · {d.specialty}</span> : null}</span>
+                    <span className="font-semibold tabular-nums">{d.fee != null ? rupees(Number(d.fee)) : '—'}</span>
+                    {d.tele_fee != null && <span className="text-xs text-slate-500 tabular-nums">phone/video {rupees(Number(d.tele_fee))}</span>}
+                  </div>
+                ))}
+                <p className="px-4 py-1.5 text-[11px] text-slate-500">Each doctor's fee, from their profile. It is filled on the bill by itself when they see the patient.</p>
+              </div>
+            )}
+            {rows.length === 0 && !(cat === 'consultation' && doctorFees.length) && <p className="px-4 py-3 text-xs text-slate-400">Nothing yet.</p>}
             <div className="divide-y divide-slate-100">
               {rows.map(i => (
                 <div key={i.id} className="flex items-center gap-2 px-4 py-1.5">

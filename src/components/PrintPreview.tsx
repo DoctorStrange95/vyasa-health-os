@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { joinVyasaLine } from '@/lib/patientLink';
 import { useAuthStore } from '@/store/useAuthStore';
-import { usePadStore, orgAddress, padHeadings, padNoteLines, type OrgInfo } from '@/store/usePadStore';
+import { usePadStore, orgAddress, padHeadings, padNoteLines, DEFAULT_PAD, type OrgInfo } from '@/store/usePadStore';
 import { api, trackEvent } from '@/lib/api';
 import { Printer, Send, X, ChevronDown, Settings2, Share2, Handshake } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -102,6 +102,12 @@ interface PrintPreviewProps {
    * link. Without it, the signed-in doctor's are used.
    */
   issuer?: { org: OrgInfo | null; eSignUrl: string; bookingUrl: string };
+  /**
+   * The saved consultation being printed and who wrote it. When someone else
+   * prints it (reception, a colleague), the writing doctor's own pad,
+   * letterhead, signature and QR are used — the same paper the doctor gives.
+   */
+  printVisit?: { id: string; doctorId?: number | string | null };
   /** Patient's copy: print exactly as issued, without the doctor's section switches. */
   patientCopy?: boolean;
 }
@@ -139,7 +145,26 @@ export function formatReferral(r?: { specialty?: string; doctorName?: string; re
   return `${who || 'Specialist'}${urgency}${reason}`;
 }
 
-export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, highlightWhatsApp, sendVisitId, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer, patientCopy }: PrintPreviewProps) {
+export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, highlightWhatsApp, sendVisitId, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer: issuerProp, patientCopy, printVisit }: PrintPreviewProps) {
+  const me = useAuthStore(s => s.user?.id);
+  const otherDoctor = !issuerProp && !!printVisit?.id && String(printVisit.doctorId ?? '') !== String(me);
+  const [fetched, setFetched] = useState<{ pad: Record<string, unknown>; org: OrgInfo | null; eSignUrl: string; bookingUrl: string } | null | 'none'>(null);
+  useEffect(() => {
+    if (!otherDoctor || !printVisit) return;
+    let alive = true;
+    api.get<{ pad: Record<string, unknown>; org: OrgInfo | null; eSignUrl: string; bookingUrl: string } | null>(`/visits/${encodeURIComponent(printVisit.id)}/issuer`)
+      .then(r => { if (alive) setFetched(r ?? 'none'); }).catch(() => { if (alive) setFetched('none'); });
+    return () => { alive = false; };
+  }, [otherDoctor, printVisit]);
+  const got = fetched && fetched !== 'none' ? fetched : null;
+  // Older consultations saved the same ongoing medicine twice: print each once.
+  if (draft.currentMeds) {
+    const meds = draft.currentMeds.split(/,\s*/).filter((m, i, all) => m && all.findIndex(x => x.trim().toLowerCase() === m.trim().toLowerCase()) === i);
+    draft = { ...draft, currentMeds: meds.join(', ') };
+  }
+  const loadingIssuer = otherDoctor && fetched === null; // wait for the doctor's letterhead before printing
+  const issuer = issuerProp ?? (got ? { org: got.org, eSignUrl: got.eSignUrl, bookingUrl: got.bookingUrl } : undefined);
+  if (got) pad = { ...DEFAULT_PAD, ...(got.pad as Partial<typeof pad>) } as typeof pad;
   const printDate = visitDate && !isNaN(new Date(visitDate).getTime()) ? new Date(visitDate) : new Date();
   const revisedLabel = revisedAt
     ? `Revised ${new Date(revisedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
@@ -616,7 +641,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     try {
       // The patient's own sign-in link goes with the PDF: everything about them opens in Vyasa,
       // and they can set up their profile — made while the PDF is drawn, so no extra wait.
-      const canLink = !patientCopy && !issuer && !!patient.id;
+      const canLink = !patientCopy && !issuerProp && !!patient.id;
       const [file, join, login] = await Promise.all([
         makePdfFile(), joinVyasaLine(),
         canLink ? api.post<{ url: string }>(`/patients/${encodeURIComponent(patient.id)}/login-link`, {}).then(r => r.url).catch(() => '') : Promise.resolve(''),
@@ -1049,10 +1074,10 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             </div>
           </div>
           <div className="flex gap-2">
-            <button onClick={doPrint} className="btn-primary btn-sm flex-1 justify-center whitespace-nowrap">
-              <Printer className="w-3.5 h-3.5" /> Print
+            <button onClick={doPrint} disabled={loadingIssuer} className="btn-primary btn-sm flex-1 justify-center whitespace-nowrap">
+              <Printer className="w-3.5 h-3.5" /> {loadingIssuer ? 'Loading…' : 'Print'}
             </button>
-            <button onClick={doSharePdf} className="btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-indigo-700 border-indigo-300 hover:bg-indigo-50">
+            <button onClick={doSharePdf} disabled={loadingIssuer} className="btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-indigo-700 border-indigo-300 hover:bg-indigo-50">
               <Share2 className="w-3.5 h-3.5" /> Share PDF
             </button>
             {onWhatsApp && (

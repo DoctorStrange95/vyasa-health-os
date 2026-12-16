@@ -483,6 +483,7 @@ export default function ConsultPage() {
       const prevActiveMeds = prevRx
         .filter(r => r.status === 'active')
         .map(r => `${r.drug}${r.dose ? ' ' + r.dose : ''}${r.frequency ? ' ' + r.frequency : ''}`)
+        .filter((m, i, all) => all.findIndex(x => x.toLowerCase() === m.toLowerCase()) === i) // the same medicine saved twice prints once
         .join(', ');
 
       // Derive consultation type from any appointment for this patient today

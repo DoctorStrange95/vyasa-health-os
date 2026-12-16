@@ -6,11 +6,13 @@ import { api, isApiEnabled } from '@/lib/api';
 import { ArrowLeft, Activity, CheckCircle2, RotateCcw, FileText, AlertTriangle } from 'lucide-react';
 import { cn, formatDateTime } from '@/lib/utils';
 import type { Vitals, VisitRecord } from '@/types';
+import { useBedLabel } from '@/lib/useClinicLocations';
 
 // IPD daily Round. Charts the nurse-recorded vitals over time, lets the doctor
 // log today's complaint + treatment (with "continue same treatment"), and SAVES
 // A ROUND ONLY — it does NOT generate a prescription. Discharge builds the summary.
 export default function RoundPage() {
+  const bedOf = useBedLabel();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { patients, vitals, visits, addVisit, setVitals, setPatientVisits, showToast } = useAppStore();
@@ -93,7 +95,7 @@ export default function RoundPage() {
             {patient.name}
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">IPD Round</span>
           </h1>
-          <p className="text-sm text-slate-500">{patient.age}Y/{patient.gender} · {patient.ward}{patient.bed ? ` · Bed ${patient.bed}` : ''} · {rounds.length} round{rounds.length !== 1 ? 's' : ''} so far</p>
+          <p className="text-sm text-slate-500">{patient.age}Y/{patient.gender} · {bedOf(patient)} · {rounds.length} round{rounds.length !== 1 ? 's' : ''} so far</p>
         </div>
         <button onClick={saveRound} disabled={saving} className="btn-primary">
           {saving ? 'Saving…' : <><CheckCircle2 className="w-4 h-4" /> Save Round</>}

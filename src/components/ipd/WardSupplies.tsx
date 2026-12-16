@@ -217,7 +217,7 @@ export function WardSupplyQueue({ prices, shop = false }: { prices?: Record<stri
           <li key={s.id} className="rounded-xl bg-white border border-slate-200 p-3 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm">
-                <b>{s.patient?.name}</b> <span className="text-xs text-slate-500">{[s.patient?.mrn, s.patient?.ward, s.patient?.bed && `bed ${s.patient.bed}`].filter(Boolean).join(' · ')}</span>
+                <b>{s.patient?.name}</b> <span className="text-xs text-slate-500">{[s.patient?.mrn, s.patient?.ward, s.patient?.bed && `Bed ${s.patient.bed}`].filter(Boolean).join(' · ')}</span>
                 <div className="text-slate-700">{(s.issuedItems ?? s.items).map(line).join(', ')}</div>
                 <div className="text-[11px] text-slate-500">{s.requestedBy} · {formatDateTime(s.requestedAt)}{s.note ? ` · “${s.note}”` : ''}</div>
               </div>

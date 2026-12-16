@@ -8,8 +8,10 @@ import { Modal } from '@/components/ui/Modal';
 import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
 import { formatDateTime } from '@/lib/utils';
 import { cn } from '@/lib/utils';
+import { useBedLabel } from '@/lib/useClinicLocations';
 
 export default function VitalsPage() {
+  const bedOf = useBedLabel();
   const { patients, vitals, addVitals, queue, showToast } = useAppStore();
   const { user } = useAuthStore();
   const [open, setOpen] = useState(false);
@@ -78,7 +80,7 @@ export default function VitalsPage() {
                   <div className="font-bold text-slate-900">{p.name}</div>
                   <div className="text-xs text-slate-500">
                     {p.age}y
-                    {tab === 'ipd' && p.ward ? ` · ${p.ward} · Bed ${p.bed}` : ` · OPD`}
+                    {tab === 'ipd' && (p.ward || p.bed) ? ` · ${bedOf(p)}` : ` · OPD`}
                   </div>
                 </div>
                 <div className="flex flex-col gap-1 items-end">

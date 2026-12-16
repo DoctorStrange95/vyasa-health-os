@@ -10,6 +10,7 @@ import { localDate } from '@/lib/utils';
 import type { PatientStatus } from '@/types';
 import { showMrn } from '@/lib/mrn';
 import { canTreat } from '@/lib/ipd';
+import { useBedLabel } from '@/lib/useClinicLocations';
 
 type Filter = 'all' | PatientStatus;
 
@@ -93,6 +94,7 @@ function exportToCSV(
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function PatientListPage() {
+  const bedOf = useBedLabel();
   const { patients, visits, vitals, appointments, openQuickRegister } = useAppStore();
   const { user } = useAuthStore();
   const { clinics } = usePadStore();
@@ -245,7 +247,7 @@ export default function PatientListPage() {
                   )}
                   <div className="flex items-center gap-2 mt-2 flex-wrap">
                     <StatusBadge status={p.status} />
-                    {p.ward && <span className="text-xs text-slate-400">{p.ward}{p.bed ? ` · ${p.bed}` : ''}</span>}
+                    {(p.ward || p.bed) && <span className="text-xs text-slate-400">{bedOf(p)}</span>}
                   </div>
                 </div>
               </div>
@@ -323,7 +325,7 @@ export default function PatientListPage() {
                     <div className="text-[11px] text-slate-400 mt-0.5 truncate">
                       {p.status === 'Deceased' && p.deathDate ? p.deathDate
                         : p.status === 'Referred' ? (p.referredHospital || 'Referred')
-                        : p.ward ? `${p.ward}${p.bed ? ` · ${p.bed}` : ''}`
+                        : p.ward ? bedOf(p)
                         : patientClinic(p)}
                     </div>
                   </td>
