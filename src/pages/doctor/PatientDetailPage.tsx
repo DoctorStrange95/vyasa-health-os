@@ -23,6 +23,7 @@ import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
 import { PatientDocsTab } from '@/components/patient/PatientDocsTab';
 import { IpdCarePanel } from '@/components/ipd/IpdCarePanel';
+import { WardSuppliesCard } from '@/components/ipd/WardSupplies';
 import { canTreat } from '@/lib/ipd';
 import { MedicationChart } from '@/components/ipd/MedicationChart';
 import { LabChart } from '@/components/ipd/LabChart';
@@ -361,6 +362,7 @@ export default function PatientDetailPage() {
 
       {/* Tab content */}
       {tab === 'overview' && <div className="mb-4"><IpdCarePanel patient={patient} /></div>}
+      {tab === 'overview' && isIPD && <div className="mb-4"><WardSuppliesCard patientId={patient.id} patientName={patient.name} /></div>}
       {tab === 'overview' && <HomeReadingsCard patientId={patient.id} className="mb-4" />}
       {tab === 'overview' && (
         <PatientOverview

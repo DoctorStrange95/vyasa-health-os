@@ -9,6 +9,7 @@ import {
   type Bill, type BillInsurance, type BillItem, type ChargeCategory, type ClinicTariff, type TariffItem,
 } from '@/lib/billing';
 import { printBill } from '@/lib/billPrint';
+import { suppliesApi, type WardSupply } from '@/lib/wardSupplies';
 import { dischargeApi } from '@/lib/dischargeDoc';
 import { useAuthStore } from '@/store/useAuthStore';
 import { cn, formatDateTime } from '@/lib/utils';
@@ -47,6 +48,14 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
   const [dischargedOn, setDischargedOn] = useState<string | undefined>();
   const [loaded, setLoaded] = useState(false);
   const [autoAdded, setAutoAdded] = useState(0);
+  // Ward supplies issued by the pharmacy (gloves, strips…) — billed like everything else.
+  const [supplies, setSupplies] = useState<WardSupply[]>([]);
+  useEffect(() => {
+    if (!patient.admitDate) return;
+    let alive = true;
+    suppliesApi.forPatient(patient.id).then(x => { if (alive) setSupplies(x); }).catch(() => {});
+    return () => { alive = false; };
+  }, [patient.id, patient.admitDate]);
   const [byDay, setByDay] = useState(!!patient.admitDate);
   // Price lists saved from this bill (rates the cashier typed), over the ones passed in.
   const [savedTariff, setSavedTariff] = useState<Record<string, TariffItem[]>>({});
@@ -72,8 +81,8 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
   const suggestions = useMemo(() => suggestCharges({
     patient, appointments, labs: labOrders[patient.id] ?? [], visits: visits[patient.id] ?? [], clinic, tariff, billedRefs,
     mar: marEntries[patient.id] ?? [], dischargedOn,
-    billedItems: [...otherBills.flatMap(b => b.items), ...items],
-  }), [patient, appointments, labOrders, visits, clinic, tariff, billedRefs, marEntries, dischargedOn, otherBills, items]);
+    billedItems: [...otherBills.flatMap(b => b.items), ...items], supplies,
+  }), [patient, appointments, labOrders, visits, clinic, tariff, billedRefs, marEntries, dischargedOn, otherBills, items, supplies]);
 
   // An admitted patient's running bill fills itself: each day's bed, nursing,
   // doctor visits, tests and medicines given are added when the bill is opened.
@@ -232,7 +241,7 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
 
           {autoAdded > 0 && dirty && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5"><Sparkles className="w-4 h-4" /> {autoAdded} new charge{autoAdded === 1 ? '' : 's'} added from the stay (bed, nursing, visits, tests, medicines given). Check the rates, then save.</span>
+              <span className="flex items-center gap-1.5"><Sparkles className="w-4 h-4" /> {autoAdded} new charge{autoAdded === 1 ? '' : 's'} added from the stay (bed, nursing, visits, tests, medicines given, ward supplies). Check the rates, then save.</span>
               <button type="button" onClick={() => { void save(); }} disabled={busy} className="btn-primary btn-sm"><Save className="w-4 h-4" /> Save</button>
             </div>
           )}

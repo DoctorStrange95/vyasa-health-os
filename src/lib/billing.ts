@@ -3,9 +3,9 @@
 import { api } from '@/lib/api';
 import type { AppointmentEntry, Clinic, LabOrder, MAREntry, Patient, VisitRecord } from '@/types';
 
-export type ChargeCategory = 'consultation' | 'bed' | 'investigation' | 'medicine' | 'procedure' | 'service' | 'other';
+export type ChargeCategory = 'consultation' | 'bed' | 'investigation' | 'medicine' | 'consumable' | 'procedure' | 'service' | 'other';
 export const CATEGORY_LABEL: Record<ChargeCategory, string> = {
-  consultation: 'Consultation', bed: 'Bed / room', investigation: 'Investigation', medicine: 'Medicine',
+  consultation: 'Consultation', bed: 'Bed / room', investigation: 'Investigation', medicine: 'Medicine', consumable: 'Consumables',
   procedure: 'Procedure', service: 'Service / nursing', other: 'Other',
 };
 export const CATEGORIES = Object.keys(CATEGORY_LABEL) as ChargeCategory[];
@@ -104,8 +104,10 @@ export function suggestCharges(args: {
   clinic?: Clinic; tariff: TariffItem[]; billedRefs: Set<string>; mar?: MAREntry[]; dischargedOn?: string;
   /** Lines already on the patient's bills — a bed or nursing line typed by hand for a day counts as that day's charge. */
   billedItems?: BillItem[];
+  /** Ward supplies the hospital pharmacy issued (gloves, strips…), with its prices. */
+  supplies?: { id: number; status: string; issuedAt: string | null; issuedItems: { name: string; qty: number; rate?: number; gst?: number; extra?: boolean }[] | null }[];
 }): Suggestion[] {
-  const { patient, appointments, labs, visits, clinic, tariff, billedRefs, mar = [], dischargedOn, billedItems = [] } = args;
+  const { patient, appointments, labs, visits, clinic, tariff, billedRefs, mar = [], dischargedOn, billedItems = [], supplies = [] } = args;
   const out: Suggestion[] = [];
   const add = (s: Suggestion) => { if (!billedRefs.has(s.item.ref!)) out.push(s); };
   const item = (category: ChargeCategory, name: string, qty: number, date: string | undefined, ref: string, priceName = name): BillItem => {
@@ -184,6 +186,16 @@ export function suggestCharges(args: {
       const name = [d.form, d.drug, d.strength].filter(Boolean).join(' ');
       add({ key: `rx:${lastRx.id}:${i}`, why: `Prescribed ${new Date(lastRx.date).toLocaleDateString('en-IN')}`,
         item: item('medicine', name, 1, lastRx.date?.slice(0, 10), `rx:${lastRx.id}:${i}`, d.drug) });
+    });
+  }
+
+  // Supplies issued by the pharmacy: each line as priced there.
+  for (const sup of supplies.filter(x => x.status === 'issued')) {
+    (sup.issuedItems ?? []).forEach((it, k) => {
+      const ref = `supply:${sup.id}:${k}`;
+      const rate = it.rate ?? tariffFor(tariff, 'consumable', it.name)?.rate ?? 0;
+      add({ key: ref, why: `Issued by the pharmacy${sup.issuedAt ? ` · ${fmt(sup.issuedAt.slice(0, 10))}` : ''}${it.extra ? ' · extra' : ''}`,
+        item: { id: newId('it'), category: 'consumable', name: it.name, qty: it.qty, rate, amount: it.qty * rate, gst: it.gst ?? 0, date: sup.issuedAt?.slice(0, 10), ref } });
     });
   }
 

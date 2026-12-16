@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn, formatDateTime } from '@/lib/utils';
 import { showMrn } from '@/lib/mrn';
 import { ClinicShopOrders } from '@/components/partners/ClinicShopOrders';
+import { WardSupplyQueue } from '@/components/ipd/WardSupplies';
 
 type Rx = { id: string; drug: string; dose?: string; route?: string; frequency?: string; duration?: string; instructions?: string; prescribedBy?: string; time: string; status: string };
 
@@ -47,6 +48,9 @@ export default function PharmacyPage() {
 
       {/* Orders from patients and doctors waiting at the clinic's pharmacy — one tap to open and reply. */}
       <ClinicShopOrders kind="pharmacy" />
+
+      {/* Nurses asking for gloves, strips, cannulas… — issue with prices; it goes on the bill. */}
+      <WardSupplyQueue />
 
       <div className="rounded-2xl bg-white border border-slate-200 p-3 flex flex-wrap items-center gap-2">
         <label className="relative flex-1 min-w-[220px]">

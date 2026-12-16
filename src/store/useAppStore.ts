@@ -316,6 +316,11 @@ export const useAppStore = create<AppState>()(
           if (saved?.mrn && saved.mrn !== p.mrn) {
             set(s => ({ patients: s.patients.map(x => x.id === p.id ? { ...x, mrn: saved.mrn } : x) }));
           }
+          // Admitted without a bed: the server gives the first free one — show it here too.
+          if (saved?.bed && !p.bed) {
+            set(s => ({ patients: s.patients.map(x => x.id === p.id ? { ...x, bed: saved.bed, ward: saved.ward ?? x.ward } : x) }));
+            get().showToast(`${p.name} was given ${saved.ward ? `${saved.ward}, ` : ''}a free bed`, 'success');
+          }
         },
         'patient',
         () => get().enqueueOutbox({ key: `patient:${p.id}`, method: 'post', path: '/patients', body: p, label: 'Patient' }),

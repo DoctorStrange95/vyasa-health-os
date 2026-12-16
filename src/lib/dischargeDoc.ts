@@ -2,17 +2,24 @@
 // details, final diagnosis, course in hospital, discharge medicines, follow-up
 // advice and the treating doctor's signature. The same layout prints for the
 // hospital and from the patient's app (it is saved whole with the summary).
+import QRCode from 'qrcode';
 import { api } from '@/lib/api';
 
 /** Lab results over the stay: one row per test / parameter, one column per day. */
 export interface DischargeLabs { dates: string[]; rows: { test: string; unit?: string; ref?: string; values: string[] }[] }
 export interface DischargeMed { drug: string; dose: string; route: string; frequency: string; duration: string; notes?: string }
+/** A medicine given during the stay — still running at discharge, or stopped earlier. */
+export interface StayMed { drug: string; dose: string; route: string; frequency: string; started?: string; status: string }
 export interface DischargeDoc {
   hospital: { name: string; branch?: string; address: string; phone: string; email?: string; gstin?: string; logo?: string };
   patient: { name: string; mrn: string; age: string; gender: string; phone?: string; ward?: string; bed?: string };
   admitDate: string; dischargeDate: string; dischargeType: string;
   finalDiagnosis: string; course: string; procedures?: string; investigations?: string; condition?: string;
   labs?: DischargeLabs; meds: DischargeMed[]; advice: string[]; followUp?: string; referredTo?: string;
+  /** Medicines given in hospital (from the medicine chart). */
+  stayMeds?: StayMed[];
+  /** The treating doctor's booking page — printed as a QR to book the follow-up. */
+  bookingUrl?: string;
   doctor: { name: string; degrees?: string; specialty?: string; regNumber?: string; council?: string; signature?: string };
 }
 export interface SavedDischarge {
@@ -40,6 +47,28 @@ export function labsTable(labs: { testName: string; status: string; result?: str
   return { dates, rows: [...rows.values()] };
 }
 
+/** The same medicine ordered more than once (each round re-saving it) counts once. */
+export function uniqueMeds<T extends { drug: string; dose?: string; frequency?: string }>(list: T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter(m => {
+    const k = [m.drug, m.dose, m.frequency].map(x => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
+    if (!m.drug.trim() || seen.has(k)) return false;
+    seen.add(k); return true;
+  });
+}
+
+const STATUS_WORD: Record<string, string> = { active: 'Continuing', held: 'On hold', discontinued: 'Stopped', completed: 'Course completed' };
+/** Every medicine on the stay's chart, newest order first, once each — for "Treatment given in hospital". */
+export function stayMedsFrom(rx: { drug: string; dose: string; route: string; frequency: string; time: string; status: string }[]): StayMed[] {
+  // Started = the first order of it; status = what its latest order says.
+  const key = (r: { drug: string; dose?: string; frequency?: string }) => [r.drug, r.dose, r.frequency].map(x => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
+  const first = new Map<string, string>();
+  for (const r of rx) { const k = key(r); const t = first.get(k); if (!t || String(r.time) < t) first.set(k, String(r.time)); }
+  const newestFirst = [...rx].sort((a, b) => String(b.time).localeCompare(String(a.time)));
+  return uniqueMeds(newestFirst).map(r => ({ drug: r.drug, dose: r.dose, route: r.route, frequency: r.frequency, started: first.get(key(r)) ?? r.time, status: STATUS_WORD[r.status] ?? r.status }))
+    .sort((a, b) => String(a.started).localeCompare(String(b.started)));
+}
+
 export const dischargeApi = {
   forPatient: (patientId: string) => api.get<SavedDischarge[]>(`/discharge/patient/${encodeURIComponent(patientId)}`),
 };
@@ -53,12 +82,15 @@ const day = (d: string) => {
 const lines = (t?: string) => esc(t ?? '').replace(/\n/g, '<br/>');
 
 /** The full HTML page for printing (A4). */
-export function dischargeHtml(d: DischargeDoc): string {
+export function dischargeHtml(d: DischargeDoc, qr = '', origin = ''): string {
   const T = '#0f766e';
   const section = (title: string, body: string) => body ? `<section><h3>${title}</h3><div class="b">${body}</div></section>` : '';
   const kv = (k: string, v: string) => `<div class="kv"><span>${k}</span><b>: ${esc(v || '—')}</b></div>`;
   const meds = d.meds.length ? `<table class="t"><thead><tr><th style="width:34px">S. No.</th><th>Medicine</th><th>Dose</th><th>Route</th><th>Frequency</th><th>Duration</th></tr></thead><tbody>${
     d.meds.map((m, i) => `<tr><td class="c">${i + 1}</td><td>${esc(m.drug)}${m.notes ? `<div class="n">${esc(m.notes)}</div>` : ''}</td><td class="c">${esc(m.dose)}</td><td class="c">${esc(m.route)}</td><td class="c">${esc(m.frequency)}</td><td class="c">${esc(m.duration)}</td></tr>`).join('')
+  }</tbody></table>` : '';
+  const stay = d.stayMeds?.length ? `<table class="t"><thead><tr><th style="width:34px">S. No.</th><th>Medicine</th><th>Dose</th><th>Route</th><th>Frequency</th><th>Started</th><th>Status</th></tr></thead><tbody>${
+    d.stayMeds.map((m, i) => `<tr><td class="c">${i + 1}</td><td>${esc(m.drug)}</td><td class="c">${esc(m.dose)}</td><td class="c">${esc(m.route)}</td><td class="c">${esc(m.frequency)}</td><td class="c">${esc(m.started ? day(m.started) : '')}</td><td class="c">${esc(m.status)}</td></tr>`).join('')
   }</tbody></table>` : '';
   const advice = [...d.advice, ...(d.followUp && d.followUp !== 'No follow-up' ? [`Review after ${d.followUp}.`] : []), ...(d.referredTo ? [`Referred to: ${d.referredTo}`] : [])];
   const h = d.hospital;
@@ -80,6 +112,10 @@ export function dischargeHtml(d: DischargeDoc): string {
     ul{margin:0;padding-left:18px} .sig{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
     .sig img{max-height:56px;max-width:180px} .line{border-top:1px solid #0f172a;width:190px;margin-top:4px;font-size:10.5px;color:#475569;padding-top:2px}
     footer{margin-top:8px;font-size:10px;color:#64748b;text-align:center}
+    .qr{display:flex;gap:12px;align-items:center;border:1px solid #cbd5e1;margin-top:8px;padding:8px 10px;font-size:11.5px;line-height:1.5}
+    .qr img{width:84px;height:84px;flex:none}
+    .vy{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:5px;color:#475569}
+    .vy img{width:14px;height:14px;border-radius:3px}
   </style></head><body><div class="page">
     <header>
       ${h.logo ? `<img src="${esc(h.logo)}" alt="">` : ''}
@@ -100,20 +136,28 @@ export function dischargeHtml(d: DischargeDoc): string {
     }</tbody></table>`) : ''}
     ${section('Other investigations', lines(d.investigations))}
     ${section('Condition at discharge', lines(d.condition))}
+    ${section('Treatment given in hospital', stay)}
     ${section('Discharge medications', meds)}
     ${section('Follow-up advice', advice.length ? `<ul>${advice.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : '')}
     ${section('Doctor signature &amp; reg. no.', `<div class="sig">
       <div>${d.doctor.signature ? `<img src="${esc(d.doctor.signature)}" alt="Signature">` : '<div style="height:44px"></div>'}<div class="line">Signature of treating doctor</div></div>
       <div style="text-align:right"><b style="font-size:13.5px">${esc(d.doctor.name)}</b><br/>${[d.doctor.degrees, d.doctor.specialty].filter(Boolean).map(esc).join(' · ')}${d.doctor.regNumber ? `<br/>Reg. No.: ${esc(d.doctor.regNumber)}${d.doctor.council ? ` (${esc(d.doctor.council)})` : ''}` : ''}</div>
     </div>`)}
-    <footer>In an emergency, return to the hospital or call ${esc(h.phone || 'the hospital')}. · Kept in the patient's Vyasa records.</footer>
+    ${qr ? `<div class="qr"><img src="${qr}" alt="QR code to book a follow-up"><div><b>Book your follow-up</b><br/>Scan with your phone camera to book a visit with Dr. ${esc(d.doctor.name.replace(/^\s*dr\.?\s+/i, ''))}${d.followUp && d.followUp !== 'No follow-up' ? ` (review after ${esc(d.followUp)})` : ''}.<div class="n">${esc((d.bookingUrl ?? '').replace(/^https?:\/\//, '').replace(/\?.*$/, ''))}</div></div></div>` : ''}
+    <footer>In an emergency, return to the hospital or call ${esc(h.phone || 'the hospital')}. · Kept in the patient's Vyasa records.
+      <div class="vy">${origin ? `<img src="${esc(origin)}/logo.svg" alt="">` : ''}<span>Powered by <b>Vyasa</b> · vyasaa.com</span></div></footer>
   </div><script>window.onload=()=>{setTimeout(()=>window.print(),300)}</script></body></html>`;
 }
 
 /** Open the summary in a new window and print it. Returns false if pop-ups are blocked. */
 export function printDischarge(d: DischargeDoc): boolean {
+  // Opened straight from the tap (so pop-up blockers allow it); filled once the QR is drawn.
   const w = window.open('', '_blank', 'width=850,height=1000');
   if (!w) return false;
-  w.document.write(dischargeHtml(d)); w.document.close();
+  const origin = window.location.origin;
+  const write = (qr: string) => { w.document.open(); w.document.write(dischargeHtml(d, qr, origin)); w.document.close(); };
+  if (!d.bookingUrl) { write(''); return true; }
+  QRCode.toDataURL(d.bookingUrl, { margin: 1, width: 220, errorCorrectionLevel: 'M', color: { dark: '#0a1628', light: '#ffffff' } })
+    .then(write).catch(() => write(''));
   return true;
 }

@@ -7,7 +7,7 @@ import { cn, formatDate } from '@/lib/utils';
 import Modal from '@/components/ui/Modal';
 import { usePadStore, orgAddress } from '@/store/usePadStore';
 import { useClinicLocations } from '@/lib/useClinicLocations';
-import { labsTable, printDischarge, type DischargeDoc, type DischargeLabs, type DischargeMed } from '@/lib/dischargeDoc';
+import { labsTable, printDischarge, stayMedsFrom, uniqueMeds, type DischargeDoc, type DischargeLabs, type DischargeMed } from '@/lib/dischargeDoc';
 import { billingApi, rupees } from '@/lib/billing';
 import { api } from '@/lib/api';
 import type { Patient } from '@/types';
@@ -38,6 +38,15 @@ export default function DischargePage() {
   const [params] = useSearchParams();
   const [discharged, setDischarged] = useState<string[]>([]);
   const [stayExpanded, setStayExpanded] = useState(false);
+  // The doctor's booking page, printed as a QR on the summary for the follow-up.
+  const [bookingUrl, setBookingUrl] = useState('');
+  useEffect(() => {
+    api.get<{ profile_slug?: string; ref_code?: string }>('/auth/me/public-profile').then(pp => {
+      if (!pp?.profile_slug) return;
+      const base = window.location.hostname === 'localhost' ? window.location.origin : 'https://vyasaa.com';
+      setBookingUrl(`${base}/dr/${pp.profile_slug}${pp.ref_code ? `?r=${encodeURIComponent(pp.ref_code)}&src=discharge` : ''}`);
+    }).catch(() => {});
+  }, []);
 
   const [form, setForm] = useState({
     dischargeType: 'Improved',
@@ -62,7 +71,7 @@ export default function DischargePage() {
     setForm(f => ({ ...f, finalDiagnosis: p.diagnosis ?? '' }));
     setStayExpanded(false);
     // Discharge medicines start from the active orders; the doctor edits what continues at home.
-    setMeds((prescriptions[p.id] ?? []).filter(r => r.status === 'active').map(r => ({ drug: r.drug, dose: r.dose ?? '', route: r.route ?? '', frequency: r.frequency ?? '', duration: r.duration ?? '', notes: r.instructions ?? '' })));
+    setMeds(uniqueMeds((prescriptions[p.id] ?? []).filter(r => r.status === 'active')).map(r => ({ drug: r.drug, dose: r.dose ?? '', route: r.route ?? '', frequency: r.frequency ?? '', duration: r.duration ?? '', notes: r.instructions ?? '' })));
     // Lab results over the stay, as a table the doctor can correct or add to.
     setLabs(labsTable(labOrders[p.id] ?? []));
     setInvestigations('');
@@ -97,7 +106,8 @@ export default function DischargePage() {
       admitDate: p.admitDate ?? '', dischargeDate, dischargeType: form.dischargeType,
       finalDiagnosis: form.finalDiagnosis, course: form.treatmentSummary, procedures: form.proceduresDone, investigations,
       labs: { dates: labs.dates, rows: labs.rows.filter(r => r.test.trim()) },
-      condition: form.conditionAtDischarge, meds: meds.filter(m => m.drug.trim()),
+      condition: form.conditionAtDischarge, meds: uniqueMeds(meds.filter(m => m.drug.trim())),
+      stayMeds: stayMedsFrom(prescriptions[p.id] ?? []), bookingUrl: bookingUrl || undefined,
       advice: advice.split('\n').map(a => a.replace(/^[-•*]\s*/, '').trim()).filter(Boolean),
       followUp: form.followUp, referredTo: form.referredTo,
       doctor: { name: pad.doctorName || user?.name || '', degrees: pad.degrees, specialty: pad.specialty, regNumber: pad.regNumber, signature: eSignUrl || '' },

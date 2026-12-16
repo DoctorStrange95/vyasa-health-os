@@ -696,7 +696,12 @@ export default function ConsultPage() {
     const sessionVisitId = sessionVisit && sessionVisit.patientId === patient.id ? sessionVisit.id : null;
     const targetVisitId = editVisitId ?? sessionVisitId;
     if (!targetVisitId) {
-      activeDrugs.forEach(r => {
+      // A medicine already running for this patient (same dose and frequency) isn't ordered
+      // again — each ward round re-saving it was what listed it three times.
+      const key = (d: { drug: string; dose?: string; frequency?: string }) => [d.drug, d.dose, d.frequency].map(x => String(x ?? '').trim().toLowerCase()).join('|');
+      const running = new Set((prescriptions[patient.id] ?? []).filter(m => m.status === 'active').map(key));
+      activeDrugs.filter(r => !running.has(key(r))).forEach(r => {
+        running.add(key(r));
         addPrescription({
           id: `rx-${Date.now()}-${Math.random()}`, patientId: patient.id,
           drug: r.drug, dose: r.dose, route: r.route,
