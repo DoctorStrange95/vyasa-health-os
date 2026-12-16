@@ -9,6 +9,10 @@ import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
 import { useBedLabel } from '@/lib/useClinicLocations';
 
+// Store lookups must return the same value when nothing changed: a new [] on every
+// read makes the page redraw forever (React error 185, "Maximum update depth").
+const NO_IDS: string[] = [];
+
 // Medication Administration Record — the nurse sees the doctor's active
 // medicines per patient and records each dose. Doses are stored on the server,
 // so every nurse and doctor sees what was given, when and by whom (and the
@@ -44,7 +48,7 @@ export default function NurseMARPage() {
     return true;
   };
   // Nurses assigned to particular clinics see those clinics' patients.
-  const myClinicIds = usePadStore(s => s.org?.myClinicIds ?? []);
+  const myClinicIds = usePadStore(s => s.org?.myClinicIds ?? NO_IDS);
   const inMyClinics = (p: Patient) => !myClinicIds.length || !p.clinicId || myClinicIds.includes(p.clinicId);
   const mine = patients.filter(p => inPosting(p) && inMyClinics(p));
 

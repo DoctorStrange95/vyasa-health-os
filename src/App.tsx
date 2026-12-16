@@ -84,7 +84,6 @@ const PatientLinkPage = lazyPage(() => import('@/pages/public/PatientLinkPage'))
 const RxLinkPage = lazyPage(() => import('@/pages/public/RxLinkPage'));
 const ReadingsSummaryPage = lazyPage(() => import('@/pages/public/ReadingsSummaryPage'));
 const ReadingsPage = lazyPage(() => import('@/pages/portal/ReadingsPage'));
-const StaffManagementPage = lazyPage(() => import('@/pages/org/StaffManagementPage'));
 const ReceptionistDashboard = lazyPage(() => import('@/pages/receptionist/ReceptionistDashboard'));
 const RegisterPatientPage = lazyPage(() => import('@/pages/receptionist/RegisterPatientPage'));
 const PrescriptionViewerPage = lazyPage(() => import('@/pages/receptionist/PrescriptionViewerPage'));
@@ -397,7 +396,8 @@ export default function App() {
             <Route path="results" element={<Suspense fallback={<Spinner />}><LabTestsPage /></Suspense>} />
 
             {/* Org staff management */}
-            <Route path="org/staff" element={<Suspense fallback={<Spinner />}><StaffManagementPage /></Suspense>} />
+            {/* The old staff details page: everything is in My Team now. */}
+            <Route path="org/staff" element={<Navigate to="/app/team" replace />} />
 
             {/* Admin */}
             <Route path="staff" element={<Suspense fallback={<Spinner />}><StaffPage /></Suspense>} />

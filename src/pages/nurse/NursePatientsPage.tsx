@@ -8,6 +8,10 @@ import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
 import { useBedLabel } from '@/lib/useClinicLocations';
 
+// Store lookups must return the same value when nothing changed: a new [] on every
+// read makes the page redraw forever (React error 185, "Maximum update depth").
+const NO_IDS: string[] = [];
+
 // Data from older app versions or other screens can be missing or oddly shaped:
 // never let one patient's record take the whole page down.
 function arr<T>(v: T[] | null | undefined): T[] { return Array.isArray(v) ? v : []; }
@@ -74,6 +78,8 @@ export default function NursePatientsPage() {
   const { patients, vitals, queue, nursingNotes, marEntries } = useAppStore();
   const [tab, setTab] = useState<'assigned' | 'queue'>('assigned');
   const [posting, setPosting] = useState<string>('');
+  // When the page opened: "vitals due" is judged against it (it refreshes as the nurse moves around).
+  const [openedAt] = useState(() => Date.now());
 
   // The nurse's posting (OPD / IPD / Both) decides which patients she covers.
   useEffect(() => {
@@ -99,7 +105,7 @@ export default function NursePatientsPage() {
     return true; // 'Both' or unset posting → all of the clinic's patients
   };
   // Nurses assigned to particular clinics see those clinics' patients.
-  const myClinicIds = usePadStore(s => s.org?.myClinicIds ?? []);
+  const myClinicIds = usePadStore(s => s.org?.myClinicIds ?? NO_IDS);
   const assigned = arr(patients).filter(p => {
     if (!p || !p.id) return false;
     if (!inPosting(p)) return false;
@@ -162,9 +168,9 @@ export default function NursePatientsPage() {
         <div className="space-y-2">
           {activeList.map(p => {
             const latestVitals = arr(vitals[p.id])[0];
-            const needsVitals = !latestVitals || !(new Date(latestVitals.time as string).getTime() >= Date.now() - 4 * 60 * 60 * 1000);
+            const needsVitals = !latestVitals || !(new Date(latestVitals.time as string).getTime() >= openedAt - 4 * 60 * 60 * 1000);
             const vitalsRecent = !needsVitals;
-            const todayStr = new Date().toISOString().slice(0, 10);
+            const todayStr = new Date(openedAt).toISOString().slice(0, 10);
             const hasNote = arr(nursingNotes[p.id]).some(n => String(n?.time ?? '').slice(0, 10) === todayStr);
             const hasMar = arr(marEntries[p.id]).some(m => String(m?.scheduledTime ?? m?.givenTime ?? '').slice(0, 10) === todayStr && m?.status === 'given');
             return (
