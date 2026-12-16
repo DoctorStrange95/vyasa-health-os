@@ -379,6 +379,17 @@ export default function DoctorPublicPage() {
     ? (consultationType !== 'offline' ? (teleFee || doctor.advanceAmount || null) : (doctor.advanceAmount || null))
     : null;
 
+  // What the fee is and when it's paid: at the clinic for a clinic visit, online after a phone / video call.
+  const shownFee = consultationType === 'offline' ? doctor?.consultationFee : teleFee;
+  const feeNote = shownFee ? (
+    <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', fontSize: 13, color: '#92400E', marginBottom: 14, lineHeight: 1.5 }}>
+      Consultation fee: <strong>₹{shownFee}</strong>{' '}
+      {payFirst ? '(paid before the visit, once the doctor confirms)'
+        : consultationType === 'offline' ? '(pay at the clinic)'
+        : '(pay the doctor online by UPI after the call)'}
+    </div>
+  ) : null;
+
   // From the details form: send the booking. (Any payment is asked after the doctor confirms.)
   function handleDetailsNext() {
     if (signedInPatient) {
@@ -495,6 +506,22 @@ export default function DoctorPublicPage() {
         <div style={{ position: 'absolute', top: '40%', right: '15%', width: 120, height: 120, borderRadius: '50%', background: 'rgba(255,255,255,0.02)', pointerEvents: 'none' }} />
 
         <div style={{ maxWidth: 580, margin: '0 auto', padding: '20px 18px 0', position: 'relative' }}>
+          {/* Who is signed in on this browser — so nobody books from the wrong account */}
+          {authUser && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, padding: '7px 8px 7px 7px', borderRadius: 14, background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)', animation: 'slide-down 0.4s cubic-bezier(0.22,1,0.36,1) both' }}>
+              {authUser.avatar
+                ? <img src={authUser.avatar} alt="" referrerPolicy="no-referrer" style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover', flex: 'none' }} />
+                : <span style={{ width: 30, height: 30, borderRadius: '50%', background: TEAL, color: 'white', fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>{(authUser.name || '?').replace(/^dr\.?\s*/i, '').charAt(0).toUpperCase()}</span>}
+              <Link to={signedInPatient ? '/patient' : '/'} style={{ flex: 1, minWidth: 0, textDecoration: 'none', lineHeight: 1.25 }}>
+                <span style={{ display: 'block', fontSize: 10.5, color: 'rgba(255,255,255,0.55)', fontWeight: 600 }}>Signed in as{signedInPatient ? '' : ' · staff account'}</span>
+                <span style={{ display: 'block', fontSize: 13, color: 'white', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{authUser.name}</span>
+              </Link>
+              <button type="button" onClick={() => useAuthStore.getState().logout()}
+                style={{ flex: 'none', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', fontSize: 11.5, fontWeight: 700, padding: '6px 11px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit' }}>
+                Sign out
+              </button>
+            </div>
+          )}
           {/* Brand bar */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 36, animation: 'slide-down 0.4s cubic-bezier(0.22,1,0.36,1) both' }}>
             <a href="https://vyasaa.com" style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
@@ -907,6 +934,7 @@ export default function DoctorPublicPage() {
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.7px' }}>Reason for visit</label>
                   <input value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} placeholder="e.g. Fever"
                     style={{ width: '100%', border: '1.5px solid #e2e8f0', borderRadius: 12, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', marginBottom: 14 }} />
+                  {!payFirst && feeNote}
                   {payFirst && (
                     <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', fontSize: 12.5, color: '#92400E', marginBottom: 12, lineHeight: 1.6 }}>
                       Dr. {doctor.name} takes payment before the {consultationType === 'offline' ? 'visit' : 'call'}. Once they confirm, pay <b>₹{payFirst}</b> by UPI from your Vyasa account{consultationType === 'video' ? ' — the video link opens after that' : ''}.
@@ -931,17 +959,16 @@ export default function DoctorPublicPage() {
                     <div>
                       <h3 style={{ fontSize: 15, fontWeight: 700, color: '#1e293b', margin: 0 }}>Your Details</h3>
                       <p style={{ fontSize: 12, color: TEAL, margin: '2px 0 0', fontWeight: 600 }}>
-                        {fmtDayLabel(selectedDate)} · {fmtTime12(selectedTime)}
+                        {fmtDayLabel(selectedDate)} · {fmtTime12(selectedTime)}{consultationType === 'phone' ? ' · Phone' : consultationType === 'video' ? ' · Video' : ''}
                       </p>
                     </div>
                   </div>
 
-                  {doctor.consultationFee && (
-                    <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', fontSize: 13, color: '#92400E', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8, fontWeight: 500 }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B45309" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                      Consultation fee: <strong>₹{doctor.consultationFee}</strong> (payable at clinic)
-                    </div>
-                  )}
+                  <div style={{ background: '#F1F5F9', border: '1px solid #E2E8F0', borderRadius: 12, padding: '10px 14px', fontSize: 12.5, color: '#475569', marginBottom: 12, lineHeight: 1.6 }}>
+                    You're signed in as <b>{authUser?.name}</b> (staff), so you're booking for a patient. Patients see "Sign in or create an account" here.{' '}
+                    <button type="button" onClick={() => { useAuthStore.getState().logout(); }} style={{ background: 'none', border: 'none', padding: 0, color: TEAL, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12.5 }}>Sign out to book as a patient</button>
+                  </div>
+                  {feeNote}
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div>
