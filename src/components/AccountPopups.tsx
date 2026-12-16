@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
@@ -7,6 +7,9 @@ import { useAppSettings } from '@/hooks/useAppSettings';
 import { proApi } from '@/lib/pro';
 import { PaywallModal } from '@/components/PaywallModal';
 import { api, isApiEnabled } from '@/lib/api';
+
+/** Popups close by themselves after this long, unless the person taps or hovers inside. */
+const AUTO_CLOSE_MS = 5000;
 
 export interface Announcement {
   id: number; title: string; body: string; imageUrl: string; ctaLabel: string; ctaUrl: string;
@@ -59,7 +62,7 @@ export function AccountPopups() {
   }, [user?.id, isDemo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!user) return null;
-  if (needsPaywall) return <PaywallModal onClose={dismissPaywall} autoCloseMs={4000} />;
+  if (needsPaywall) return <PaywallModal onClose={dismissPaywall} autoCloseMs={AUTO_CLOSE_MS} />;
   const current = news[0];
   if (!current) return null;
   return <AnnouncementModal key={current.id} a={current} onDone={() => setNews(n => n.slice(1))} />;
@@ -71,6 +74,17 @@ export function AnnouncementModal({ a, onDone, preview }: { a: Pick<Announcement
   const navigate = useNavigate();
   useEffect(() => { if (!preview) mark(a.id, 'seen'); }, [a.id, preview]);
   const close = () => { if (!preview) mark(a.id, 'close'); onDone(); };
+  // Closes by itself after 5 seconds (not counted as closed: it shows again next time
+  // until they close it); any tap or hover inside keeps it open.
+  const [counting, setCounting] = useState(!preview);
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; });
+  useEffect(() => {
+    if (!counting) return;
+    const t = setTimeout(() => done.current(), AUTO_CLOSE_MS);
+    return () => clearTimeout(t);
+  }, [counting]);
+  const stay = () => setCounting(false);
   const go = () => {
     if (!preview) mark(a.id, 'click');
     onDone();
@@ -81,7 +95,13 @@ export function AnnouncementModal({ a, onDone, preview }: { a: Pick<Announcement
   return createPortal(
     <div className="fixed inset-0 z-[99998] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm" onClick={close}>
       <div className="relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
-        onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={a.title}>
+        onClick={e => e.stopPropagation()} onPointerDown={stay} onMouseEnter={stay} role="dialog" aria-modal="true" aria-label={a.title}>
+        {counting && (
+          <div className="absolute top-0 inset-x-0 h-1 bg-teal-100 z-20" aria-hidden>
+            <div className="h-full bg-teal-500 origin-left" style={{ animation: `popup-countdown ${AUTO_CLOSE_MS}ms linear forwards` }} />
+            <style>{'@keyframes popup-countdown { from { transform: scaleX(1) } to { transform: scaleX(0) } }'}</style>
+          </div>
+        )}
         <button type="button" onClick={close} aria-label="Close"
           className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white/90 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">
           <X className="w-4 h-4" /> Close
