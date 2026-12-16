@@ -379,14 +379,17 @@ export default function DoctorPublicPage() {
     ? (consultationType !== 'offline' ? (teleFee || doctor.advanceAmount || null) : (doctor.advanceAmount || null))
     : null;
 
-  // What the fee is and when it's paid: at the clinic for a clinic visit, online after a phone / video call.
+  // What the fee is and when it's paid — straight from the doctor's settings:
+  // advance on (with a UPI ID / QR) → that amount is paid by UPI once they confirm;
+  // otherwise a clinic visit is paid at the clinic, a phone / video call online after the call.
   const shownFee = consultationType === 'offline' ? doctor?.consultationFee : teleFee;
-  const feeNote = shownFee ? (
-    <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', fontSize: 13, color: '#92400E', marginBottom: 14, lineHeight: 1.5 }}>
-      Consultation fee: <strong>₹{shownFee}</strong>{' '}
-      {payFirst ? '(paid before the visit, once the doctor confirms)'
-        : consultationType === 'offline' ? '(pay at the clinic)'
-        : '(pay the doctor online by UPI after the call)'}
+  const remote = consultationType !== 'offline';
+  const feeNote = (shownFee || payFirst) ? (
+    <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', fontSize: 13, color: '#92400E', marginBottom: 14, lineHeight: 1.55 }}>
+      {shownFee ? <>Consultation fee: <strong>₹{shownFee}</strong></> : null}
+      {!payFirst && (remote ? ' — pay the doctor online by UPI after the call.' : ' — pay at the clinic.')}
+      {payFirst && remote && <>{shownFee ? <br /> : null}Dr. {doctor?.name} takes payment first: pay <strong>₹{payFirst}</strong> by UPI from your Vyasa account once they confirm, before the call{consultationType === 'video' ? ' (the video link opens after that)' : ''}.</>}
+      {payFirst && !remote && <>{shownFee ? <br /> : null}Advance: <strong>₹{payFirst}</strong> by UPI from your Vyasa account once the doctor confirms{shownFee && shownFee > payFirst ? <>; the rest (₹{shownFee - payFirst}) at the clinic</> : ''}.</>}
     </div>
   ) : null;
 
@@ -901,6 +904,7 @@ export default function DoctorPublicPage() {
                   </div>
                   <p style={{ fontSize: 14, color: '#334155', margin: '0 0 6px', fontWeight: 600 }}>Sign in or create a free Vyasa account to confirm.</p>
                   <p style={{ fontSize: 12.5, color: '#64748b', margin: '0 0 16px', lineHeight: 1.6 }}>It takes a minute. Your time is kept, and your prescription and reports will come to your account.</p>
+                  <div style={{ textAlign: 'left' }}>{feeNote}</div>
                   <button type="button" onClick={signInToBook}
                     style={{ width: '100%', background: `linear-gradient(135deg, ${TEAL}, #0891b2)`, color: 'white', border: 'none', borderRadius: 14, padding: '14px', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', boxShadow: '0 4px 16px rgba(13,148,136,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                     Continue to sign in <ChevronRight style={{ width: 18, height: 18 }} />
@@ -934,12 +938,7 @@ export default function DoctorPublicPage() {
                   <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.7px' }}>Reason for visit</label>
                   <input value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} placeholder="e.g. Fever"
                     style={{ width: '100%', border: '1.5px solid #e2e8f0', borderRadius: 12, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', marginBottom: 14 }} />
-                  {!payFirst && feeNote}
-                  {payFirst && (
-                    <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '10px 14px', fontSize: 12.5, color: '#92400E', marginBottom: 12, lineHeight: 1.6 }}>
-                      Dr. {doctor.name} takes payment before the {consultationType === 'offline' ? 'visit' : 'call'}. Once they confirm, pay <b>₹{payFirst}</b> by UPI from your Vyasa account{consultationType === 'video' ? ' — the video link opens after that' : ''}.
-                    </div>
-                  )}
+                  {feeNote}
                   {slotError && <p style={{ color: '#EF4444', fontSize: 12, margin: '0 0 10px' }}>{slotError}</p>}
                   <button onClick={handleDetailsNext} disabled={submitting || !whoId}
                     style={{ width: '100%', background: submitting ? '#94a3b8' : `linear-gradient(135deg, ${TEAL}, #0891b2)`, color: 'white', border: 'none', borderRadius: 14, padding: '14px', fontSize: 15, fontWeight: 700, cursor: submitting ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontFamily: 'inherit', boxShadow: submitting ? 'none' : '0 4px 16px rgba(13,148,136,0.3)' }}>
