@@ -40,6 +40,8 @@ interface AppState {
   addAlert: (a: Alert) => void;
   acknowledgeAlert: (id: string) => void;
   setVitals: (patientId: string, v: Vitals[]) => void;
+  /** Delete a reading entered by mistake (within 24 hours). Resolves with an error message, or null. */
+  removeVitals: (patientId: string, id: string) => Promise<string | null>;
   addVitals: (v: Vitals) => void;
   setPrescriptions: (patientId: string, rx: Medication[]) => void;
   addPrescription: (rx: Medication) => void;
@@ -338,7 +340,24 @@ export const useAppStore = create<AppState>()(
     alerts: s.alerts.map(a => a.id === id ? { ...a, acknowledged: true } : a)
   })),
   setVitals: (pid, v) => set(s => ({ vitals: { ...s.vitals, [pid]: v } })),
+  removeVitals: async (pid, id) => {
+    const before = get().vitals[pid] ?? [];
+    const queued = get().outbox.some(o => o.key === `vitals:${id}`);
+    set(s => ({ vitals: { ...s.vitals, [pid]: before.filter(v => v.id !== id) }, outbox: s.outbox.filter(o => o.key !== `vitals:${id}`) }));
+    if (queued) return null; // never reached the server: dropping it here is enough
+    try {
+      const { api } = await import('@/lib/api');
+      await api.del(`/vitals/${encodeURIComponent(id)}`);
+      return null;
+    } catch (e) {
+      set(s => ({ vitals: { ...s.vitals, [pid]: before } }));
+      return e instanceof Error ? e.message : 'Could not delete the reading';
+    }
+  },
   addVitals: (v) => {
+    // Entered now (the server keeps its own time); lets a mistake be deleted straight away.
+    const earlier = (get().vitals[v.patientId] ?? []).find(x => x.id === v.id);
+    v = { ...v, createdAt: v.createdAt ?? earlier?.createdAt ?? new Date().toISOString() };
     set(s => ({
       // The same reading saved again (a consultation re-saved) replaces itself.
       vitals: { ...s.vitals, [v.patientId]: [v, ...(s.vitals[v.patientId] || []).filter(x => x.id !== v.id)] }

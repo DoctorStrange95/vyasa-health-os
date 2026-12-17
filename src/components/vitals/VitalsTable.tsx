@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Home } from 'lucide-react';
+import { Home, Loader2, Trash2 } from 'lucide-react';
+import { useAppStore } from '@/store/useAppStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { readingsApi, SUGAR_LABEL, type Reading } from '@/lib/readings';
 import { cn, formatDateTime } from '@/lib/utils';
 import type { Vitals } from '@/types';
@@ -11,6 +13,8 @@ interface Line {
   bp?: string; pulse?: number; temp?: number; spo2?: number; rr?: number; sugar?: number; sugarWhen?: string;
   weight?: number; height?: number; bmi?: number | null;
   intake?: number; output?: number; balance?: number; notes?: string;
+  /** A clinic reading on the server: its id, when it was entered and by whom (to delete a mistake within 24 hours). */
+  vid?: string; createdAt?: string; recordedById?: number;
 }
 
 type Flag = 'high' | 'low' | null;
@@ -48,6 +52,7 @@ function fromClinic(v: Vitals, lastHeight: number | undefined): Line {
   const hasIn = v.intakeOral != null || v.intakeIv != null, hasOut = v.urineOutput != null || v.drainOutput != null;
   return {
     key: `c-${v.id}`, time: v.time, home: false, by: v.recordedBy || 'Clinic',
+    vid: v.id.startsWith('snap-') ? undefined : v.id, createdAt: v.createdAt, recordedById: v.recordedById,
     bp: v.bp || undefined, pulse: n(v.pulse), temp: n(v.temp), spo2: n(v.spo2), rr: n(v.rr), sugar: n(v.sugar),
     weight: n(v.weight), height: n(v.height), bmi: bmiOf(n(v.weight), n(v.height) ?? lastHeight),
     intake: hasIn ? intake : undefined, output: hasOut ? output : undefined,
@@ -71,6 +76,21 @@ export function VitalsTable({ vitals, patientId }: { vitals: Vitals[]; patientId
   const bookingOnly = patientId.startsWith('apt-') || patientId.startsWith('BR-');
   const [home, setHome] = useState<{ shared: boolean; onVyasa: boolean; readings: Reading[] } | null>(null);
   const [limit, setLimit] = useState(25);
+  const user = useAuthStore(s => s.user);
+  const removeVitals = useAppStore(s => s.removeVitals);
+  const showToast = useAppStore(s => s.showToast);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
+  // A reading entered by mistake: doctors, or whoever entered it, within 24 hours of entering it.
+  const canDelete = (l: Line) => !!l.vid && !!l.createdAt && now - new Date(l.createdAt).getTime() < 24 * 3_600_000
+    && (['doctor', 'clinic_admin', 'clinic_manager'].includes(user?.role ?? '') || (l.recordedById != null && l.recordedById === user?.id));
+  async function remove(l: Line) {
+    if (!l.vid || !window.confirm(`Delete the reading of ${formatDateTime(l.time)}${l.bp ? ` (BP ${l.bp})` : ''}? Use this only for a reading entered by mistake.`)) return;
+    setDeleting(l.vid);
+    const err = await removeVitals(patientId, l.vid);
+    setDeleting(null);
+    showToast(err ?? 'Reading deleted', err ? 'error' : 'success');
+  }
   useEffect(() => {
     if (bookingOnly) return;
     let alive = true;
@@ -119,6 +139,7 @@ export function VitalsTable({ vitals, patientId }: { vitals: Vitals[]; patientId
                   <th key={c.key} className="px-3 py-2 text-left font-bold whitespace-nowrap">{c.label}{c.unit ? <span className="normal-case font-normal text-slate-400"> {c.unit}</span> : null}</th>
                 ))}
                 <th className="px-3 py-2 text-left font-bold">Notes</th>
+                <th className="px-2 py-2"><span className="sr-only">Delete</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -142,6 +163,14 @@ export function VitalsTable({ vitals, patientId }: { vitals: Vitals[]; patientId
                     );
                   })}
                   <td className="px-3 py-2 text-xs text-slate-500 min-w-[8rem]">{l.notes ?? ''}</td>
+                  <td className="px-2 py-2 text-right">
+                    {canDelete(l) && (
+                      <button type="button" onClick={() => remove(l)} disabled={deleting === l.vid} title="Delete — entered by mistake (within 24 hours)"
+                        aria-label={`Delete the reading of ${formatDateTime(l.time)}`} className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50">
+                        {deleting === l.vid ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

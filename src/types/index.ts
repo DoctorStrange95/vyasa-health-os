@@ -116,6 +116,9 @@ export interface Vitals {
   patientId: string;
   time: string;
   recordedBy: string;
+  /** When it was entered and by whom (server): a reading entered by mistake can be deleted within 24 hours. */
+  createdAt?: string;
+  recordedById?: number;
   bp?: string;
   pulse?: number;
   temp?: number;

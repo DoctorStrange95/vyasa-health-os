@@ -65,7 +65,11 @@ export default function PatientDetailPage() {
   useEffect(() => {
     if (!id || !isApiEnabled()) return;
     api.get<any[]>(`/vitals/patient/${id}`).then(rows => {
-      if (rows.length > 0) setVitals(id, rows);
+      // The server's list wins (a reading deleted on another device goes here too);
+      // readings this device has not sent yet stay.
+      const { outbox, vitals: held } = useAppStore.getState();
+      const unsent = (held[id] ?? []).filter(v => outbox.some(o => o.key === `vitals:${v.id}`) && !rows.some(r => r.id === v.id));
+      setVitals(id, [...unsent, ...rows]);
     }).catch(() => {});
     api.get<any[]>(`/prescriptions/patient/${id}`).then(rows => {
       if (rows.length > 0) setPrescriptions(id, rows.map(r => ({
@@ -146,12 +150,19 @@ export default function PatientDetailPage() {
       };
     })
     .filter(s => {
-      // Skip if rawVitals already has an entry with same BP within 10 minutes (addVitals called on finalize)
+      const visitId = s.id.slice('snap-'.length);
       const snapMs = new Date(s.time).getTime();
-      return !rawVitals.some((r: any) =>
-        r.bp === s.bp && Math.abs(new Date(r.time).getTime() - snapMs) < 10 * 60 * 1000
-      );
-    });
+      // The consultation's own reading (v-<visit>), or one with the same BP within 10 minutes.
+      if (rawVitals.some((r: any) => r.id === `v-${visitId}` || (r.bp === s.bp && Math.abs(new Date(r.time).getTime() - snapMs) < 10 * 60 * 1000))) return false;
+      // The vitals boxes start with the last reading: a consultation that only carried it
+      // forward did not measure anything new.
+      const before = rawVitals.filter((r: any) => new Date(r.time).getTime() <= snapMs)
+        .sort((a: any, b: any) => new Date(b.time).getTime() - new Date(a.time).getTime())[0];
+      if (before && before.bp === s.bp && (before.pulse ?? undefined) === s.pulse) return false;
+      return true;
+    })
+    // The same consultation saved again carries the same snapshot: show it once.
+    .filter((s, i, all) => all.findIndex(o => o.bp === s.bp && o.pulse === s.pulse && Math.abs(new Date(o.time).getTime() - new Date(s.time).getTime()) < 60 * 60 * 1000) === i);
   const ptVitals = [...rawVitals, ...snapshotVitals]
     .sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
 

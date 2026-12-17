@@ -6,6 +6,8 @@ export type SugarWhen = 'fasting' | 'pp' | 'random';
 export interface Reading {
   id: string; profileId: string; kind: 'bp' | 'sugar' | 'weight' | 'spo2'; takenAt: string; note: string;
   systolic?: number; diastolic?: number; pulse?: number | null; value?: number; sugarWhen?: SugarWhen;
+  /** Shown to the doctor: taken at home (the patient's app) or measured at the clinic. */
+  source?: 'home' | 'clinic';
 }
 export interface SharingClinic { patientId: string; name: string; live: boolean }
 
