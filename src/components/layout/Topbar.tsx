@@ -219,6 +219,9 @@ export function Topbar({ title, subtitle }: TopbarProps) {
             <div className="text-base font-bold text-slate-900 leading-tight">{title}</div>
             {subtitle && <div className="text-xs text-slate-500">{subtitle}</div>}
           </div>
+        ) : user?.role === 'labtech' ? (
+          // A lab tech finds patients in the lab work list, not the clinic's patient search.
+          null
         ) : (
           <div className="relative max-w-xs" ref={searchRef}>
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />

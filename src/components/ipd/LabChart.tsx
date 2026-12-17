@@ -7,7 +7,11 @@ import type { LabOrder } from '@/types';
 import { flagOf } from '@/lib/labs';
 
 const COMMON = ['Hb', 'TLC', 'Platelets', 'RBS', 'Urea', 'Creatinine', 'Na', 'K', 'CRP', 'SGPT', 'Bilirubin'];
-const EDITORS = ['doctor', 'clinic_admin', 'nurse', 'labtech'];
+// Doctors and nurses type bedside values. The lab works in its own work list;
+// its results arrive here when it approves them, and only the lab corrects them.
+const EDITORS = ['doctor', 'clinic_admin', 'nurse'];
+/** A cell the ward may not type into: the lab approved it, or the sample is in the lab. */
+const lockedLab = (l?: LabOrder) => !!l && (!!l.releasedAt || l.status === 'collected' || l.status === 'processing');
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dayOf = (l: LabOrder) => iso(new Date(l.resultTime || l.orderedAt));
 const uid = () => `lab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -15,9 +19,10 @@ const uid = () => `lab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 interface Row { key: string; test: string; param?: string; unit?: string; ref?: string }
 
 /**
- * Lab values over the stay: tests as rows, days as columns. A doctor, nurse or
- * lab technician types today's value in the test's row; each cell is a real lab
- * result (an ordered test is completed by filling its cell).
+ * Lab values over the stay: tests as rows, days as columns. A doctor or nurse
+ * types today's bedside value in the test's row; each cell is a real lab result
+ * (an ordered test is completed by filling its cell). Values the lab approved
+ * show here read-only.
  */
 export function LabChart({ patientId }: { patientId: string }) {
   const role = useAuthStore(s => s.user?.role);
@@ -47,7 +52,7 @@ export function LabChart({ patientId }: { patientId: string }) {
   /** The lab order behind a cell: a result that day, else an order waiting for its value. */
   function cellLab(r: Row, d: string): LabOrder | undefined {
     const same = labs.filter(l => l.testName.toLowerCase() === r.test.toLowerCase() && dayOf(l) === d && (r.param ? !!l.params?.some(p => p.name === r.param) : !l.params?.length));
-    return same.find(l => l.status === 'resulted') ?? same[0];
+    return same.find(l => l.status === 'resulted' || l.status === 'critical') ?? same[0];
   }
   function cellValue(r: Row, d: string): string {
     const l = cellLab(r, d);
@@ -62,6 +67,7 @@ export function LabChart({ patientId }: { patientId: string }) {
     if (v === cellValue(r, d)) return;
     const when = d === today ? new Date().toISOString() : `${d}T09:00:00`;
     const existing = cellLab(r, d);
+    if (lockedLab(existing)) return;
     if (r.param && existing) {
       saveLabResult(existing, { params: (existing.params ?? []).map(p => (p.name === r.param ? { ...p, value: v } : p)), status: 'resulted', resultTime: existing.resultTime ?? when });
     } else if (existing) {
@@ -84,7 +90,7 @@ export function LabChart({ patientId }: { patientId: string }) {
     <div className="space-y-3">
       <div>
         <h2 className="font-bold text-slate-900">Lab chart</h2>
-        <p className="text-xs text-slate-500">Values by day; high / low against the reference range are in red. {canEdit ? 'Type a value in the test’s row — it saves when you leave the box.' : 'Doctors, nurses and the lab enter values.'}</p>
+        <p className="text-xs text-slate-500">Values by day; high / low against the reference range are in red. {canEdit ? 'Type a bedside value in the test’s row — it saves when you leave the box. Lab results arrive when the lab approves them.' : 'Doctors and nurses enter bedside values; lab results arrive when the lab approves them.'}</p>
       </div>
       {everyDate.length > 10 && (
         <button type="button" className="text-xs font-semibold text-teal-700" onClick={() => setAllDays(a => !a)}>
@@ -109,16 +115,17 @@ export function LabChart({ patientId }: { patientId: string }) {
                   const k = `${r.key}|${d}`;
                   const lab = cellLab(r, d);
                   const val = draft[k] ?? cellValue(r, d);
-                  const waiting = lab && lab.status !== 'resulted';
+                  const waiting = lab && (lab.status === 'ordered' || lab.status === 'collected' || lab.status === 'processing');
+                  const inLab = lab && (lab.status === 'collected' || lab.status === 'processing');
                   const flag = flagOf(val, r.ref);
                   return (
                     <td key={d} className={cn('px-1 py-1 text-center', d === today && 'bg-teal-50/40')}>
-                      {canEdit
+                      {canEdit && !lockedLab(lab)
                         ? <input className={cn('input !py-1 !px-1.5 text-sm text-center w-20', (lab?.critical || flag) && 'text-red-700 font-bold', flag && '!border-red-300 bg-red-50', waiting && '!border-amber-300')}
                             title={flag === 'H' ? 'High' : flag === 'L' ? 'Low' : undefined} value={val} placeholder={waiting ? 'ordered' : ''}
                             onChange={e => setDraft(x => ({ ...x, [k]: e.target.value }))} onBlur={e => commit(r, d, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                             aria-label={`${r.param ?? r.test} on ${d}`} />
-                        : <span className={cn((lab?.critical || flag) && 'text-red-700 font-bold', waiting && 'text-amber-700 text-xs')}>{val || (waiting ? 'ordered' : '—')}{val && flag ? <span className="ml-0.5 text-[10px]">{flag === 'H' ? '↑' : '↓'}</span> : null}</span>}
+                        : <span className={cn((lab?.critical || flag) && 'text-red-700 font-bold', waiting && 'text-amber-700 text-xs')}>{val || (inLab ? 'in lab' : waiting ? 'ordered' : '—')}{val && flag ? <span className="ml-0.5 text-[10px]">{flag === 'H' ? '↑' : '↓'}</span> : null}</span>}
                     </td>
                   );
                 })}

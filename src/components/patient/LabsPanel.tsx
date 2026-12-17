@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  AlertCircle, Camera, CheckCircle2, Eye, FileText, FlaskConical, Loader2, Paperclip, Plus, Trash2, Upload, X,
+  AlertCircle, Camera, CheckCircle2, Eye, FileText, FlaskConical, Loader2, Paperclip, Plus, Printer, Trash2, Upload, X,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { useAppStore, uid, nowIso } from '@/store/useAppStore';
@@ -10,6 +10,7 @@ import {
   readReportFile, templateFor,
 } from '@/lib/labs';
 import type { LabOrder, LabParam } from '@/types';
+import { benchApi, printReportFrom } from '@/lib/labBench';
 
 interface Props {
   labs: LabOrder[];            // newest first; includes tests written in consultations
@@ -175,6 +176,17 @@ function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
   const hasValues = filledParams.length > 0 || !!l.result?.trim();
   const fromConsult = l.id.startsWith('visit-lab-');
   const days = done && l.resultTime ? Math.round((new Date(l.resultTime).getTime() - new Date(l.orderedAt).getTime()) / 86_400_000) : null;
+  // Approved by a lab on Vyasa: the lab's own report, which only the lab can correct.
+  const fromLab = !!l.releasedAt;
+  const inLab = !done && (l.status === 'collected' || l.status === 'processing');
+  const showToast = useAppStore(st => st.showToast);
+  const [printing, setPrinting] = useState(false);
+  async function printLabReport() {
+    setPrinting(true);
+    const e = await printReportFrom(() => benchApi.report({ lab: l.id }), 'vyasa');
+    setPrinting(false);
+    if (e) showToast(e, 'error');
+  }
 
   return (
     <div className={cn('rounded-2xl border bg-white overflow-hidden', critical ? 'border-red-300' : bad ? 'border-amber-200' : 'border-slate-200')}>
@@ -198,7 +210,7 @@ function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
               )}
               <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full',
                 !done ? 'bg-amber-50 text-amber-800' : critical ? 'bg-red-100 text-red-700' : bad ? 'bg-amber-100 text-amber-800' : hasValues ? 'bg-emerald-50 text-emerald-700' : 'bg-teal-50 text-teal-700')}>
-                {!done ? 'Awaiting result' : critical ? 'Critical' : bad ? 'Abnormal' : hasValues ? 'Normal' : 'Report attached'}
+                {!done ? (l.status === 'processing' ? 'In the lab' : l.status === 'collected' ? 'Sample collected' : 'Awaiting result') : critical ? 'Critical' : bad ? 'Abnormal' : hasValues ? 'Normal' : 'Report attached'}
               </span>
             </div>
           </div>
@@ -241,15 +253,21 @@ function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
           {l.notes?.trim() && <p className="text-sm text-slate-700 whitespace-pre-line"><span className="font-semibold text-slate-500">Comment: </span>{l.notes}</p>}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <span className="text-[11px] text-slate-500">Ordered {safeDate(l.orderedAt)}</span>
+            <span className="text-[11px] text-slate-500">Ordered {safeDate(l.orderedAt)}{fromLab && l.reportNo ? ` · Lab report ${l.reportNo}` : ''}</span>
             <div className="flex flex-wrap gap-2">
+              {fromLab && (
+                <button type="button" onClick={printLabReport} disabled={printing}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 px-3 py-1.5 rounded-lg">
+                  {printing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />} Lab report
+                </button>
+              )}
               {(l.hasReport || l.reportDataUrl) && (
                 <button type="button" onClick={onView} disabled={loading}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 px-3 py-1.5 rounded-lg">
                   {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />} View report
                 </button>
               )}
-              {!readOnly && (
+              {!readOnly && !fromLab && !inLab && (
                 <button type="button" onClick={onEdit}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 px-3 py-1.5 rounded-lg">
                   {done ? 'Edit result' : 'Enter result'}

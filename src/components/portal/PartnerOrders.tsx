@@ -6,9 +6,7 @@ import { shrinkImage } from '@/lib/image';
 import { FULFIL_LABEL, medicineLine, ordersApi, type OrderStatus, type PartnerOrder } from '@/lib/portal';
 import { IssuedPrescription } from './PatientActivity';
 import { mapsLink } from '@/lib/maps';
-import { templateFor } from '@/lib/labs';
-import type { LabParam } from '@/types';
-import { LabValuesEntry } from './LabValuesEntry';
+import { PartnerLabWork } from '@/components/lab/PartnerLabWork';
 
 /** What a delivery person / sample collector needs — and nothing more from the patient's records. */
 function deliveryMessage(o: PartnerOrder): string {
@@ -41,7 +39,7 @@ const PARTNER_STATUS: Record<OrderStatus, [string, string]> = {
   confirmed: ['Confirmed — go ahead', 'bg-teal-100 text-teal-900'],
   ready: ['Ready for pickup', 'bg-emerald-50 text-emerald-700'],
   out_for_delivery: ['Out for delivery', 'bg-emerald-50 text-emerald-700'],
-  sample_collected: ['Sample collected — upload the report', 'bg-violet-100 text-violet-800'],
+  sample_collected: ['Sample collected — enter the results', 'bg-violet-100 text-violet-800'],
   completed: ['Completed', 'bg-slate-100 text-slate-600'],
   declined: ['You declined', 'bg-slate-100 text-slate-500'],
   cancelled: ['Cancelled by the patient', 'bg-slate-100 text-slate-500'],
@@ -118,8 +116,6 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
   const comparing = (o.groupSize ?? 1) > 1;
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
-  // A lab's typed values (optional), one row per test — or per parameter for panels like CBC.
-  const [values, setValues] = useState<LabParam[]>(() => (lab ? o.items.flatMap(i => templateFor(i.name ?? '') ?? [{ name: i.name ?? '', value: '', unit: '', ref: '' }]).filter(v => v.name) : []));
   const [showRx, setShowRx] = useState(false);
   const [picking, setPicking] = useState(false);
   const [pick, setPick] = useState<Record<number, { itemId: string; qty: string }>>({});
@@ -183,8 +179,7 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
         const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error('Could not read the file')); r.readAsDataURL(file);
       });
     }
-    const typed = values.filter(v => v.name.trim() && v.value.trim());
-    await run('report', () => ordersApi.uploadReport(o.id, dataUrl, file.name, typed));
+    await run('report', () => ordersApi.uploadReport(o.id, dataUrl, file.name));
   }
 
   return (
@@ -373,17 +368,17 @@ function OrderCard({ o, onChange, highlight, stock, onStockChanged }: {
             {busy === 'step' && <Loader2 className="w-4 h-4 animate-spin" />} Sample collected
           </button>
         )}
-        {lab && (o.status === 'confirmed' || o.status === 'sample_collected') && (
-          <div className="basis-full"><LabValuesEntry values={values} onChange={setValues} /></div>
-        )}
-        {lab && (o.status === 'confirmed' || o.status === 'sample_collected') && (
-          <label className={cn('btn-primary btn-sm cursor-pointer', busy && 'opacity-60 pointer-events-none')}>
-            {busy === 'report' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Upload report
+        {lab && o.status === 'confirmed' && (
+          <label className={cn('btn-secondary btn-sm cursor-pointer', busy && 'opacity-60 pointer-events-none')}>
+            {busy === 'report' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Upload a ready report
             <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" className="hidden"
               onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void upload(f); }} />
           </label>
         )}
-        {o.hasReport && <span className="text-xs font-semibold text-emerald-700 self-center">✓ Report sent to the patient and their doctor</span>}
+        {lab && (o.status === 'sample_collected' || o.releasedAt) && (
+          <PartnerLabWork o={o} onChange={onChange} onUpload={f => void upload(f)} busyUpload={busy === 'report'} />
+        )}
+        {o.hasReport && !o.releasedAt && <span className="text-xs font-semibold text-emerald-700 self-center">✓ Report sent to the patient and their doctor</span>}
       </div>
 
       {showRx && o.rx && (

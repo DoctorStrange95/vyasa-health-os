@@ -180,6 +180,11 @@ export interface LabOrder {
   notes?: string;           // doctor's comment / interpretation
   labName?: string;         // lab or diagnostic centre
   reportDate?: string;      // YYYY-MM-DD on the report
+  /** Approved by a lab on Vyasa: it has a printed report (see lib/labBench). */
+  releasedAt?: string;
+  reportNo?: string;
+  sampleId?: string;
+  collectedAt?: string;
 }
 
 export interface LabParam {

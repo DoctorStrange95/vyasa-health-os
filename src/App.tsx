@@ -233,6 +233,19 @@ function RoleIndex() {
   return <Navigate to="/app/dashboard" replace />;
 }
 
+// A lab tech works from the lab's work list: no patient list, no patient pages,
+// no consultations or bills. Anything else under /app opens the work list.
+// (The server refuses those records to lab techs too.)
+const LABTECH_PAGES = ['/app/labtech', '/app/results', '/app/clinic-partners', '/app/profile', '/app/feedback', '/app/invite', '/app/alerts'];
+function LabtechScope({ children }: { children: React.ReactNode }) {
+  const role = useAuthStore(s => s.user?.role);
+  const { pathname } = useLocation();
+  if (role === 'labtech' && pathname !== '/app' && pathname !== '/app/' && !LABTECH_PAGES.some(p => pathname === p || pathname.startsWith(`${p}/`))) {
+    return <Navigate to="/app/labtech" replace />;
+  }
+  return <>{children}</>;
+}
+
 // Block receptionist from doctor-only pages
 function DoctorOnly({ children }: { children: React.ReactNode }) {
   const { user } = useAuthStore();
@@ -342,7 +355,7 @@ export default function App() {
             <Route path="campaigns/:id" element={<Suspense fallback={<Spinner />}><CrmCampaign /></Suspense>} />
           </Route>
 
-          <Route path="/app" element={<StaffOnly><RequireAuth><AppLayout /></RequireAuth></StaffOnly>}>
+          <Route path="/app" element={<StaffOnly><RequireAuth><LabtechScope><AppLayout /></LabtechScope></RequireAuth></StaffOnly>}>
             {/* Role-aware home redirect */}
             <Route index element={<RoleIndex />} />
 

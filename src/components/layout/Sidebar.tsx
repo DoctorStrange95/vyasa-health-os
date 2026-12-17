@@ -209,7 +209,7 @@ function navGroupsFor(role: Role): NavGroup[] {
     case 'receptionist':    return RECEPTIONIST_GROUPS;
     case 'superadmin':      return SUPERADMIN_GROUPS;
     case 'pharmacist':      return [{ label: 'Main', items: [{ icon: Pill, label: 'Prescriptions', to: '/app/pharmacy' }, { icon: Package, label: 'Clinic Pharmacy', to: '/app/clinic-partners' }] }];
-    case 'labtech':         return [{ label: 'Main', items: [{ icon: TestTube, label: 'Tests to do', to: '/app/labtech' }, { icon: FlaskConical, label: 'Clinic Lab', to: '/app/clinic-partners' }] }];
+    case 'labtech':         return [{ label: 'Main', items: [{ icon: TestTube, label: 'Lab work list', to: '/app/labtech' }, { icon: FlaskConical, label: 'Clinic Lab', to: '/app/clinic-partners' }] }];
     case 'billing':         return [{ label: 'Main', items: [{ icon: DollarSign, label: 'Billing', to: '/app/billing' }, { icon: Users, label: 'Patients', to: '/app/patients' }] }];
     case 'admin':           return [{ label: 'Main', items: [{ icon: Users, label: 'Staff', to: '/app/staff' }, { icon: BedDouble, label: 'Beds & Wards', to: '/app/beds' }, { icon: BarChart3, label: 'Analytics', to: '/app/analytics' }] }];
     default:                return [];

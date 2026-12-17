@@ -143,6 +143,8 @@ export interface PrescriptionIssuer { pad: Record<string, unknown>; eSignUrl: st
 export interface RecordLab {
   id: string; profileId: string | null; testName: string; orderedAt: string; status: string; result: string; unit: string; refRange: string;
   params: { name: string; value: string; unit?: string; ref?: string }[] | null; resultTime: string | null; labName: string; hasReport: boolean;
+  /** Approved by a lab on Vyasa: its printed report opens from /lab-bench/report. */
+  labReport?: boolean;
 }
 export interface RecordDischarge { id: string; profileId: string | null; admitDate: string; dischargeDate: string; finalDiagnosis: string; doc: import('@/lib/dischargeDoc').DischargeDoc }
 export interface PortalRecords { issuers?: Record<string, PrescriptionIssuer>; visits: RecordVisit[]; labs: RecordLab[]; discharges?: RecordDischarge[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string; name?: string }[] }
@@ -275,6 +277,11 @@ export interface PartnerOrder {
   rx?: { visit: RecordVisit; issuer: PrescriptionIssuer | null } | null;
   /** Pharmacy's view: what was taken from stock for this order. */
   picked?: { itemId: string; name: string; qty: number; batches: { batchNo: string; qty: number }[] }[] | null;
+  /** A lab's report made on Vyasa: when the lab approved it, and its number. */
+  releasedAt?: string | null; reportNo?: string;
+  /** Lab's view: the sample, when work started, and the values entered so far (kept with the lab until approved). */
+  sampleId?: string; collectedAt?: string | null; processingAt?: string | null;
+  labValues?: { testName: string; values: { name: string; value: string; unit: string; ref: string; flag?: '' | 'H' | 'L' }[]; notes: string }[];
 }
 export interface NearbyPartner {
   id: number; name: string; phone: string; address: string; city: string; hours: string; homeService: boolean; km: number | null;
@@ -376,6 +383,12 @@ export const ordersApi = {
   respond: (id: string, b: { action: 'quote' | 'decline' | 'accept'; total?: number; note?: string; slot?: string; available?: boolean[] }) =>
     api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/respond`, b),
   setStatus: (id: string, status: OrderStatus) => api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/status`, { status }),
+  /** The lab's results: kept with the lab until approved. */
+  startProcessing: (id: string) => api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/processing`, {}),
+  saveValues: (id: string, tests: NonNullable<PartnerOrder['labValues']>, saveFormat: boolean) =>
+    api.put<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/values`, { tests, saveFormat }),
+  /** Approve: the report goes to the patient (and into the clinic record). */
+  release: (id: string) => api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/release`, {}),
   uploadReport: (id: string, dataUrl: string, fileName: string, values?: { name: string; value: string; unit?: string; ref?: string }[]) =>
     api.post<PartnerOrder>(`/portal/partner/orders/${encodeURIComponent(id)}/report`, { dataUrl, fileName, values: values ?? [] }),
 };

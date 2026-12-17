@@ -41,16 +41,13 @@ export default function NurseMARPage() {
     });
   }, []);
 
-  const isIpd = (p: Patient) => p.status === 'IPD' || p.status === 'Critical';
-  const inPosting = (p: Patient) => {
-    if (posting === 'OPD') return p.status === 'OPD';
-    if (posting === 'IPD') return isIpd(p);
-    return true;
-  };
+  // Medicines are given on the ward: only admitted patients (IPD or critical)
+  // have a medication chart. OPD patients take their prescription home.
+  const isAdmitted = (p: Patient) => p.status === 'IPD' || p.status === 'Critical';
   // Nurses assigned to particular clinics see those clinics' patients.
   const myClinicIds = usePadStore(s => s.org?.myClinicIds ?? NO_IDS);
   const inMyClinics = (p: Patient) => !myClinicIds.length || !p.clinicId || myClinicIds.includes(p.clinicId);
-  const mine = patients.filter(p => inPosting(p) && inMyClinics(p));
+  const mine = posting === 'OPD' ? [] : patients.filter(p => isAdmitted(p) && inMyClinics(p));
 
   /** Today's records for one medicine of one patient, newest first. */
   const dosesToday = (p: Patient, med: { id: string; drug: string }) => {
@@ -89,13 +86,15 @@ export default function NurseMARPage() {
         <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
           <ClipboardList className="w-6 h-6 text-teal-600" /> Medication MAR
         </h1>
-        <p className="text-sm text-slate-500 mt-0.5">Tap a medicine to record it as administered</p>
+        <p className="text-sm text-slate-500 mt-0.5">Admitted patients only · tap a medicine to record it as given</p>
       </div>
 
       {withMeds.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-14 text-center">
           <Pill className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-          <p className="text-sm text-slate-400">No active medications for your patients</p>
+          <p className="text-sm text-slate-400">{posting === 'OPD'
+            ? 'You are posted in OPD. The medication chart is for admitted patients only.'
+            : 'No admitted patient has active medicines right now.'}</p>
         </div>
       ) : (
         <div className="space-y-4">

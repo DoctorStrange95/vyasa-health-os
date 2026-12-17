@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, FileText, FlaskConical, Loader2 } from 'lucide-react';
+import { ChevronRight, FileText, FlaskConical, Loader2, Printer } from 'lucide-react';
+import { benchApi, printReportFrom } from '@/lib/labBench';
 import { bookingApi, type OrderKind, type PatientProfile, type PortalRecords, type RecordVisit } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { IssuedPrescription } from './PatientActivity';
@@ -97,6 +98,11 @@ export function ReportList({ data, profileId }: { data: PortalRecords; profileId
                 <div className="text-xs text-slate-700 mt-1 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-0.5">
                   {l.params.filter(p => p.value).map(p => <div key={p.name}><span className="text-slate-500">{p.name}:</span> <b>{p.value}</b> {p.unit}</div>)}
                 </div>
+              )}
+              {l.labReport && (
+                <button type="button" className="btn-secondary btn-sm mt-1.5" onClick={() => {
+                  void printReportFrom(() => benchApi.report({ lab: l.id }), 'vyasa').then(e => { if (e) window.alert(e); });
+                }}><Printer className="w-3.5 h-3.5" /> Lab report</button>
               )}
               {l.hasReport && <button type="button" className="btn-secondary btn-sm mt-1.5" onClick={() => openReport(l.id)}><FileText className="w-3.5 h-3.5" /> Open report</button>}
             </div>

@@ -787,7 +787,7 @@ export const useAppStore = create<AppState>()(
     const who = (await import('@/store/useAuthStore')).useAuthStore.getState().user?.id ?? '';
     const stamp = await api.get<{ stamp: string }>('/sync/stamp').then(r => `${who}:${r.stamp}`).catch(() => '');
     if (!opts?.force && stamp && stamp === lastStamp && get().outbox.length === 0) {
-      void get().loadClinicMAR();
+      if ((await import('@/store/useAuthStore')).useAuthStore.getState().user?.role !== 'labtech') void get().loadClinicMAR();
       return;
     }
 
@@ -805,6 +805,24 @@ export const useAppStore = create<AppState>()(
     // Flush anything that previously failed to reach the server before pulling,
     // so the pull below reflects those records too.
     await get().flushOutbox();
+
+    // A lab tech works from the lab's work list. This device keeps only who the
+    // patients with tests are and their test orders — never consultations,
+    // prescriptions, nursing or bills (the server refuses those to lab staff),
+    // and anything an earlier session left on this device is cleared.
+    if (who && (await import('@/store/useAuthStore')).useAuthStore.getState().user?.role === 'labtech') {
+      const [pts, labs] = await Promise.allSettled([api.get<Patient[]>('/patients'), api.get<LabOrder[]>('/labs/clinic')]);
+      const labMap: Record<string, LabOrder[]> = {};
+      if (labs.status === 'fulfilled') for (const l of labs.value) if (l.patientId) (labMap[l.patientId] ??= []).push(l);
+      set({
+        patients: pts.status === 'fulfilled' ? pts.value : [],
+        labOrders: labs.status === 'fulfilled' ? labMap : get().labOrders,
+        visits: {}, voidedVisits: {}, prescriptions: {}, vitals: {}, nursingNotes: {}, marEntries: {}, nursingPhotos: {},
+        appointments: [], bills: [], queue: [], beds: [], recoverable: [],
+      });
+      lastStamp = pts.status === 'fulfilled' && labs.status === 'fulfilled' ? stamp : '';
+      return;
+    }
 
     // Fetch each independently so one failure doesn't wipe everything
     const [patientsResult, visitsResult, appointmentsResult, prescriptionsResult, labsResult, staffResult] = await Promise.allSettled([

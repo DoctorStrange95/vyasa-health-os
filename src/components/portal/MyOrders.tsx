@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BadgeCheck, FlaskConical, Loader2, Package, Phone, Scale, UserRound } from 'lucide-react';
+import { BadgeCheck, FlaskConical, Loader2, Package, Phone, Printer, Scale, UserRound } from 'lucide-react';
+import { benchApi, printReportFrom } from '@/lib/labBench';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
 import {
@@ -216,7 +217,12 @@ export function MyOrders() {
               {busy === o.id + 'confirm' && <Loader2 className="w-4 h-4 animate-spin" />} Confirm ₹{o.quoteTotal}
             </button>
           )}
-          {o.hasReport && (
+          {o.kind === 'lab' && o.releasedAt && (
+            <button type="button" className="btn-primary btn-sm" onClick={() => {
+              void printReportFrom(() => benchApi.report({ order: o.id }), 'vyasa').then(e => { if (e) window.alert(e); });
+            }}><Printer className="w-4 h-4" /> Lab report</button>
+          )}
+          {o.hasReport && !o.releasedAt && (
             <button type="button" className="btn-primary btn-sm" disabled={!!busy} onClick={() => act(o, 'report')}>
               {busy === o.id + 'report' && <Loader2 className="w-4 h-4 animate-spin" />} Open report
             </button>
