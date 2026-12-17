@@ -74,7 +74,7 @@ export default function ReadingsPage() {
         <Link to="/patient" className="inline-flex items-center gap-1 text-sm font-semibold text-teal-700"><ArrowLeft className="w-4 h-4" /> Home</Link>
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900">Health readings</h1>
-          <p className="text-sm text-slate-600">BP, sugar, weight and oxygen — over time, for {active ? first(active.name) : 'you'}.</p>
+          <p className="text-sm text-slate-600">BP, sugar, weight and oxygen over time for {active ? first(active.name) : 'you'} — from home and from your clinic visits.</p>
         </div>
 
         {(profiles?.length ?? 0) > 1 && (
