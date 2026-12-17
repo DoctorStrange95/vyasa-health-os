@@ -56,7 +56,7 @@ export default function PatientRecordsPage() {
   const count = (t: Tab) => {
     if (!data || !member) return null;
     if (t === 'consultations') return data.visits.filter(v => v.profileId === member.id).length;
-    if (t === 'reports') return data.labs.filter(l => l.profileId === member.id).length;
+    if (t === 'reports') return data.labs.filter(l => l.profileId === member.id).length + (data.documents ?? []).filter(d => d.profileId === member.id).length;
     return null;
   };
   const mrns = data && member ? data.clinics.filter(c => c.profileId === member.id) : [];

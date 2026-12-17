@@ -2,7 +2,7 @@ import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { useClinicLocations } from '@/lib/useClinicLocations';
 import { buildExamSummary, hasBodyExam } from '@/lib/examModel';
 import { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Activity, Pill, FlaskConical, MessageSquare, ClipboardList, FileText, Info, Send, Plus, AlertTriangle, Printer, History, Syringe, Scissors, Camera, Skull, Calendar, MoreVertical, Trash2, Receipt } from 'lucide-react';
+import { ArrowLeft, Activity, Pill, FlaskConical, MessageSquare, ClipboardList, FileText, Info, Send, Plus, AlertTriangle, Printer, History, Syringe, Scissors, Camera, Skull, Calendar, MoreVertical, Trash2, Receipt, FolderOpen } from 'lucide-react';
 import { useAppStore, uid, nowIso } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { api, isApiEnabled } from '@/lib/api';
@@ -19,6 +19,7 @@ import { Modal } from '@/components/ui/Modal';
 import { cn, formatDateTime, tempUnit } from '@/lib/utils';
 import type { AppointmentEntry, AttachmentEntry, LabOrder, VisitRecord, Vitals } from '@/types';
 import { AttachmentThumb } from '@/components/patient/AttachmentThumb';
+import { PatientDocuments } from '@/components/patient/PatientDocuments';
 import { isAuthor } from '@/lib/visitEdit';
 import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
@@ -37,7 +38,7 @@ import { draftToVitals, emptyVitals, type VitalsDraft } from '@/lib/vitals';
 import { VitalsTable } from '@/components/vitals/VitalsTable';
 import { bareDoctorName } from '@/lib/portal';
 
-type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'notes' | 'chat' | 'history' | 'appointments' | 'docs';
+type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'files' | 'notes' | 'chat' | 'history' | 'appointments' | 'docs';
 
 export default function PatientDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -213,6 +214,7 @@ export default function PatientDetailPage() {
     { id: 'vitals', label: 'Vitals', icon: Activity },
     { id: 'prescriptions', label: 'Rx', icon: Pill },
     { id: 'labs', label: 'Labs', icon: FlaskConical },
+    { id: 'files', label: 'Documents', icon: FolderOpen },
     { id: 'appointments', label: 'Appointments', icon: Calendar },
     { id: 'docs', label: 'Bills & discharge', icon: Receipt },
     { id: 'notes', label: 'Notes', icon: ClipboardList, ipdOnly: true },
@@ -418,6 +420,7 @@ export default function PatientDetailPage() {
       </div>}
       {shownTab === 'labs' && <div className="card p-4 mb-4"><LabChart patientId={id!} /></div>}
       {shownTab === 'labs' && <LabsPanel labs={ptLabs as LabOrder[]} patientId={id!} doctorName={user?.name || ''} readOnly={isNurse} />}
+      {shownTab === 'files' && <PatientDocuments patientId={id!} />}
       {shownTab === 'appointments' && (
         <AppointmentsTab
           appointments={appointments.filter(a => a.patientId === id)}

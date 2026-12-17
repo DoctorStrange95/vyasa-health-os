@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, FileText, FlaskConical, Loader2, Printer } from 'lucide-react';
 import { benchApi, printReportFrom } from '@/lib/labBench';
+import { api } from '@/lib/api';
 import { bookingApi, type OrderKind, type PatientProfile, type PortalRecords, type RecordVisit } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { IssuedPrescription } from './PatientActivity';
@@ -67,6 +68,37 @@ export function ConsultationList({ data, profiles, profileId }: { data: PortalRe
 }
 
 /** Lab results and uploaded reports. */
+const DOC_LABEL: Record<string, string> = { lab: 'Lab report', scan: 'X-ray / scan', prescription: 'Prescription', discharge: 'Discharge papers', photo: 'Photo', other: 'Document' };
+
+/** Reports, scans and papers the doctor added to this person's record. */
+function DoctorDocuments({ data, profileId }: { data: PortalRecords; profileId: string | null }) {
+  const docs = (data.documents ?? []).filter(d => !profileId || d.profileId === profileId);
+  if (!docs.length) return null;
+  function open(id: string) {
+    const w = window.open('', '_blank');
+    api.get<{ url: string }>(`/portal/records/documents/${encodeURIComponent(id)}/link`)
+      .then(r => { if (w) w.location.href = r.url; else window.location.href = r.url; })
+      .catch(e => { w?.close(); window.alert(e instanceof Error ? e.message : 'Could not open the document'); });
+  }
+  return (
+    <div className="space-y-2">
+      <h4 className="text-sm font-bold text-slate-800">From your doctor</h4>
+      <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+        {docs.map(d => (
+          <li key={d.id} className="flex items-center gap-3 px-3 py-2.5">
+            <FileText className="w-5 h-5 text-teal-600 flex-none" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold text-slate-900 truncate">{d.title}</div>
+              <div className="text-xs text-slate-500">{DOC_LABEL[d.kind] ?? 'Document'}{d.docDate ? ` · ${dayLabel(d.docDate)}` : ` · ${dayLabel(d.uploadedAt)}`}{d.uploadedBy ? ` · ${d.uploadedBy}` : ''}</div>
+            </div>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => open(d.id)}>Open</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ReportList({ data, profileId }: { data: PortalRecords; profileId: string | null }) {
   const labs = data.labs.filter(l => !profileId || l.profileId === profileId);
   async function openReport(id: string) {
@@ -76,9 +108,16 @@ export function ReportList({ data, profileId }: { data: PortalRecords; profileId
       window.open(URL.createObjectURL(blob), '_blank');
     } catch (e) { window.alert(e instanceof Error ? e.message : 'Could not open the report'); }
   }
-  if (!labs.length) return <p className="text-sm text-slate-500 py-3">No reports yet. Results from your doctor's clinic and from labs you book through Vyasa appear here.</p>;
+  const hasDocs = (data.documents ?? []).some(d => !profileId || d.profileId === profileId);
+  if (!labs.length) return (
+    <div className="space-y-3">
+      <DoctorDocuments data={data} profileId={profileId} />
+      {!hasDocs && <p className="text-sm text-slate-500 py-3">No reports yet. Results from your doctor's clinic and from labs you book through Vyasa appear here.</p>}
+    </div>
+  );
   return (
     <div className="space-y-3">
+    <DoctorDocuments data={data} profileId={profileId} />
     <LabValuesTable labs={labs} />
     <div className="divide-y divide-slate-100">
       {labs.map(l => {

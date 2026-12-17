@@ -147,7 +147,9 @@ export interface RecordLab {
   labReport?: boolean;
 }
 export interface RecordDischarge { id: string; profileId: string | null; admitDate: string; dischargeDate: string; finalDiagnosis: string; doc: import('@/lib/dischargeDoc').DischargeDoc }
-export interface PortalRecords { issuers?: Record<string, PrescriptionIssuer>; visits: RecordVisit[]; labs: RecordLab[]; discharges?: RecordDischarge[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string; name?: string }[] }
+/** A report, scan or paper the doctor added to the record and shared with the patient. */
+export interface RecordDocument { id: string; profileId: string | null; title: string; kind: string; mime: string; docDate: string; uploadedAt: string; uploadedBy: string }
+export interface PortalRecords { issuers?: Record<string, PrescriptionIssuer>; visits: RecordVisit[]; labs: RecordLab[]; discharges?: RecordDischarge[]; documents?: RecordDocument[]; clinics: { patientId: string; profileId: string | null; mrn: string; clinicName: string; name?: string }[] }
 
 // Public doctor directory (same data as vyasaa.com/doctors)
 export interface DirectoryDoctor {

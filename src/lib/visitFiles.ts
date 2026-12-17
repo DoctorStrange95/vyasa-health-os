@@ -41,3 +41,30 @@ export async function visitFileLink(patientId: string, fileId: string): Promise<
   links.set(fileId, { url: r.url, at: Date.now() });
   return r.url;
 }
+
+// ─── Documents on a patient's record ─────────────────────────────────────────
+
+export type DocKind = 'lab' | 'scan' | 'prescription' | 'discharge' | 'photo' | 'other';
+export const DOC_KIND_LABEL: Record<DocKind, string> = {
+  lab: 'Lab report', scan: 'X-ray / scan', prescription: 'Prescription', discharge: 'Discharge papers', photo: 'Photo', other: 'Other',
+};
+export interface PatientDocument {
+  id: string; title: string; fileName: string; mime: string; size: number; kind: DocKind; docDate: string;
+  forPatient: boolean; visitId: string | null; uploadedAt: string; uploadedBy: string; canDelete?: boolean;
+}
+
+const docsPath = (patientId: string) => `/patients/${encodeURIComponent(patientId)}/documents`;
+export const docsApi = {
+  list: (patientId: string) => api.get<PatientDocument[]>(docsPath(patientId)),
+  /** Upload one file to the record (photos are shrunk first). */
+  async upload(patientId: string, file: File, meta: { title: string; kind: DocKind; docDate: string; forPatient: boolean }) {
+    const isImage = file.type.startsWith('image/');
+    if (!isImage && file.type !== 'application/pdf') throw new Error('Choose a photo or a PDF');
+    if (!isImage && file.size > MAX_PDF) throw new Error(`${file.name} is too large — keep PDFs under 8 MB`);
+    const dataUrl = isImage ? await shrinkImage(file, 2200, 0.88) : await readDataUrl(file);
+    return api.post<PatientDocument>(docsPath(patientId), { file: dataUrl, fileName: file.name, ...meta });
+  },
+  update: (patientId: string, id: string, patch: Partial<Pick<PatientDocument, 'title' | 'kind' | 'forPatient'>>) =>
+    api.patch<PatientDocument>(`${docsPath(patientId)}/${encodeURIComponent(id)}`, patch),
+  remove: (patientId: string, id: string) => api.del<{ ok: true }>(`${docsPath(patientId)}/${encodeURIComponent(id)}`),
+};
