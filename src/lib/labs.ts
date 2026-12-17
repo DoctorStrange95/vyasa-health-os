@@ -20,6 +20,14 @@ const PANELS: { match: RegExp; params: Tpl[] }[] = [
     ['Urea', 'mg/dL', '15–45'], ['Creatinine', 'mg/dL', '0.6–1.2'], ['Uric acid', 'mg/dL', '3.5–7.2'],
     ['Sodium', 'mmol/L', '135–145'], ['Potassium', 'mmol/L', '3.5–5.1'], ['Chloride', 'mmol/L', '98–107'],
   ] },
+  { match: /electrolyte/i, params: [
+    ['Sodium', 'mmol/L', '135–145'], ['Potassium', 'mmol/L', '3.5–5.1'], ['Chloride', 'mmol/L', '98–107'],
+  ] },
+  { match: /\babg\b|arterial blood gas/i, params: [
+    ['pH', '', '7.35–7.45'], ['pCO₂', 'mmHg', '35–45'], ['pO₂', 'mmHg', '80–100'], ['HCO₃', 'mmol/L', '22–26'],
+    ['Base excess', 'mmol/L', '-2–2'], ['Lactate', 'mmol/L', '0.5–2'],
+  ] },
+  { match: /\bpt\b.*inr|prothrombin|\binr\b/i, params: [['PT', 'sec', '11–13.5'], ['INR', '', '0.8–1.2']] },
   { match: /lipid/i, params: [
     ['Total cholesterol', 'mg/dL', '<200'], ['Triglycerides', 'mg/dL', '<150'], ['HDL', 'mg/dL', '>40'],
     ['LDL', 'mg/dL', '<100'], ['VLDL', 'mg/dL', '<30'],
@@ -42,6 +50,15 @@ const PANELS: { match: RegExp; params: Tpl[] }[] = [
 export function templateFor(testName: string): LabParam[] | null {
   const p = PANELS.find(x => x.match.test(testName));
   return p ? p.params.map(([name, unit, ref]) => ({ name, value: '', unit, ref })) : null;
+}
+
+// Tests that are panels of several values (a CBC is Hb, TLC, platelets…, not one number).
+// A single test that only shares words with a panel (RBS, T3) stays a single value.
+const PANEL_NAMES = [/\bcbc\b|complete blood|ha?emogram/i, /\blft\b|liver function/i, /\b(rft|kft)\b|renal function|kidney function/i,
+  /lipid/i, /thyroid (profile|function)|\btft\b/i, /urine\s*(r\/?m|routine)/i, /electrolyte/i, /\babg\b|arterial blood gas/i, /\bpt\b.*inr|prothrombin/i];
+/** The values a panel test is made of, or null for a test that is one value. */
+export function panelParts(testName: string): LabParam[] | null {
+  return PANEL_NAMES.some(r => r.test(testName)) ? templateFor(testName) : null;
 }
 
 export const COMMON_TESTS = ['CBC', 'LFT', 'KFT', 'Blood Sugar (F/PP)', 'HbA1c', 'Lipid Profile', 'Thyroid (T3/T4/TSH)',

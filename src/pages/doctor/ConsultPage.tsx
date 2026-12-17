@@ -29,7 +29,6 @@ import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
 import { RxStartFrom, RxAlsoTaking, fromRunning, type PickedDrug } from '@/components/prescription/OpdMedicines';
 import { drugKey, medLabel, rxFromRow, takingNow, type RoundAct } from '@/lib/rxCourse';
 import { RoundMedicines, roundOrders, roundChangeLines } from '@/components/ipd/RoundMedicines';
-import { SinceLastRound } from '@/components/ipd/SinceLastRound';
 
 // Ward round one-tap shortcuts: they write the same text a doctor would type.
 const ROUND_TESTS = ['CBC', 'CRP', 'KFT', 'LFT', 'Electrolytes', 'RBS', 'Blood culture', 'Urine routine', 'Chest X-ray', 'ABG', 'ECG', 'PT/INR'];
@@ -1501,7 +1500,6 @@ export default function ConsultPage() {
           </details>
         )}
         <Section id="s-vitals" title="Vitals" icon={Activity} filled={filled.vitals}>
-          {isIPD && <SinceLastRound vitals={vitals[patient.id] ?? []} since={earlierVisits[0]?.date} />}
           <div className="pt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             {([
               { key: 'bp',     label: 'BP',      placeholder: '120/80', unit: 'mmHg' },

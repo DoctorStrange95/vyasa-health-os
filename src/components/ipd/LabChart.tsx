@@ -4,9 +4,9 @@ import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { LabOrder } from '@/types';
-import { flagOf } from '@/lib/labs';
+import { flagOf, panelParts } from '@/lib/labs';
 
-const COMMON = ['Hb', 'TLC', 'Platelets', 'RBS', 'Urea', 'Creatinine', 'Na', 'K', 'CRP', 'SGPT', 'Bilirubin'];
+const COMMON = ['CBC', 'KFT', 'LFT', 'Electrolytes', 'Hb', 'TLC', 'Platelets', 'RBS', 'Urea', 'Creatinine', 'Na', 'K', 'CRP', 'SGPT', 'Bilirubin'];
 // Doctors and nurses type bedside values. The lab works in its own work list;
 // its results arrive here when it approves them, and only the lab corrects them.
 const EDITORS = ['doctor', 'clinic_admin', 'nurse'];
@@ -41,17 +41,27 @@ export function LabChart({ patientId }: { patientId: string }) {
   const dates = allDays ? everyDate : everyDate.slice(-10);
   const rows = useMemo(() => {
     const out = new Map<string, Row>();
+    const addParts = (test: string, parts: { name: string; unit?: string; ref?: string }[]) =>
+      parts.forEach(p => { const key = `${test}›${p.name}`.toLowerCase(); if (!out.has(key)) out.set(key, { key, test, param: p.name, unit: p.unit, ref: p.ref }); });
     for (const l of [...labs].sort((a, b) => a.orderedAt.localeCompare(b.orderedAt))) {
-      if (l.params?.length) l.params.forEach(p => out.set(`${l.testName}›${p.name}`.toLowerCase(), { key: `${l.testName}›${p.name}`.toLowerCase(), test: l.testName, param: p.name, unit: p.unit, ref: p.ref }));
-      else out.set(l.testName.toLowerCase(), { key: l.testName.toLowerCase(), test: l.testName, unit: l.unit || out.get(l.testName.toLowerCase())?.unit, ref: l.refRange || out.get(l.testName.toLowerCase())?.ref });
+      // A panel (CBC, LFT, KFT…) is its values, one row each — never one box for the whole test.
+      const parts = l.params?.length ? l.params : panelParts(l.testName);
+      if (parts?.length) addParts(l.testName, parts);
+      // An older single value typed for a panel stays visible in its own row.
+      if (!l.params?.length && (!parts?.length || l.result?.trim())) out.set(l.testName.toLowerCase(), { key: l.testName.toLowerCase(), test: l.testName, unit: l.unit || out.get(l.testName.toLowerCase())?.unit, ref: l.refRange || out.get(l.testName.toLowerCase())?.ref });
     }
-    for (const t of extra) if (!out.has(t.toLowerCase())) out.set(t.toLowerCase(), { key: t.toLowerCase(), test: t });
+    for (const t of extra) {
+      const parts = panelParts(t);
+      if (parts?.length) addParts(t, parts);
+      else if (!out.has(t.toLowerCase())) out.set(t.toLowerCase(), { key: t.toLowerCase(), test: t });
+    }
     return [...out.values()];
   }, [labs, extra]);
 
   /** The lab order behind a cell: a result that day, else an order waiting for its value. */
   function cellLab(r: Row, d: string): LabOrder | undefined {
-    const same = labs.filter(l => l.testName.toLowerCase() === r.test.toLowerCase() && dayOf(l) === d && (r.param ? !!l.params?.some(p => p.name === r.param) : !l.params?.length));
+    const same = labs.filter(l => l.testName.toLowerCase() === r.test.toLowerCase() && dayOf(l) === d
+      && (r.param ? (l.params?.length ? l.params.some(p => p.name === r.param) : !!panelParts(l.testName)?.some(p => p.name === r.param)) : !l.params?.length));
     return same.find(l => l.status === 'resulted' || l.status === 'critical') ?? same[0];
   }
   function cellValue(r: Row, d: string): string {
@@ -68,8 +78,16 @@ export function LabChart({ patientId }: { patientId: string }) {
     const when = d === today ? new Date().toISOString() : `${d}T09:00:00`;
     const existing = cellLab(r, d);
     if (lockedLab(existing)) return;
-    if (r.param && existing) {
-      saveLabResult(existing, { params: (existing.params ?? []).map(p => (p.name === r.param ? { ...p, value: v } : p)), status: 'resulted', resultTime: existing.resultTime ?? when });
+    if (r.param) {
+      // One value of a panel: the order keeps all its values (empty ones too) and a readable summary.
+      const base = existing?.params?.length ? existing.params : panelParts(r.test) ?? [];
+      const params = base.some(p => p.name === r.param)
+        ? base.map(p => (p.name === r.param ? { ...p, value: v } : p))
+        : [...base, { name: r.param, value: v, unit: r.unit ?? '', ref: r.ref ?? '' }];
+      const result = params.filter(p => p.value?.trim()).map(p => `${p.name} ${p.value}${p.unit ? ` ${p.unit}` : ''}`).join('; ');
+      if (existing) saveLabResult(existing, { params, result, status: 'resulted', resultTime: existing.resultTime ?? when });
+      else if (v) saveLabResult({ id: uid(), patientId, testName: r.test, panel: 'Ward chart', orderedBy: name, orderedAt: when, status: 'ordered', urgency: 'routine' }, { params, result, status: 'resulted', resultTime: when });
+      else return;
     } else if (existing) {
       saveLabResult(existing, { result: v, status: 'resulted', resultTime: existing.resultTime ?? when });
     } else if (v) {
@@ -139,7 +157,7 @@ export function LabChart({ patientId }: { patientId: string }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <input className="input !py-1.5 text-sm !w-44" placeholder="Add a test row" value={newTest} onChange={e => setNewTest(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addRow(newTest); }} aria-label="New test" />
           <button type="button" className="btn-secondary btn-sm" onClick={() => addRow(newTest)}><Plus className="w-3.5 h-3.5" /> Add</button>
-          {COMMON.filter(t => !rows.some(r => !r.param && r.test.toLowerCase() === t.toLowerCase())).map(t => (
+          {COMMON.filter(t => !rows.some(r => r.test.toLowerCase() === t.toLowerCase())).map(t => (
             <button key={t} type="button" className="text-[11px] font-semibold rounded-full border border-slate-200 px-2 py-0.5 text-slate-600 hover:border-teal-300" onClick={() => addRow(t)}>+ {t}</button>
           ))}
         </div>
