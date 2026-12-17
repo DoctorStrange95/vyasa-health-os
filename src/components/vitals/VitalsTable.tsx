@@ -131,7 +131,44 @@ export function VitalsTable({ vitals, patientId }: { vitals: Vitals[]; patientId
       {lines.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-14 text-center text-sm text-slate-400">No vitals recorded yet</div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <>
+        {/* Phones: one card per reading, every value wrapped onto the screen. */}
+        <ul className="sm:hidden space-y-2">
+          {shown.map(l => (
+            <li key={l.key} className={cn('rounded-2xl border border-slate-200 p-3', l.home ? 'bg-teal-50/40' : 'bg-white')}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-sm font-semibold text-slate-800">{formatDateTime(l.time)}</div>
+                  <div className="text-xs text-slate-500">{l.home ? <span className="text-teal-700">🏠 Home</span> : `by ${l.by}`}</div>
+                </div>
+                {canDelete(l) && (
+                  <button type="button" onClick={() => remove(l)} disabled={deleting === l.vid} aria-label={`Delete the reading of ${formatDateTime(l.time)}`}
+                    className="p-1.5 -m-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50">
+                    {deleting === l.vid ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                  </button>
+                )}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {cols.map(c => {
+                  const text = c.show(l);
+                  if (!text) return null;
+                  const f = FLAGS[c.key as string]?.(l) ?? null;
+                  return (
+                    <span key={c.key} className={cn('rounded-lg border px-2 py-1 text-xs', f ? 'border-red-200 bg-red-50 text-red-700' : 'border-slate-200 bg-slate-50 text-slate-700')}>
+                      <span className="text-slate-500">{c.label}</span> <b>{text}</b>{c.unit ? <span className="text-slate-400"> {c.unit}</span> : null}
+                      {f ? <b className="ml-1">{f === 'high' ? '↑' : '↓'}</b> : null}
+                    </span>
+                  );
+                })}
+              </div>
+              {l.notes && <p className="mt-1.5 text-xs text-slate-500">{l.notes}</p>}
+            </li>
+          ))}
+          {lines.length > limit && (
+            <li><button type="button" onClick={() => setLimit(n => n + 50)} className="w-full py-2 text-xs font-semibold text-teal-700">Show older ({lines.length - limit} more)</button></li>
+          )}
+        </ul>
+        <div className="hidden sm:block overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <table className="min-w-full text-sm">
             <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
@@ -182,6 +219,7 @@ export function VitalsTable({ vitals, patientId }: { vitals: Vitals[]; patientId
             </button>
           )}
         </div>
+        </>
       )}
     </div>
   );

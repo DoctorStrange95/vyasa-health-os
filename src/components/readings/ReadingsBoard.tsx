@@ -31,8 +31,11 @@ const startOfDay = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0
 function windowFor(first: number, now: number, days: number): { from: number; to: number } {
   const span = days * DAY;
   const start = startOfDay(first);
-  if (now - start <= span) return { from: start, to: start + span };
-  return { from: now - span, to: now + DAY / 2 };
+  if (now - start > span) return { from: now - span, to: now + DAY / 2 };
+  // A few days of readings: those days and about as many ahead (at least a week),
+  // not a whole empty period that squeezes the readings into one corner.
+  const used = Math.max(now - start, DAY);
+  return { from: start, to: start + Math.min(span, Math.max(7 * DAY, used * 2)) };
 }
 
 /**
