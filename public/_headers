@@ -17,12 +17,17 @@
   Cache-Control: no-cache, no-store, must-revalidate
   Surrogate-Control: no-store
 
-# Hashed assets are immutable — browsers may cache them forever.
-# Cloudflare's own cache must NOT keep them: right after a deploy, an edge
-# location can briefly answer a new file's URL with the app's HTML page (before
-# the file has reached it), and with "immutable" that wrong answer was kept for
-# a year, leaving doctors on a blank screen (useAppStore-*.js, Dec 2026).
-# Pages already serves these files from Cloudflare's network quickly.
+# App files (/assets/*): browsers keep them, but check with Cloudflare before
+# reusing (a tiny "not changed" reply when nothing changed).
+# Never "immutable" / a year: Cloudflare Pages answers a request for a file it
+# does not have (or does not have *yet*, in the seconds around a deploy) with
+# the app's HTML page and status 200 — and these headers apply to that answer
+# too. With a year-long cache, one such wrong answer stayed on the phone and
+# the page crashed on every reload ("'text/html' is not a valid JavaScript MIME
+# type", PatientDetailPage, 17 Dec 2026). Checking each time means a wrong
+# answer is replaced on the next load. The offline copy (service worker) still
+# serves the files instantly.
+# Cloudflare's own cache must not keep them either (same reason; useAppStore-*.js, Dec 2026).
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, no-cache
   Cloudflare-CDN-Cache-Control: no-store
