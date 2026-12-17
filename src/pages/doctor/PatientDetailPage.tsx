@@ -48,6 +48,9 @@ export default function PatientDetailPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>((searchParams.get('tab') as Tab) || 'overview');
+  // An alert's link (…?tab=prescriptions) opens that tab even when this page is already open.
+  const tabParam = searchParams.get('tab') as Tab | null;
+  useEffect(() => { if (tabParam) setTab(tabParam); }, [tabParam, id]);
   const bedOf = useBedLabel();
   const [billNow, setBillNow] = useState(0); // the Bill button: open the bill on this page
   const [chatInput, setChatInput] = useState('');
@@ -718,6 +721,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
               <div className="text-sm font-bold text-slate-900 leading-snug">{visit.diagnosis || '—'}</div>
               {visit.icdCode && <div className="text-xs text-slate-400 mt-1">ICD-10: {visit.icdCode}</div>}
               {visit.secondaryDx && <div className="text-xs text-slate-500 mt-1 pt-1 border-t border-emerald-100">Secondary: {visit.secondaryDx}</div>}
+              {visit.differentials && <div className="text-xs text-indigo-700 mt-1">Differentials: {visit.differentials}</div>}
             </div>
 
             {/* Vitals */}
@@ -743,6 +747,14 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
               </div>
             )}
 
+            {/* Ward round: what changed on the medicine chart */}
+            {(visit.rxChanges?.length ?? 0) > 0 && (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3">
+                <SectionLabel>Changed on this round</SectionLabel>
+                <ul className="text-sm text-slate-700 space-y-0.5">{visit.rxChanges!.map((c: string, i: number) => <li key={i}>{c}</li>)}</ul>
+              </div>
+            )}
+
             {/* Prescription */}
             {visit.drugs?.length > 0 && (
               <div>
@@ -755,7 +767,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="font-semibold text-slate-900 text-sm leading-snug">
-                          {d.form && d.form !== 'Tab' ? `${d.form}. ` : 'Tab. '}{d.drug}
+                          {d.form === '' ? '' : d.form && d.form !== 'Tab' ? `${d.form}. ` : 'Tab. '}{d.drug}
                           {d.dose && <span className="font-normal text-slate-600"> · {d.dose}</span>}
                           {(d as any).strength && <span className="text-xs text-slate-400"> ({(d as any).strength})</span>}
                         </div>
@@ -809,7 +821,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
               <div className="space-y-2">
                 {visit.advice && (
                   <div className="bg-slate-50 rounded-xl px-4 py-3">
-                    <SectionLabel>Advice</SectionLabel>
+                    <SectionLabel>{(visit.rxChanges !== undefined || visit.differentials !== undefined) ? 'Orders for nurses' : 'Advice'}</SectionLabel>
                     <p className="text-sm text-slate-700 leading-relaxed">{visit.advice}</p>
                   </div>
                 )}

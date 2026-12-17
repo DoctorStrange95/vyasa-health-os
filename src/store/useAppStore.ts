@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Patient, Alert, Vitals, Medication, LabOrder, NursingNote, ChatMessage, MAREntry, QueueEntry, Bed, Staff, Bill, VisitRecord, DoctorAvailability, AppointmentEntry, NursingPhoto, BookingSlot } from '@/types';
 import { localDate } from '@/lib/utils';
-import { drugKey, rxFromRow, type ConsultMedicines } from '@/lib/rxCourse';
+import { drugKey, rxFromRow, type ConsultMedicines, type RoundMedicines } from '@/lib/rxCourse';
 
 interface AppState {
   // Data
@@ -48,6 +48,7 @@ interface AppState {
   addPrescription: (rx: Medication) => void;
   /** An OPD consultation's medicines, saved together (see POST /prescriptions/consult). */
   saveConsultMedicines: (c: ConsultMedicines) => void;
+  saveRoundMedicines: (c: RoundMedicines) => void;
   setLabOrders: (patientId: string, labs: LabOrder[]) => void;
   addLabOrder: (lab: LabOrder) => void;
   updateLabResult: (id: string, patientId: string, patch: Partial<Pick<LabOrder, 'result' | 'unit' | 'refRange' | 'critical' | 'resultTime' | 'reportDataUrl' | 'status'>>) => void;
@@ -403,6 +404,38 @@ export const useAppStore = create<AppState>()(
       body: { ...c, patient: patientSnapshot(get, c.patientId) },
     }, res => {
       if (Array.isArray(res)) set(s => ({ prescriptions: { ...s.prescriptions, [c.patientId]: res.map(r => rxFromRow(r as Record<string, unknown>)) } }));
+    });
+  },
+  saveRoundMedicines: (c) => {
+    // The chart changes on screen at once (same rules as the server); the server's list takes over when it answers.
+    const at = c.time;
+    const by = c.prescribedBy;
+    const acts = new Map(c.actions.map(a => [a.id, a]));
+    const added: Medication[] = [];
+    let list = (get().prescriptions[c.patientId] ?? []).map(r => {
+      const a = acts.get(r.id);
+      if (!a || !(r.status === 'active' || r.status === 'held')) return r;
+      if (a.act === 'hold') return r.status === 'active' ? { ...r, status: 'held' as const, statusNote: a.note ?? '', statusBy: by, statusAt: at } : r;
+      if (a.act === 'resume') return r.status === 'held' ? { ...r, status: 'active' as const, statusNote: a.note || 'Resumed', statusBy: by, statusAt: at } : r;
+      if (a.act === 'stop') return { ...r, status: 'discontinued' as const, statusNote: a.note || 'Stopped on the round', statusBy: by, statusAt: at };
+      if (a.act !== 'change') return r;
+      added.push({ ...r, id: `pending-${c.visitId}-c-${r.id}`, visitId: c.visitId, kind: 'ipd', dose: a.dose, route: a.route, frequency: a.frequency, duration: a.duration, instructions: a.instructions, prescribedBy: by, time: at, status: 'active', statusNote: '', statusBy: '', statusAt: null, replaces: r.id, endsOn: null });
+      return { ...r, status: 'discontinued' as const, statusNote: `Changed to ${[a.dose, a.frequency].filter(Boolean).join(' ')}`, statusBy: by, statusAt: at };
+    });
+    c.meds.forEach((m, i) => {
+      const k = drugKey(m.drug);
+      const running = [...added, ...list].find(r => (r.status === 'active' || r.status === 'held') && drugKey(r.drug) === k);
+      if (running && running.dose.toLowerCase() === m.dose.toLowerCase() && (running.frequency ?? '').toLowerCase() === m.frequency.toLowerCase()) return;
+      if (running) list = list.map(r => (r.id === running.id ? { ...r, status: 'discontinued' as const, statusNote: `Changed to ${[m.dose, m.frequency].filter(Boolean).join(' ')}`, statusBy: by, statusAt: at } : r));
+      added.push({ id: `pending-${c.visitId}-n-${i}`, patientId: c.patientId, visitId: c.visitId, kind: 'ipd', ...m, prescribedBy: by, time: at, status: 'active', replaces: running?.id ?? null });
+    });
+    set(s => ({ prescriptions: { ...s.prescriptions, [c.patientId]: [...added, ...list] } }));
+    persistWrite(get, {
+      key: `round-rx:${c.visitId}`, method: 'post', path: '/prescriptions/round', label: 'Ward round medicines',
+      body: { ...c, patient: patientSnapshot(get, c.patientId) },
+    }, res => {
+      const rows = (res as { prescriptions?: unknown } | null)?.prescriptions;
+      if (Array.isArray(rows)) set(s => ({ prescriptions: { ...s.prescriptions, [c.patientId]: rows.map(r => rxFromRow(r as Record<string, unknown>)) } }));
     });
   },
   setLabOrders: (pid, labs) => set(s => ({ labOrders: { ...s.labOrders, [pid]: labs } })),
@@ -972,7 +1005,7 @@ export const useAppStore = create<AppState>()(
         const backendIds = new Set((rxMap[pid] ?? []).map(r => r.id));
         // A consultation's medicines not yet on the server stay while their save is queued;
         // the server gives them their real ids, so they are never offered for upload one by one.
-        const localOnly = list.filter(r => !backendIds.has(r.id) && (!r.id.startsWith('pending-') || queued.has(`consult-rx:${r.visitId ?? ''}`)));
+        const localOnly = list.filter(r => !backendIds.has(r.id) && (!r.id.startsWith('pending-') || queued.has(`consult-rx:${r.visitId ?? ''}`) || queued.has(`round-rx:${r.visitId ?? ''}`)));
         for (const r of localOnly) {
           if (r.id.startsWith('pending-')) continue;
           if (!queued.has(`prescription:${r.id}`)) found.push({ key: `prescription:${r.id}`, method: 'post', path: '/prescriptions', body: { ...r, patientId: pid }, label: 'Prescription', failedAt: now() });

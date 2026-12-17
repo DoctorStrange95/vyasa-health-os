@@ -7,6 +7,19 @@ export interface ConsultMedicines {
   stop: { id: string; note?: string }[];
 }
 
+/** What the doctor does with one running ward order on a round (no entry = continue). */
+export type RoundAct =
+  | { act: 'change'; dose: string; route: string; frequency: string; duration: string; instructions: string }
+  | { act: 'hold' | 'stop' | 'resume'; note?: string };
+
+/** A ward round's medicines, saved together: changes to the running orders, new ones, and the round's orders. */
+export interface RoundMedicines {
+  patientId: string; visitId: string; prescribedBy: string; time: string;
+  actions: ({ id: string } & RoundAct)[];
+  meds: ConsultMedicines['meds'];
+  orders: string; ordersChanged: boolean;
+}
+
 /** One medicine, whatever way its name was typed: "Tab. Metformin" = "metformin" (same rule as the server). */
 export function drugKey(drug: unknown): string {
   return String(drug ?? '').toLowerCase()

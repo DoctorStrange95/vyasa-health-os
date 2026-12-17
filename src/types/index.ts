@@ -290,9 +290,13 @@ export interface VisitRecord {
   diagnosis: string;
   icdCode?: string;
   secondaryDx?: string;
+  /** Differential diagnoses still being considered (ward rounds carry them to the next round). */
+  differentials?: string;
 
   // Plan
   drugs: { form?: string; drug: string; dose: string; strength?: string; puffs?: string; route: string; frequency: string; duration: string; instructions?: string }[];
+  /** A ward round: what changed on the medicine chart ("Stop: Inj. X", "Change: …"). */
+  rxChanges?: string[];
   vaccines: VaccineEntry[];
   procedures: ProcedureEntry[];
   attachments: AttachmentEntry[];

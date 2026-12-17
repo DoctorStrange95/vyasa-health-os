@@ -8,8 +8,8 @@ import { canTreat } from '@/lib/ipd';
 import type { Medication, RxStatus } from '@/types';
 import { firstStarted } from '@/lib/rxCourse';
 
-const ROUTES = ['Oral', 'IV', 'IM', 'SC', 'SL', 'Topical', 'Inhaled', 'Neb', 'Rectal', 'PR', 'Drip'];
-const FREQS = ['OD', 'BD', 'TDS', 'QID', 'Q4H', 'Q6H', 'Q8H', 'Q12H', 'HS', 'SOS', 'Stat', 'Continuous', 'Per sliding scale'];
+export const ROUTES = ['Oral', 'IV', 'IM', 'SC', 'SL', 'Topical', 'Inhaled', 'Neb', 'Rectal', 'PR', 'Drip'];
+export const FREQS = ['OD', 'BD', 'TDS', 'QID', 'Q4H', 'Q6H', 'Q8H', 'Q12H', 'HS', 'SOS', 'Stat', 'Continuous', 'Per sliding scale'];
 const STATUS: Record<RxStatus, [string, string]> = {
   active: ['Running', 'bg-emerald-50 text-emerald-700'], held: ['Held', 'bg-amber-50 text-amber-800'],
   discontinued: ['Stopped', 'bg-slate-100 text-slate-500'], completed: ['Completed', 'bg-slate-100 text-slate-500'],

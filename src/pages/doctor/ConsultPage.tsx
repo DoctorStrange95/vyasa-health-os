@@ -27,7 +27,15 @@ import { PrintPreview, formatReferral, type ShareChoice } from '@/components/Pri
 import { RxSection, type RxRow, type RxForm } from '@/components/prescription/RxSection';
 import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
 import { RxStartFrom, RxAlsoTaking, fromRunning, type PickedDrug } from '@/components/prescription/OpdMedicines';
-import { drugKey, medLabel, rxFromRow, takingNow } from '@/lib/rxCourse';
+import { drugKey, medLabel, rxFromRow, takingNow, type RoundAct } from '@/lib/rxCourse';
+import { RoundMedicines, roundOrders, roundChangeLines } from '@/components/ipd/RoundMedicines';
+import { SinceLastRound } from '@/components/ipd/SinceLastRound';
+
+// Ward round one-tap shortcuts: they write the same text a doctor would type.
+const ROUND_TESTS = ['CBC', 'CRP', 'KFT', 'LFT', 'Electrolytes', 'RBS', 'Blood culture', 'Urine routine', 'Chest X-ray', 'ABG', 'ECG', 'PT/INR'];
+const ROUND_ORDERS = ['Vitals 4-hourly', 'Strict input / output', 'SpO₂ monitoring', 'Head end up 30°', 'Sugar before meals', 'Nil by mouth', 'Soft diet', 'Diabetic diet', 'Bed rest', 'Ambulate with support', 'Chest physiotherapy', 'Call me if SBP < 90 or SpO₂ < 90'];
+const hasLine = (text: string, line: string) => text.split(/\n|;\s*/).some(x => x.trim().toLowerCase() === line.toLowerCase());
+const hasTest = (text: string, t: string) => text.split(/[,;\n]+/).some(x => x.trim().toLowerCase() === t.toLowerCase());
 import { referralsApi, type Referral } from '@/lib/referrals';
 import { PacketView, ReplyView } from '@/components/referrals/ReferralParts';
 import { SendReferralModal } from '@/pages/doctor/ReferralsPage';
@@ -64,6 +72,7 @@ interface ConsultDraft {
   diagnosis: string;
   icdCode: string;
   secondaryDx: string;
+  differentials: string;
   rxRows: RxRow[];
   bodyNotes: Record<string, string>;
   bodySigns: string[];
@@ -93,7 +102,7 @@ const BLANK_DRAFT: ConsultDraft = {
   chiefComplaint: '', hopi: '', pastMedical: '', pastSurgical: '',
   familyHistory: '', socialHistory: '', allergiesNote: '', currentMeds: '',
   generalExam: '', systemicExam: '', investigation: '',
-  diagnosis: '', icdCode: '', secondaryDx: '',
+  diagnosis: '', icdCode: '', secondaryDx: '', differentials: '',
   rxRows: [{ id: '1', form: 'Tab', drug: '', dose: '', strength: '', puffs: '', doseML: '', route: 'Oral', frequency: 'OD', duration: '5 days', instructions: '' }],
   advice: '', followUp: '1 week', referredTo: '', privateNote: '',
   vitals: { bp: '', hr: '', temp: '', spo2: '', weight: '', height: '', rr: '' },
@@ -177,7 +186,9 @@ function PreviousVisitsPanel({ visits, labs }: { patientId: string; visits: Visi
                           </div>
                         </div>
                       )}
-                      {v.advice && <p><span className="font-medium text-slate-500">Advice: </span>{v.advice}</p>}
+                      {v.differentials && <p><span className="font-medium text-slate-500">Differentials: </span>{v.differentials}</p>}
+                      {(v.rxChanges?.length ?? 0) > 0 && <p><span className="font-medium text-slate-500">Changed on this round: </span>{v.rxChanges!.join(' · ')}</p>}
+                      {v.advice && <p><span className="font-medium text-slate-500">{v.rxChanges !== undefined ? 'Orders: ' : 'Advice: '}</span>{v.advice}</p>}
                       {v.followUp && <p><span className="font-medium text-slate-500">Follow-up: </span>{v.followUp}</p>}
                     </div>
                   );
@@ -284,7 +295,7 @@ function SortableItem({ id, children, sectionIdx }: { id: string; children: Reac
 export default function ConsultPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
-  const { patients, appointments, queue, prescriptions, labOrders, vitals, visits, addPrescription, setPrescriptions, saveConsultMedicines, addVitals, upsertPatient, addVisit, updateVisit, updateAppointment, showToast, setVitals } = useAppStore();
+  const { patients, appointments, queue, prescriptions, labOrders, vitals, visits, setPrescriptions, saveConsultMedicines, saveRoundMedicines, addVitals, upsertPatient, addVisit, updateVisit, updateAppointment, showToast, setVitals } = useAppStore();
   const { user } = useAuthStore();
   const { settings: pad, recordPrescriptionUsage, consultLayout, setConsultLayout, org } = usePadStore();
   // The clinic this consultation happens at: one of the clinics this doctor
@@ -481,6 +492,8 @@ export default function ConsultPage() {
   const [vyasaRefer, setVyasaRefer] = useState(false);
   // OPD: running medicines the doctor chose to stop at this consultation.
   const [stopRx, setStopRx] = useState<Set<string>>(new Set());
+  // Ward round: what the doctor does with each running order (none = continue).
+  const [roundActs, setRoundActs] = useState<Record<string, RoundAct>>({});
   // Vitals boxes start with the last reading; they are recorded as a new reading only if typed in now.
   const vitalsTouched = useRef(false);
   // Whether the doctor has typed anything yet (a consultation loading late must not overwrite it).
@@ -502,7 +515,7 @@ export default function ConsultPage() {
   const autoSaveTimer = useRef<number>(0);
 
   // ── Drag-and-drop section order ────────────────────────────────────────────
-  const { order: sectionOrder, reorder: reorderSections } = useConsultSectionOrder();
+  const { order: sectionOrder, reorder: reorderSections } = useConsultSectionOrder(patient?.status === 'IPD' || patient?.status === 'Critical' ? 'ipd' : 'opd');
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -566,10 +579,24 @@ export default function ConsultPage() {
     const requested = editParam ? list.find(v => v.id === editParam) : undefined;
     // Visit dates are stored in UTC; compare by the local (India) calendar day.
     const todayVisit = requested ?? list.find(v => localDate(new Date(v.date)) === localDate());
-    if (!todayVisit) { setEditVisitId(null); return; }
-    loadedEdit.current = guard;
     const p = useAppStore.getState().patients.find(p => p.id === patientId);
     const isIPDPatient = p?.status === 'IPD' || p?.status === 'Critical';
+    if (!todayVisit) {
+      setEditVisitId(null);
+      // A ward round carries on from the last one: the diagnosis, the differentials still
+      // being considered and the standing orders for the nurses, until the doctor changes them.
+      const last = isIPDPatient ? [...list].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] : undefined;
+      if (last) {
+        loadedEdit.current = guard;
+        setDraft(d => ({
+          ...d,
+          diagnosis: last.diagnosis || d.diagnosis, icdCode: last.icdCode ?? d.icdCode, secondaryDx: last.secondaryDx ?? d.secondaryDx,
+          differentials: last.differentials ?? '', advice: last.advice ?? '',
+        }));
+      }
+      return;
+    }
+    loadedEdit.current = guard;
     if (!isIPDPatient && editTimeLeft(todayVisit, useAuthStore.getState().user) <= 0) {
       setEditVisitId(null);
       if (requested) showToast('This consultation can no longer be edited. Add an addendum from Visit History instead.', 'error');
@@ -599,11 +626,14 @@ export default function ConsultPage() {
       bodySigns: todayVisit.bodySigns ?? [],
       bodyFindings: todayVisit.bodyFindings ?? {},
       spineTests: todayVisit.spineTests ?? [],
-      investigation: todayVisit.investigation ?? '',
+      // A second round today must not order the first round's tests again (each round is its own note).
+      investigation: isIPDPatient ? '' : todayVisit.investigation ?? '',
       diagnosis: todayVisit.diagnosis ?? '',
       icdCode: todayVisit.icdCode ?? '',
       secondaryDx: todayVisit.secondaryDx ?? '',
-      rxRows: (todayVisit.drugs ?? []).length > 0
+      differentials: todayVisit.differentials ?? '',
+      // A ward round's medicines live on the chart (shown above the new ones), not as rows to write again.
+      rxRows: isIPDPatient ? d.rxRows : (todayVisit.drugs ?? []).length > 0
         ? (todayVisit.drugs ?? []).map((rx, i) => ({
             id: String(Date.now() + i),
             form: (rx.form as RxForm) ?? 'Tab',
@@ -773,22 +803,17 @@ export default function ConsultPage() {
         stop: running.filter(r => stopRx.has(r.id) && !inRx.has(drugKey(r.drug))).map(r => ({ id: r.id })),
       });
       setStopRx(new Set());
-    } else if (!targetVisitId) {
-      // A medicine already running for this patient (same dose and frequency) isn't ordered
-      // again — each ward round re-saving it was what listed it three times.
-      const key = (d: { drug: string; dose?: string; frequency?: string }) => [d.drug, d.dose, d.frequency].map(x => String(x ?? '').trim().toLowerCase()).join('|');
-      const running = new Set((prescriptions[patient.id] ?? []).filter(m => m.status === 'active').map(key));
-      activeDrugs.filter(r => !running.has(key(r))).forEach(r => {
-        running.add(key(r));
-        addPrescription({
-          id: `rx-${Date.now()}-${Math.random()}`, patientId: patient.id,
-          drug: r.drug, dose: r.dose, route: r.route,
-          frequency: r.frequency, duration: r.duration,
-          instructions: r.instructions,
-          prescribedBy: user?.name ?? 'Doctor',
-          time: new Date().toISOString(), status: 'active',
-        });
+    } else {
+      // Ward round: the chart's orders continue unless changed, held or stopped; new ones are
+      // added (one already running at another dose becomes a change). Saved together, and the
+      // nurses and the pharmacy are told once. Saving the same round again changes nothing twice.
+      saveRoundMedicines({
+        patientId: patient.id, visitId: thisVisitId, prescribedBy: user?.name ?? 'Doctor', time: new Date().toISOString(),
+        actions: Object.entries(roundActs).filter(([id]) => roundRx.some(r => r.id === id)).map(([id, a]) => ({ id, ...a })),
+        meds: activeDrugs.map(r => ({ drug: r.drug, dose: r.dose, route: r.route, frequency: r.frequency, duration: r.duration, instructions: r.instructions })),
+        orders: draft.advice.trim(), ordersChanged: draft.advice.trim() !== (earlierVisits[0]?.advice ?? '').trim(),
       });
+      setRoundActs({});
     }
     if (activeDrugs.length > 0) {
       recordPrescriptionUsage(activeDrugs.map(r => ({ drug: r.drug, dose: r.dose, route: r.route, frequency: r.frequency, duration: r.duration, instructions: r.instructions })), draft.diagnosis);
@@ -820,7 +845,10 @@ export default function ConsultPage() {
       diagnosis: draft.diagnosis,
       icdCode: draft.icdCode,
       secondaryDx: draft.secondaryDx,
-      drugs: draft.rxRows.filter(r => r.drug.trim()).map(r => ({ form: r.form, drug: r.drug, dose: r.dose, strength: r.strength, puffs: r.puffs, route: r.route, frequency: r.frequency, duration: r.duration, instructions: r.instructions })),
+      differentials: isIPD ? draft.differentials : undefined,
+      // A ward round's note lists every order after the round, and what changed on it.
+      drugs: (isIPD ? roundRxRows : draft.rxRows).filter(r => r.drug.trim()).map(r => ({ form: r.form, drug: r.drug, dose: r.dose, strength: r.strength, puffs: r.puffs, route: r.route, frequency: r.frequency, duration: r.duration, instructions: r.instructions })),
+      rxChanges: isIPD ? roundChanges : undefined,
       vaccines,
       procedures,
       attachments,
@@ -1121,11 +1149,6 @@ export default function ConsultPage() {
   const stillHidden = quickHideable.filter(sid => !revealed.has(sid));
   const hiddenSections = new Set(showAllSections ? [] : stillHidden);
 
-  // Medicines from the most recent earlier visit, for "Repeat last Rx".
-  const lastVisitWithRx = [...(visits[patientId ?? ''] ?? [])]
-    .filter(v => v.id !== editVisitId && Array.isArray(v.drugs) && v.drugs.some(d => d.drug?.trim()))
-    .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
-
   const referredHere = referrals.filter(r => r.receivingDoctorId === user?.id && r.status === 'accepted');
   const repliesHere = referrals.filter(r => r.referringDoctorId === user?.id && r.reply);
   // OPD prescription box: earlier consultations to start from, and what the patient takes now.
@@ -1141,6 +1164,29 @@ export default function ConsultPage() {
       .map(d => ({ ...BLANK_RX_ROW(), form: (d.form ?? 'Tab') as RxRow['form'], drug: d.drug, dose: d.dose ?? '', strength: d.strength ?? '', puffs: d.puffs ?? '', route: d.route || 'Oral', frequency: d.frequency || 'OD', duration: d.duration || '5 days', instructions: d.instructions ?? '' }));
     if (rows.length) set('rxRows', [...draft.rxRows.filter(r => r.drug.trim()), ...rows]);
   }
+  // Ward round: the chart's orders, what changes on this round, and every order after it.
+  const roundRx = isIPD ? roundOrders(prevRx) : [];
+  const newRows = draft.rxRows.filter(r => r.drug.trim());
+  const roundChanges = isIPD ? [
+    ...roundChangeLines(prevRx, roundActs),
+    ...newRows.flatMap(r => {
+      const was = roundRx.find(o => drugKey(o.drug) === drugKey(r.drug) && !roundActs[o.id]);
+      if (!was) return [`Start: ${[r.drug, r.dose, r.route, r.frequency].filter(Boolean).join(' ')}`];
+      const same = (was.dose ?? '').toLowerCase() === r.dose.toLowerCase() && (was.frequency ?? '').toLowerCase() === r.frequency.toLowerCase();
+      return same ? [] : [`Change: ${was.drug} → ${[r.dose, r.frequency].filter(Boolean).join(' ')}`];
+    }),
+  ] : [];
+  const roundRxRows: RxRow[] = isIPD ? [
+    ...roundRx.flatMap(o => {
+      const a = roundActs[o.id];
+      if (a?.act === 'stop' || a?.act === 'hold' || (o.status === 'held' && !a)) return [];
+      if (inRxKey(o.drug)) return [];
+      const m = a?.act === 'change' ? a : o;
+      return [{ ...BLANK_RX_ROW(), id: `chart-${o.id}`, form: '' as RxRow['form'], drug: o.drug, dose: m.dose ?? '', route: m.route ?? '', frequency: m.frequency ?? '', duration: m.duration ?? '', instructions: m.instructions ?? '' }];
+    }),
+    ...newRows,
+  ] : draft.rxRows;
+  function inRxKey(drug: string) { return newRows.some(r => drugKey(r.drug) === drugKey(drug)); }
   // Printed as "Ongoing Medication": running medicines kept (not in today's Rx), then ones from elsewhere.
   const ongoingLine = isIPD ? draft.currentMeds : ([
     ...running.filter(r => !inRx.has(drugKey(r.drug)) && !stopRx.has(r.id)).map(medLabel),
@@ -1455,6 +1501,7 @@ export default function ConsultPage() {
           </details>
         )}
         <Section id="s-vitals" title="Vitals" icon={Activity} filled={filled.vitals}>
+          {isIPD && <SinceLastRound vitals={vitals[patient.id] ?? []} since={earlierVisits[0]?.date} />}
           <div className="pt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             {([
               { key: 'bp',     label: 'BP',      placeholder: '120/80', unit: 'mmHg' },
@@ -1727,10 +1774,28 @@ export default function ConsultPage() {
             )}
             <div>
               <label className="text-xs font-medium text-slate-600 mb-1 block">Investigation Plan / Orders</label>
+              {isIPD && (
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {ROUND_TESTS.map(t => {
+                    const on = hasTest(draft.investigation, t);
+                    return (
+                      <button key={t} type="button" aria-pressed={on}
+                        onClick={() => set('investigation', on
+                          ? draft.investigation.split(/[,;\n]+/).map(x => x.trim()).filter(x => x && x.toLowerCase() !== t.toLowerCase()).join(', ')
+                          : [draft.investigation.trim().replace(/[,;]\s*$/, ''), t].filter(Boolean).join(', '))}
+                        className={cn('rounded-full border px-2.5 py-1 text-xs font-semibold',
+                          on ? 'border-violet-400 bg-violet-50 text-violet-800' : 'border-slate-200 bg-white text-slate-600 hover:border-violet-300')}>
+                        {on ? '✓ ' : '+ '}{t}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <textarea value={draft.investigation}
                 onChange={e => set('investigation', e.target.value)}
                 rows={2} className="input resize-none text-sm w-full"
                 placeholder="CBC, BMP, LFT, ECG, Echo, CXR, USG Abdomen… (ordered investigations)" />
+              {isIPD && <p className="text-[11px] text-slate-400 mt-1">Tests written here go to the hospital's lab when you save the round.</p>}
             </div>
           </div>
         </Section>
@@ -1753,6 +1818,13 @@ export default function ConsultPage() {
               <input value={draft.secondaryDx} onChange={e => set('secondaryDx', e.target.value)}
                 className="input w-full" placeholder="e.g. CKD Stage 3, Hypothyroidism" />
             </div>
+            {isIPD && (
+              <div className="sm:col-span-3">
+                <label className="text-xs font-medium text-slate-600 mb-1 block">Differentials (DDs) <span className="font-normal text-slate-400">— carried to the next round until you remove them</span></label>
+                <input value={draft.differentials} onChange={e => set('differentials', e.target.value)}
+                  className="input w-full" placeholder="e.g. Pulmonary TB, Lung abscess" />
+              </div>
+            )}
           </div>
         </Section>
 
@@ -1781,75 +1853,9 @@ export default function ConsultPage() {
             </div>
 
             {isIPD ? (<>
-            {/* Ongoing / current medications — quick summary at top of Rx for all patients */}
-            <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-semibold text-amber-800">Ongoing Medications</span>
-                <div className="flex gap-1">
-                  <button type="button" onClick={() => set('currentMeds', 'None')}
-                    className="text-[10px] font-semibold text-amber-700 hover:text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded px-1.5 py-0.5">None</button>
-                  {prevRx.filter(r => r.status === 'active').length > 0 && (
-                    <button type="button"
-                      onClick={() => {
-                        const active = prevRx.filter(r => r.status === 'active');
-                        const labels = active.map(r => `${r.drug}${r.dose ? ' ' + r.dose : ''}${r.frequency ? ' ' + r.frequency : ''}`).join(', ');
-                        set('currentMeds', labels);
-                      }}
-                      className="text-[10px] font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-300 rounded px-1.5 py-0.5">
-                      Import from previous Rx
-                    </button>
-                  )}
-                </div>
-              </div>
-              {/* Quick-add pills from active prescriptions */}
-              {prevRx.filter(r => r.status === 'active').length > 0 && (
-                <div className="flex flex-wrap gap-1 mb-2">
-                  {prevRx.filter(r => r.status === 'active').slice(0, 8).map(r => {
-                    const label = `${r.drug}${r.dose ? ' ' + r.dose : ''}${r.frequency ? ' ' + r.frequency : ''}`;
-                    const added = draft.currentMeds.includes(r.drug);
-                    return (
-                      <button key={r.id} type="button"
-                        onClick={() => {
-                          if (added) return;
-                          const existing = draft.currentMeds.trim();
-                          set('currentMeds', existing && existing !== 'None' ? `${existing}, ${label}` : label);
-                        }}
-                        className={cn(
-                          'text-[11px] rounded-full px-2.5 py-0.5 border transition-all',
-                          added ? 'bg-teal-100 border-teal-300 text-teal-700 cursor-default font-semibold'
-                               : 'bg-white border-amber-200 text-amber-800 hover:bg-teal-50 hover:border-teal-300 hover:text-teal-700'
-                        )}>
-                        {added ? '✓ ' : '+ '}{label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <input
-                type="text"
-                value={draft.currentMeds}
-                onChange={e => set('currentMeds', e.target.value)}
-                className="input text-sm w-full"
-                placeholder="Type medications patient is already taking…"
-              />
-            </div>
-            {lastVisitWithRx && (
-              <button type="button"
-                onClick={() => {
-                  const have = new Set(draft.rxRows.map(r => r.drug.trim().toLowerCase()).filter(Boolean));
-                  const rows = lastVisitWithRx.drugs
-                    .filter(d => d.drug?.trim() && !have.has(d.drug.trim().toLowerCase()))
-                    .map(d => ({ ...BLANK_RX_ROW(), form: (d.form ?? 'Tab') as RxRow['form'], drug: d.drug, dose: d.dose ?? '', strength: d.strength ?? '', puffs: d.puffs ?? '', route: d.route ?? 'Oral', frequency: d.frequency ?? 'OD', duration: d.duration ?? '5 days', instructions: d.instructions ?? '' }));
-                  if (rows.length) set('rxRows', [...draft.rxRows.filter(r => r.drug.trim()), ...rows]);
-                  trackEvent('rx_repeat_last', { meds: rows.length });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-teal-300 hover:bg-teal-50 transition-colors">
-                ↻ Repeat last Rx
-                <span className="font-normal text-slate-400">
-                  · {lastVisitWithRx.drugs.filter(d => d.drug?.trim()).length} meds · {new Date(lastVisitWithRx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
-                </span>
-              </button>
-            )}
+            {/* Ward round: the chart's running orders, each continued unless changed, held or stopped. */}
+            <RoundMedicines rx={prevRx} acts={roundActs} onChange={next => { typedRef.current = true; setRoundActs(next); }} />
+            <div className="text-xs font-semibold text-slate-600 pt-1">New medicines today <span className="font-normal text-slate-400">— one already on the chart at another dose is saved as a change</span></div>
             </>) : (
               <RxStartFrom visits={earlierVisits} running={running} onAdd={(d, from) => { bringIn(d); trackEvent(from === 'last' ? 'rx_repeat_last' : 'rx_start_from', { from, meds: d.length }); }} />
             )}
@@ -1883,38 +1889,15 @@ export default function ConsultPage() {
             />
 
             {isIPD ? (
-              prevRx.length > 0 && (
-              <div className="mt-2">
-                <div className="text-xs font-medium text-slate-500 mb-2 flex items-center gap-2">
-                  Active from previous visits
-                  <span className="text-slate-400 font-normal">(tap + to carry forward)</span>
+              <div className="mt-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs font-semibold text-amber-800">Also taking (from home / elsewhere, not on the ward chart)</span>
+                  <button type="button" onClick={() => set('currentMeds', 'None')}
+                    className="text-[10px] font-semibold text-amber-700 hover:text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded px-1.5 py-0.5">None</button>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {prevRx.filter(r => r.status === 'active').map(r => {
-                    const alreadyAdded = draft.rxRows.some(row => row.drug.trim().toLowerCase() === r.drug.trim().toLowerCase());
-                    return (
-                      <button key={r.id} type="button"
-                        disabled={alreadyAdded}
-                        onClick={() => {
-                          if (!alreadyAdded) {
-                            set('rxRows', [...draft.rxRows, { ...BLANK_RX_ROW(), drug: r.drug, dose: r.dose ?? '', route: r.route ?? 'Oral', frequency: r.frequency ?? 'OD', duration: r.duration ?? '5 days', instructions: r.instructions ?? '' }]);
-                          }
-                        }}
-                        className={cn(
-                          'text-xs px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5',
-                          alreadyAdded
-                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-default'
-                            : 'bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100 cursor-pointer'
-                        )}>
-                        {!alreadyAdded && <Plus className="w-3 h-3" />}
-                        {r.drug} {r.dose} {r.frequency}
-                        {alreadyAdded && <span className="text-slate-400">✓</span>}
-                      </button>
-                    );
-                  })}
-                </div>
+                <input type="text" value={draft.currentMeds} onChange={e => set('currentMeds', e.target.value)}
+                  className="input text-sm w-full bg-white" placeholder="e.g. own inhaler, eye drops brought from home" aria-label="Also taking" />
               </div>
-            )
             ) : (
               <RxAlsoTaking running={running} inRx={inRx} stopped={stopRx}
                 onStop={(id, stop) => { typedRef.current = true; setStopRx(x => { const n = new Set(x); if (stop) n.add(id); else n.delete(id); return n; }); }}
@@ -2292,12 +2275,30 @@ export default function ConsultPage() {
               <label className="text-xs font-medium text-slate-600 mb-1 block">
                 {isIPD ? 'Nursing Instructions / Diet / Activity Orders' : 'Patient Advice'}
               </label>
+              {isIPD && (
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {ROUND_ORDERS.map(o => {
+                    const on = hasLine(draft.advice, o);
+                    return (
+                      <button key={o} type="button" aria-pressed={on}
+                        onClick={() => set('advice', on
+                          ? draft.advice.split('\n').filter(x => x.trim().toLowerCase() !== o.toLowerCase()).join('\n')
+                          : [draft.advice.trimEnd(), o].filter(Boolean).join('\n'))}
+                        className={cn('rounded-full border px-2.5 py-1 text-xs font-semibold',
+                          on ? 'border-teal-400 bg-teal-50 text-teal-800' : 'border-slate-200 bg-white text-slate-600 hover:border-teal-300')}>
+                        {on ? '✓ ' : '+ '}{o}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <textarea value={draft.advice} onChange={e => set('advice', e.target.value)}
-                rows={3} className="input resize-none w-full text-sm"
+                rows={isIPD ? 4 : 3} className="input resize-none w-full text-sm"
                 placeholder={isIPD
                   ? 'Nursing: monitor BP Q4H, strict I/O charting, NPO… | Diet: soft diet, IV fluids 1L NS over 8h… | Activity: bed rest, mobilise with support…'
                   : 'Diet: low salt, low sugar… | Activity: light walking… | Wound care… | Red flags to watch for…'
                 } />
+              {isIPD && <p className="text-[11px] text-slate-400 mt-1">Carried to the next round until you change them. When you save, the nurses get an alert for new orders and for any medicine changed.</p>}
             </div>
             {!isIPD && (
               <div>
@@ -2628,7 +2629,7 @@ export default function ConsultPage() {
       {/* ─── Print Preview Modal ────────────────────────────────────────────── */}
       {showPrint && (
         <PrintPreview
-          patient={patient} draft={{ ...draft, currentMeds: ongoingLine, referredTo: draft.referredTo || formatReferral(referForm) }} pad={pad}
+          patient={patient} draft={{ ...draft, rxRows: roundRxRows, currentMeds: ongoingLine, referredTo: draft.referredTo || formatReferral(referForm) }} pad={pad}
           clinicName={activeClinic?.name} clinicAddress={activeClinic?.address} clinicPhone={activeClinic?.phone}
           onClose={() => { setShowPrint(false); setPrintFromSave(false); setWaIntent(false); }}
           onWhatsApp={sendWhatsApp}
