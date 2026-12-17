@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, type NavigateFunction } from 'react-router-dom';
-import { KeyRound, Loader2 } from 'lucide-react';
+import { Check, Copy, ExternalLink, KeyRound, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { loginLinkApi } from '@/lib/doctorPartners';
 
@@ -17,9 +17,61 @@ function goHome(d: Opened, navigate: NavigateFunction) {
   navigate((role === 'doctor' || role === 'clinic_admin') && (st === 'pending' || st === 'rejected') ? '/pending-approval' : '/app', { replace: true });
 }
 
+/**
+ * Opened inside another app's built-in browser (WhatsApp, Instagram, Facebook…)?
+ * Those keep a sign-in to themselves: Vyasa in Chrome / Safari or on the home
+ * screen would still be signed out. Android can hand the page to Chrome; on an
+ * iPhone the person opens it in Safari from the menu.
+ */
+function inAppBrowser(): 'android' | 'ios' | null {
+  const ua = navigator.userAgent;
+  const named = /WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|; wv\)/i.test(ua);
+  if (/Android/i.test(ua)) return named ? 'android' : null;
+  if (/iPhone|iPad|iPod/i.test(ua)) return named || !/Safari\//i.test(ua) ? 'ios' : null;
+  return null;
+}
+
 /** A one-tap login link (a doctor's invite to a pharmacy / lab, or a clinic admin's link for a team member): sign in and go straight in. */
 export default function LoginLinkPage() {
   const { token = '' } = useParams();
+  const [inApp] = useState(inAppBrowser);
+  const [continueHere, setContinueHere] = useState(false);
+  if (inApp && !continueHere) return <OpenInBrowser kind={inApp} onContinue={() => setContinueHere(true)} />;
+  return <OpenLink token={token} />;
+}
+
+function OpenInBrowser({ kind, onContinue }: { kind: 'android' | 'ios'; onContinue: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const here = window.location.href;
+  // Android: hand this same link to Chrome (the link works again for a short while).
+  const chrome = `intent://${window.location.host}${window.location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(here)};end`;
+  async function copy() {
+    try { await navigator.clipboard.writeText(here); setCopied(true); } catch { window.prompt('Copy this link and open it in your browser:', here); }
+  }
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-5">
+      <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-6 space-y-4 text-center">
+        <div className="w-12 h-12 mx-auto rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center"><ExternalLink className="w-6 h-6" /></div>
+        <h1 className="text-lg font-bold text-slate-900">Open Vyasa in your browser</h1>
+        <p className="text-sm text-slate-600">This link opened inside {kind === 'ios' ? 'another app' : 'WhatsApp'}. Its browser forgets your sign-in — open it in {kind === 'ios' ? 'Safari' : 'Chrome'} so you stay signed in.</p>
+        {kind === 'android' ? (
+          <a href={chrome} className="btn-primary w-full justify-center">Open in Chrome</a>
+        ) : (
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm text-slate-700 text-left">
+            Tap <b>•••</b> or the <b>share</b> button at the top or bottom of this screen, then <b>Open in Safari</b> (or Open in browser).
+          </div>
+        )}
+        <button type="button" className="btn-secondary w-full justify-center" onClick={() => { void copy(); }}>
+          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied ? 'Link copied — paste it in your browser' : 'Copy link'}
+        </button>
+        <button type="button" className="w-full text-sm text-slate-500 underline" onClick={onContinue}>Continue here anyway</button>
+        <p className="text-xs text-slate-400">The link works for a short while after you first open it, so you can move it to your browser.</p>
+      </div>
+    </div>
+  );
+}
+
+function OpenLink({ token }: { token: string }) {
   const navigate = useNavigate();
   const portalSignIn = useAuthStore(s => s.portalSignIn);
   const [err, setErr] = useState('');
@@ -50,7 +102,7 @@ export default function LoginLinkPage() {
         <h1 className="text-lg font-bold text-slate-900">This link can't be used</h1>
         <p className="text-sm text-slate-600">{err}</p>
         <Link to="/login" className="btn-primary inline-flex">Sign in</Link>
-        <p className="text-xs text-slate-500">No password yet? Use “Forgot password” with your email, or ask whoever sent it for a new link.</p>
+        <p className="text-xs text-slate-500">No password yet? Use “Forgot password” with your email, or ask whoever sent it for a new link. (A link can be opened again only for a short while after the first time.)</p>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { SignInLinkSheet } from '@/components/SignInLinkSheet';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -55,6 +56,7 @@ export default function TeamPage() {
   const [busy, setBusy] = useState<number | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<number | null>(null);
   const [editing, setEditing] = useState<TeamMember | null>(null);
+  const [linkSheet, setLinkSheet] = useState<{ name: string; url: string; phone: string; message: string } | null>(null);
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null);
 
   const load = useCallback(() => {
@@ -263,15 +265,13 @@ export default function TeamPage() {
                               .catch(e => setToast({ text: e instanceof Error ? e.message : 'Could not reset', bad: true })).finally(() => setBusy(null)); }}>
                             <KeyRound className="w-3.5 h-3.5" /> New password
                           </button>}
-                          <button type="button" className={noLogin ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} disabled={busy === m.id} title="A one-time link that signs them in — send it on WhatsApp"
+                          <button type="button" className={noLogin ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} disabled={busy === m.id} title="A link that signs them in — send it on WhatsApp, copy it, or open it on their device"
                             onClick={() => {
-                              const w = window.open('', '_blank'); // open now so phones don't block it
                               setBusy(m.id);
                               teamApi.loginLink(m.id).then(r => {
-                                const text = `Hi ${r.name.replace(/^dr\.?\s+/i, '')}, tap to sign in to ${data?.clinics[0]?.name ?? 'our clinic'} on Vyasa (works once, 14 days):\n${r.url}\n\n${noLogin ? 'You will choose your own mobile number and password.' : 'Then choose your own password from My Profile.'}`;
-                                const url = `https://wa.me/${r.phone.length === 10 ? `91${r.phone}` : ''}?text=${encodeURIComponent(text)}`;
-                                if (w) w.location.href = url; else window.open(url, '_blank');
-                              }).catch(e => { w?.close(); setToast({ text: e instanceof Error ? e.message : 'Could not make a link', bad: true }); }).finally(() => setBusy(null));
+                                const text = `Hi ${r.name.replace(/^dr\.?\s+/i, '')}, tap to sign in to ${data?.clinics[0]?.name ?? 'our clinic'} on Vyasa (14 days):\n${r.url}\n\n${noLogin ? 'You will choose your own mobile number and password.' : 'Then choose your own password from My Profile.'}`;
+                                setLinkSheet({ name: r.name, url: r.url, phone: r.phone, message: text });
+                              }).catch(e => setToast({ text: e instanceof Error ? e.message : 'Could not make a link', bad: true })).finally(() => setBusy(null));
                             }}>
                             <Link2 className="w-3.5 h-3.5" /> Sign-in link
                           </button>
@@ -302,6 +302,7 @@ export default function TeamPage() {
         <AddMember clinics={data.clinics} onClose={() => setAdding(false)}
           onAdded={r => { setAdding(false); setSecret({ name: r.name, email: r.email, password: r.tempPassword, isNew: true }); load(); }} />
       )}
+      {linkSheet && <SignInLinkSheet {...linkSheet} onClose={() => setLinkSheet(null)} />}
       {editing && data && (
         <EditDetails m={editing} clinics={data.clinics} onClose={() => setEditing(null)}
           onSaved={mm => { setEditing(null); setData(d => d && { ...d, members: d.members.map(x => x.id === mm.id ? mm : x) }); setToast({ text: `${mm.name}'s details saved` }); }} />

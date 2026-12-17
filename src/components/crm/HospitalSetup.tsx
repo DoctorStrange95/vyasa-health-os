@@ -1,3 +1,4 @@
+import { SignInLinkSheet } from '@/components/SignInLinkSheet';
 import { useEffect, useState } from 'react';
 import { Building2, Check, Copy, Loader2, MessageCircle, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -215,17 +216,16 @@ export function TempPassword({ id, onClose }: { id: number; onClose: () => void 
   const [r, setR] = useState<CrmHospitalLogin | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [sheet, setSheet] = useState<{ name: string; url: string; phone: string; message: string } | null>(null);
   async function link() {
-    const w = window.open('', '_blank'); // open now so phones don't block it
     setBusy(true); setErr('');
     try {
       const r = await crmApi.loginLink(id);
-      const text = `Hello ${r.name}, tap to sign in to Vyasa (works once, 14 days):\n${r.url}\n\nThen choose your own password from My Profile.`;
-      const url = `https://wa.me/${r.phone.length === 10 ? `91${r.phone}` : ''}?text=${encodeURIComponent(text)}`;
-      if (w) w.location.href = url; else window.open(url, '_blank');
-      onClose();
-    } catch (e) { w?.close(); setErr(e instanceof Error ? e.message : 'Could not make a link'); } finally { setBusy(false); }
+      const text = `Hello ${r.name}, tap to sign in to Vyasa (14 days):\n${r.url}\n\nThen choose your own password from My Profile.`;
+      setSheet({ name: r.name, url: r.url, phone: r.phone, message: text });
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not make a link'); } finally { setBusy(false); }
   }
+  if (sheet) return <SignInLinkSheet {...sheet} onClose={() => { setSheet(null); onClose(); }} />;
   async function make() {
     setBusy(true); setErr('');
     try { setR(await crmApi.tempPassword(id)); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not make a password'); } finally { setBusy(false); }
@@ -240,7 +240,7 @@ export function TempPassword({ id, onClose }: { id: number; onClose: () => void 
         <p className="text-sm text-slate-600">Makes a new temporary password for this account. Their old password stops working and they are signed out of other devices.</p>
         {err && <p className="text-sm font-semibold text-red-600">{err}</p>}
         <button type="button" className="btn-primary w-full justify-center" disabled={busy} onClick={() => { void make(); }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Make a temporary password</button>
-        <button type="button" className="btn-secondary w-full justify-center" disabled={busy} onClick={() => { void link(); }}><MessageCircle className="w-4 h-4" /> Or send a one-time sign-in link</button>
+        <button type="button" className="btn-secondary w-full justify-center" disabled={busy} onClick={() => { void link(); }}><MessageCircle className="w-4 h-4" /> Or make a sign-in link</button>
         <p className="text-xs text-slate-500">The link signs them in once (14 days) — handy when the email on the account is wrong. Correct the email in Edit details.</p>
       </>}
     </Shell>
