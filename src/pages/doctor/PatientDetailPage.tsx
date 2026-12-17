@@ -174,8 +174,10 @@ export default function PatientDetailPage() {
   // Merge investigation text from visits into Labs tab
   const rawLabs = labOrders[id!] || [];
   const rawLabIds = new Set(rawLabs.map((l: any) => l.id));
+  // Consultation tests the server already turned into lab orders (vlab-<visit>-…) are listed from those.
+  const visitsWithOrders = new Set(rawLabs.map((l: any) => l.visitId).filter(Boolean));
   const visitLabs = ptVisits
-    .filter(v => v.investigation?.trim())
+    .filter(v => v.investigation?.trim() && !visitsWithOrders.has(v.id))
     .flatMap(v =>
       String(v.investigation).split(/[,\n]+/).map((t: string) => t.trim()).filter(Boolean).map((t: string, i: number) => ({
         id: `visit-lab-${v.id}-${i}`, patientId: id!, testName: t, panel: '',

@@ -185,6 +185,9 @@ export interface LabOrder {
   reportNo?: string;
   sampleId?: string;
   collectedAt?: string;
+  /** A test written in a consultation: its visit, and when the doctor sent it to the clinic's lab. */
+  visitId?: string;
+  sentAt?: string;
 }
 
 export interface LabParam {

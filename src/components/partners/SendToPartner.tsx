@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, FlaskConical, Handshake, Loader2, Pill, Send, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { doctorPartnersApi, doneLabel, SENT_STATUS, type PartnerKind, type PartnerLink } from '@/lib/doctorPartners';
+import { benchApi } from '@/lib/labBench';
 
 const HOW: Record<PartnerKind, [string, string][]> = {
   pharmacy: [['pickup', 'Patient picks up'], ['delivery', 'Home delivery']],
@@ -30,21 +31,40 @@ export function SendToPartner({ visitId, hasDrugs, hasTests, patientName, patien
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState('');
+  // The clinic's own lab: tests go to its work list (no outside order, no consent step — same clinic).
+  const [ownLab, setOwnLab] = useState<{ lab: boolean; name: string } | null>(null);
+  const [urgent, setUrgent] = useState(false);
+  const [ownSent, setOwnSent] = useState(false);
 
   useEffect(() => {
     let alive = true;
     doctorPartnersApi.load().then(d => { if (alive) setLinks(d.links); }).catch(e => { if (alive) setErr(e instanceof Error ? e.message : 'Could not load your partners'); });
     doctorPartnersApi.forVisit(visitId).then(r => { if (alive) setSent(r); }).catch(() => {});
+    benchApi.hasLab().then(r => { if (alive) setOwnLab(r); }).catch(() => { if (alive) setOwnLab({ lab: false, name: '' }); });
     return () => { alive = false; };
   }, [visitId]);
 
-  const options = useMemo(() => (links ?? []).filter(l => l.kind === kind && (l.live || l.status === 'linked')), [links, kind]);
+  // The clinic's own lab account is reached through its work list instead, so it is not listed twice.
+  const options = useMemo(() => (links ?? []).filter(l => l.kind === kind && (l.live || l.status === 'linked') && !(kind === 'lab' && ownLab?.lab && l.ownClinic)), [links, kind, ownLab]);
   const chosen = options.find(l => l.id === linkId) ?? options.find(l => l.live) ?? null;
   const ways = HOW[kind].filter(([k]) => chosen?.homeService || (k !== 'delivery' && k !== 'home_collection'));
   const way = ways.some(([k]) => k === how) ? how : ways[0]?.[0] ?? '';
   const atHome = way === 'delivery' || way === 'home_collection';
   const already = sent.find(s => s.kind === kind && !['declined', 'cancelled'].includes(s.status));
   const nothing = kind === 'pharmacy' ? !hasDrugs : !hasTests;
+
+  async function sendToOwnLab() {
+    setBusy(true); setErr('');
+    try {
+      const r = await benchApi.send(visitId, urgent);
+      setOwnSent(true);
+      setDone(`${r.sent} test${r.sent === 1 ? '' : 's'} sent to ${ownLab?.name || 'the lab'}. The lab has been told; the results come to this patient's record when the lab approves them.`);
+      onSent?.();
+    } catch (e) {
+      const m = e instanceof Error ? e.message : 'Could not send';
+      setErr(/Save the prescription first/.test(m) ? 'The prescription is still saving — try again in a few seconds.' : m);
+    } finally { setBusy(false); }
+  }
 
   async function send() {
     if (!chosen) return;
@@ -87,10 +107,28 @@ export function SendToPartner({ visitId, hasDrugs, hasTests, patientName, patien
 
           {done && <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-900 flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 flex-none" />{done}</div>}
 
+          {kind === 'lab' && ownLab?.lab && hasTests && !ownSent && (
+            <div className="rounded-xl border border-teal-300 bg-teal-50/50 p-3 space-y-2">
+              <div className="text-sm"><b>{ownLab.name || 'Our lab'}</b> <span className="text-xs text-slate-500">· this clinic’s lab</span></div>
+              <p className="text-xs text-slate-600">The tests are already on the lab’s list as “Ordered”. Send them to have the sample collected now.</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-red-700">
+                  <input type="checkbox" className="w-4 h-4 accent-red-600" checked={urgent} onChange={e => setUrgent(e.target.checked)} /> Urgent
+                </label>
+                <button type="button" className="btn-primary btn-sm ml-auto" disabled={busy} onClick={sendToOwnLab}>
+                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send to our lab
+                </button>
+              </div>
+            </div>
+          )}
+          {kind === 'lab' && ownLab?.lab && hasTests && !ownSent && links && options.length > 0 && !done && !already && (
+            <p className="text-xs font-semibold text-slate-500 pt-1">Or send to another lab</p>
+          )}
+
           {!links && !err && <div className="flex justify-center py-6"><Loader2 className="w-6 h-6 animate-spin text-teal-500" /></div>}
           {links && nothing && <p className="text-sm text-slate-600">This prescription has no {kind === 'lab' ? 'tests' : 'medicines'}.</p>}
           {links && !nothing && !already && !done && (
-            !options.length ? (
+            !options.length ? (kind === 'lab' && ownLab?.lab ? null :
               <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center space-y-2">
                 <Handshake className="w-6 h-6 text-slate-400 mx-auto" />
                 <p className="text-sm text-slate-600">Add the {kind} you work with — it takes a minute.</p>

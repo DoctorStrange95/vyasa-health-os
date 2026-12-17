@@ -21,6 +21,8 @@ export interface BenchOrder {
   status: BenchStatus; urgency: 'routine' | 'urgent' | 'stat'; critical: boolean;
   sampleId: string; collectedAt: string; collectedBy: string; processingAt: string;
   values: LabRow[]; notes: string; releasedAt: string; releasedBy: string; reportNo: string; amendedAt: string;
+  /** Written in a consultation: "Ordered" until the patient comes or the doctor sends it to the lab (sentAt). */
+  fromConsult: boolean; sentAt: string;
   patient: { name: string; age: number | null; gender: string; mrn: string; status: string; ward: string; bed: string };
 }
 
@@ -43,6 +45,10 @@ export const benchApi = {
   saveValues: (id: string, values: LabRow[], notes: string, saveFormat: boolean) =>
     api.put<{ ok: true; order: BenchOrder }>(`/lab-bench/orders/${encodeURIComponent(id)}/values`, { values, notes, saveFormat }),
   release: (ids: string[], critical: string[]) => api.post<{ ok: true; orders: BenchOrder[] }>('/lab-bench/release', { ids, critical }),
+  /** For doctors: does the clinic have its own lab, and its name. */
+  hasLab: () => api.get<{ lab: boolean; name: string }>('/lab-bench/has-lab'),
+  /** For doctors: send a consultation's tests to the clinic's lab (they move to "To collect"). */
+  send: (visitId: string, urgent = false) => api.post<{ ok: true; sent: number }>('/lab-bench/send', { visitId, urgent }),
   report: (q: { lab: string } | { order: string }) =>
     api.get<LabReport>(`/lab-bench/report?${'lab' in q ? `lab=${encodeURIComponent(q.lab)}` : `order=${encodeURIComponent(q.order)}`}`),
 };

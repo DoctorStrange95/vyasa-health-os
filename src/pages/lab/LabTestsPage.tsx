@@ -12,13 +12,16 @@ import {
   type Bench, type BenchOrder, type LabRow,
 } from '@/lib/labBench';
 
-type Tab = 'collect' | 'process' | 'done';
+type Tab = 'ordered' | 'collect' | 'process' | 'done';
 interface Draft { rows: LabRow[]; notes: string; remember: boolean; dirty: boolean }
 
 const urgent = (o: BenchOrder) => o.urgency === 'stat' || o.urgency === 'urgent';
 const hasValues = (rows: LabRow[]) => rows.some(r => r.value.trim());
+/** Written in a consultation and not sent to the lab: the patient may or may not come. */
+const waiting = (o: BenchOrder) => o.fromConsult && !o.sentAt;
 const inTab = (o: BenchOrder, t: Tab) =>
-  t === 'collect' ? o.status === 'ordered' && !o.releasedAt
+  t === 'ordered' ? o.status === 'ordered' && !o.releasedAt && waiting(o)
+  : t === 'collect' ? o.status === 'ordered' && !o.releasedAt && !waiting(o)
     : t === 'process' ? !o.releasedAt && (o.status === 'collected' || o.status === 'processing')
       : !!o.releasedAt;
 
@@ -35,7 +38,8 @@ export default function LabTestsPage() {
   const [orders, setOrders] = useState<BenchOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
-  const [tab, setTab] = useState<Tab>('collect');
+  const [pickedTab, setTab] = useState<Tab>('collect');
+  const [tabChosen, setTabChosen] = useState(false);
   const [q, setQ] = useState('');
   const [days, setDays] = useState(7);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -63,10 +67,13 @@ export default function LabTestsPage() {
   const merge = (fresh: BenchOrder[]) => setOrders(list => list.map(o => fresh.find(f => f.id === o.id) ?? o));
 
   const counts = useMemo(() => ({
+    ordered: orders.filter(o => inTab(o, 'ordered')).length,
     collect: orders.filter(o => inTab(o, 'collect')).length,
     process: orders.filter(o => inTab(o, 'process')).length,
     done: orders.filter(o => inTab(o, 'done')).length,
   }), [orders]);
+  // Open on "Ordered" when nothing was sent to the lab yet (until a tab is picked).
+  const tab: Tab = !tabChosen && pickedTab === 'collect' && counts.collect === 0 && counts.ordered > 0 ? 'ordered' : pickedTab;
 
   const groups = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -164,8 +171,8 @@ export default function LabTestsPage() {
 
       <div className="rounded-2xl bg-white border border-slate-200 p-2 flex flex-wrap items-center gap-2">
         <div className="flex rounded-xl bg-slate-100 p-1">
-          {([['collect', 'To collect'], ['process', 'Processing'], ['done', 'Approved']] as const).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setTab(k)}
+          {([['ordered', 'Ordered'], ['collect', 'To collect'], ['process', 'Processing'], ['done', 'Approved']] as const).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => { setTab(k); setTabChosen(true); }}
               className={cn('rounded-lg px-3 py-1.5 text-sm font-semibold', tab === k ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500')}>
               {l} <span className={cn('ml-1 text-xs rounded-full px-1.5', tab === k ? 'bg-teal-100 text-teal-800' : 'bg-slate-200 text-slate-600')}>{counts[k]}</span>
             </button>
@@ -191,7 +198,7 @@ export default function LabTestsPage() {
       {bench && !groups.length && (
         <div className="rounded-2xl bg-white border border-slate-200 text-center py-12 text-slate-400">
           <TestTube className="w-10 h-10 mx-auto mb-2 text-slate-200" />
-          {q ? 'Nothing matches.' : tab === 'collect' ? 'No samples to collect.' : tab === 'process' ? 'Nothing in processing.' : 'No approved reports in this period.'}
+          {q ? 'Nothing matches.' : tab === 'ordered' ? 'No tests waiting for patients.' : tab === 'collect' ? 'No samples to collect.' : tab === 'process' ? 'Nothing in processing.' : 'No approved reports in this period.'}
         </div>
       )}
 
@@ -210,6 +217,21 @@ export default function LabTestsPage() {
                 {isUrgent && <span className="text-[11px] font-bold text-red-700 bg-red-50 rounded-full px-2 py-0.5">Urgent</span>}
                 <span className="ml-auto text-xs text-slate-400">{list[0].orderedBy ? `${list[0].orderedBy} · ` : ''}{formatDateTime(list[0].orderedAt)}</span>
               </div>
+
+              {tab === 'ordered' && (
+                <div className="px-4 py-3 space-y-2">
+                  <p className="text-xs text-slate-500">Written in the consultation. When the patient comes to the lab, tick the tests and mark the sample collected.</p>
+                  {list.map(o => (
+                    <label key={o.id} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={!skip[o.id]} onChange={e => setSkip(s => ({ ...s, [o.id]: !e.target.checked }))} className="w-4 h-4 accent-teal-600" />
+                      <span className="font-semibold text-slate-800">{o.testName}</span>
+                    </label>
+                  ))}
+                  <button type="button" className="btn-primary btn-sm" disabled={!!busy} onClick={() => collect(list)}>
+                    {busy === `collect:${pid}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <TestTube className="w-4 h-4" />} Patient came — sample collected
+                  </button>
+                </div>
+              )}
 
               {tab === 'collect' && (
                 <div className="px-4 py-3 space-y-2">

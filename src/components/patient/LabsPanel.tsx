@@ -174,7 +174,7 @@ function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
   const filledParams = (l.params ?? []).filter(p => p.value?.trim());
   const prev = !filledParams.length && l.result ? previousValue(all, l) : null;
   const hasValues = filledParams.length > 0 || !!l.result?.trim();
-  const fromConsult = l.id.startsWith('visit-lab-');
+  const fromConsult = l.id.startsWith('visit-lab-') || l.id.startsWith('vlab-');
   const days = done && l.resultTime ? Math.round((new Date(l.resultTime).getTime() - new Date(l.orderedAt).getTime()) / 86_400_000) : null;
   // Approved by a lab on Vyasa: the lab's own report, which only the lab can correct.
   const fromLab = !!l.releasedAt;
@@ -210,7 +210,7 @@ function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
               )}
               <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full',
                 !done ? 'bg-amber-50 text-amber-800' : critical ? 'bg-red-100 text-red-700' : bad ? 'bg-amber-100 text-amber-800' : hasValues ? 'bg-emerald-50 text-emerald-700' : 'bg-teal-50 text-teal-700')}>
-                {!done ? (l.status === 'processing' ? 'In the lab' : l.status === 'collected' ? 'Sample collected' : 'Awaiting result') : critical ? 'Critical' : bad ? 'Abnormal' : hasValues ? 'Normal' : 'Report attached'}
+                {!done ? (l.status === 'processing' ? 'In the lab' : l.status === 'collected' ? 'Sample collected' : l.sentAt ? 'Sent to lab' : 'Awaiting result') : critical ? 'Critical' : bad ? 'Abnormal' : hasValues ? 'Normal' : 'Report attached'}
               </span>
             </div>
           </div>
