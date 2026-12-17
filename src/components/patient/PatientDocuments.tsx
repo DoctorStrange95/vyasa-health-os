@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, FileText, FolderOpen, Loader2, Trash2, Upload } from 'lucide-react';
+import { Check, Eye, EyeOff, FileText, FolderOpen, Loader2, Pencil, Trash2, Upload, X } from 'lucide-react';
 import { docsApi, DOC_KIND_LABEL, type DocKind, type PatientDocument } from '@/lib/visitFiles';
 import { AttachmentThumb } from './AttachmentThumb';
 import { useAppStore } from '@/store/useAppStore';
@@ -20,7 +20,9 @@ export function PatientDocuments({ patientId, readOnly }: { patientId: string; r
   const [docs, setDocs] = useState<PatientDocument[] | null>(null);
   const [err, setErr] = useState('');
   const [files, setFiles] = useState<File[]>([]);
-  const [title, setTitle] = useState('');
+  // What the doctor calls each chosen file — the name the patient sees.
+  const [titles, setTitles] = useState<string[]>([]);
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const [kind, setKind] = useState<DocKind>('lab');
   const [docDate, setDocDate] = useState(today);
   const [forPatient, setForPatient] = useState(true);
@@ -36,7 +38,8 @@ export function PatientDocuments({ patientId, readOnly }: { patientId: string; r
     const picked = Array.from(list ?? []);
     if (!picked.length) return;
     setFiles(picked);
-    if (picked.length === 1) setTitle(picked[0].name.replace(/\.[a-z0-9]+$/i, ''));
+    // Start empty: a phone's file name ("WhatsApp_Image_…") means nothing to the patient.
+    setTitles(picked.map(() => ''));
     setKind(guessKind(picked[0].name, picked[0].type));
   }
 
@@ -44,15 +47,18 @@ export function PatientDocuments({ patientId, readOnly }: { patientId: string; r
     if (!files.length) return;
     setBusy('upload');
     const added: PatientDocument[] = [];
-    for (const f of files) {
+    // Left blank: the type and the date, e.g. "Lab report · 17 Dec 2026".
+    const fallback = `${DOC_KIND_LABEL[kind]} · ${new Date(`${docDate || today()}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    for (const [i, f] of files.entries()) {
       try {
-        added.push(await docsApi.upload(patientId, f, { title: files.length === 1 ? title.trim() : '', kind, docDate, forPatient }));
+        const t = (titles[i] ?? '').trim() || (files.length > 1 ? `${fallback} (${i + 1})` : fallback);
+        added.push(await docsApi.upload(patientId, f, { title: t, kind, docDate, forPatient }));
       } catch (e) { showToast(`${f.name}: ${e instanceof Error ? e.message : 'could not upload'}`, 'error'); }
     }
     setBusy('');
     if (added.length) {
       setDocs(d => [...added, ...(d ?? [])]);
-      setFiles([]); setTitle('');
+      setFiles([]); setTitles([]);
       showToast(`${added.length} document${added.length === 1 ? '' : 's'} saved${forPatient ? ' — the patient can see them in their app' : ''}`, 'success');
     }
   }
@@ -63,6 +69,19 @@ export function PatientDocuments({ patientId, readOnly }: { patientId: string; r
       const n = await docsApi.update(patientId, d.id, { forPatient: !d.forPatient });
       setDocs(list => (list ?? []).map(x => (x.id === d.id ? n : x)));
     } catch (e) { showToast(e instanceof Error ? e.message : 'Could not change it', 'error'); }
+    finally { setBusy(''); }
+  }
+
+  async function rename() {
+    if (!renaming) return;
+    const t = renaming.title.trim();
+    if (!t) { showToast('Write a name for the document', 'error'); return; }
+    setBusy(`r:${renaming.id}`);
+    try {
+      const n = await docsApi.update(patientId, renaming.id, { title: t });
+      setDocs(list => (list ?? []).map(x => (x.id === n.id ? n : x)));
+      setRenaming(null);
+    } catch (e) { showToast(e instanceof Error ? e.message : 'Could not rename it', 'error'); }
     finally { setBusy(''); }
   }
 
@@ -86,29 +105,36 @@ export function PatientDocuments({ patientId, readOnly }: { patientId: string; r
       {!readOnly && (
         <section className="card p-4 space-y-3">
           <h3 className="font-bold text-slate-900 flex items-center gap-2"><Upload className="w-4 h-4 text-teal-600" /> Add a document</h3>
-          <label className="flex items-center gap-3 justify-center border-2 border-dashed border-slate-300 rounded-xl py-4 cursor-pointer hover:border-teal-400 hover:bg-teal-50 transition-all">
-            <FolderOpen className="w-5 h-5 text-slate-400" />
-            <span className="text-sm text-slate-600 font-medium">{files.length ? files.map(f => f.name).join(', ') : 'Choose reports, scans or papers (photo or PDF)'}</span>
+          <label className="flex items-center gap-3 justify-center border-2 border-dashed border-slate-300 rounded-xl px-3 py-4 cursor-pointer hover:border-teal-400 hover:bg-teal-50 transition-all min-w-0">
+            <FolderOpen className="w-5 h-5 text-slate-400 flex-none" />
+            <span className="text-sm text-slate-600 font-medium min-w-0 break-all">{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} chosen — tap to choose again` : 'Choose reports, scans or papers (photo or PDF)'}</span>
             <input type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={e => { choose(e.target.files); e.target.value = ''; }} />
           </label>
           {files.length > 0 && (
-            <div className="grid sm:grid-cols-3 gap-3">
-              {files.length === 1 && (
-                <label className="block sm:col-span-3"><span className="text-xs font-semibold text-slate-600">Title</span>
-                  <input className="input mt-0.5" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. CBC report, Chest X-ray" /></label>
-              )}
-              <label className="block"><span className="text-xs font-semibold text-slate-600">Type</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+              <div className="sm:col-span-3 space-y-2 min-w-0">
+                <span className="text-xs font-semibold text-slate-600">What is it? <span className="font-normal text-slate-500">— the name the patient sees</span></span>
+                {files.map((f, i) => (
+                  <div key={i} className="min-w-0">
+                    <input className="input" value={titles[i] ?? ''} autoFocus={i === 0} maxLength={120}
+                      onChange={e => setTitles(ts => ts.map((t, k) => (k === i ? e.target.value : t)))}
+                      placeholder="e.g. CBC report, Chest X-ray, Discharge from AMRI" aria-label={`Name for ${f.name}`} />
+                    <span className="block text-[11px] text-slate-400 truncate mt-0.5">{f.name}</span>
+                  </div>
+                ))}
+              </div>
+              <label className="block min-w-0"><span className="text-xs font-semibold text-slate-600">Type</span>
                 <select className="input mt-0.5" value={kind} onChange={e => setKind(e.target.value as DocKind)}>
                   {(Object.keys(DOC_KIND_LABEL) as DocKind[]).map(k => <option key={k} value={k}>{DOC_KIND_LABEL[k]}</option>)}
                 </select></label>
-              <label className="block"><span className="text-xs font-semibold text-slate-600">Date on the document</span>
+              <label className="block min-w-0"><span className="text-xs font-semibold text-slate-600">Date on the document</span>
                 <input type="date" className="input mt-0.5" value={docDate} max={today()} onChange={e => setDocDate(e.target.value)} /></label>
               <label className="flex items-center gap-2 text-sm text-slate-700 self-end pb-2">
                 <input type="checkbox" className="w-4 h-4 accent-teal-600" checked={forPatient} onChange={e => setForPatient(e.target.checked)} />
                 Patient can see it in their app
               </label>
               <div className="sm:col-span-3 flex justify-end gap-2">
-                <button type="button" className="btn-secondary btn-sm" onClick={() => setFiles([])} disabled={!!busy}>Cancel</button>
+                <button type="button" className="btn-secondary btn-sm" onClick={() => { setFiles([]); setTitles([]); }} disabled={!!busy}>Cancel</button>
                 <button type="button" className="btn-primary btn-sm" onClick={upload} disabled={!!busy}>
                   {busy === 'upload' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Save {files.length > 1 ? `${files.length} documents` : 'document'}
                 </button>
@@ -126,18 +152,36 @@ export function PatientDocuments({ patientId, readOnly }: { patientId: string; r
         </div>
       )}
       {docs && docs.length > 0 && (
-        <ul className="grid sm:grid-cols-2 gap-3">
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {docs.map(d => (
-            <li key={d.id} className="card p-3 flex gap-3">
-              <div className="w-24 flex-none">
+            <li key={d.id} className="card p-3 flex gap-3 min-w-0">
+              <div className="w-20 sm:w-24 flex-none overflow-hidden">
                 <AttachmentThumb patientId={patientId} a={{ id: d.id, fileId: d.id, mime: d.mime, label: d.fileName, type: d.mime.startsWith('image/') ? 'photo' : 'report', uploadedAt: d.uploadedAt }} />
               </div>
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="font-semibold text-slate-900 truncate" title={d.title}>{d.title}</div>
+                {renaming?.id === d.id ? (
+                  <div className="flex items-center gap-1">
+                    <input className="input !py-1 text-sm min-w-0 flex-1" value={renaming.title} autoFocus maxLength={120} aria-label="Document name"
+                      onChange={e => setRenaming({ id: d.id, title: e.target.value })}
+                      onKeyDown={e => { if (e.key === 'Enter') void rename(); if (e.key === 'Escape') setRenaming(null); }} />
+                    <button type="button" className="p-1.5 rounded-lg text-teal-700 hover:bg-teal-50" onClick={() => void rename()} disabled={!!busy} aria-label="Save name">
+                      {busy === `r:${d.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    </button>
+                    <button type="button" className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100" onClick={() => setRenaming(null)} aria-label="Cancel"><X className="w-4 h-4" /></button>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-1 min-w-0">
+                    <div className="font-semibold text-slate-900 break-words min-w-0">{d.title}</div>
+                    {!readOnly && (
+                      <button type="button" className="p-1 -mt-0.5 rounded text-slate-400 hover:text-teal-700 flex-none" onClick={() => setRenaming({ id: d.id, title: d.title })}
+                        aria-label={`Rename ${d.title}`} title="Rename — the patient sees this name"><Pencil className="w-3.5 h-3.5" /></button>
+                    )}
+                  </div>
+                )}
                 <div className="text-xs text-slate-500">
                   {d.visitId ? 'From a consultation' : DOC_KIND_LABEL[d.kind] ?? 'Document'}{d.docDate ? ` · dated ${d.docDate.split('-').reverse().join('-')}` : ''}
                 </div>
-                <div className="text-[11px] text-slate-400">Added {formatDateTime(d.uploadedAt)}{d.uploadedBy ? ` by ${d.uploadedBy}` : ''}</div>
+                <div className="text-[11px] text-slate-400 break-words">Added {formatDateTime(d.uploadedAt)}{d.uploadedBy ? ` by ${d.uploadedBy}` : ''}</div>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {readOnly ? (
                     <span className={cn('text-[11px] font-semibold', d.forPatient ? 'text-teal-700' : 'text-slate-500')}>{d.forPatient ? 'Patient can see it' : 'Clinic only'}</span>
