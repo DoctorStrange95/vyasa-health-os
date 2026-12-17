@@ -82,7 +82,8 @@ export function VitalsTable({ vitals, patientId }: { vitals: Vitals[]; patientId
   const [deleting, setDeleting] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
   // A reading entered by mistake: doctors, or whoever entered it, within 24 hours of entering it.
-  const canDelete = (l: Line) => !!l.vid && !!l.createdAt && now - new Date(l.createdAt).getTime() < 24 * 3_600_000
+  // Readings entered before this existed have no createdAt: the time they were taken stands in.
+  const canDelete = (l: Line) => !!l.vid && now - new Date(l.createdAt ?? l.time).getTime() < 24 * 3_600_000
     && (['doctor', 'clinic_admin', 'clinic_manager'].includes(user?.role ?? '') || (l.recordedById != null && l.recordedById === user?.id));
   async function remove(l: Line) {
     if (!l.vid || !window.confirm(`Delete the reading of ${formatDateTime(l.time)}${l.bp ? ` (BP ${l.bp})` : ''}? Use this only for a reading entered by mistake.`)) return;
