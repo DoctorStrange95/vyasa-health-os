@@ -39,6 +39,22 @@ interface PrintSections {
   procedures: boolean;
   referral: boolean;
   examSection: boolean;
+  /** Patient's age and sex under the name. */
+  ageSex: boolean;
+  /** The "Ongoing Medication" line. */
+  ongoing: boolean;
+}
+
+/** What the doctor chose to leave out — the WhatsApp message follows the same choice as the PDF. */
+export interface ShareChoice { hiddenRx: string[]; diagnosis: boolean; rx: boolean; advice: boolean; followup: boolean }
+
+const USUAL_KEY = 'vyasa-print-sections';
+const ALL_ON: PrintSections = {
+  complaint: true, hopi: false, vitalsRow: true, specialtyExam: true, examSection: true, diagnosis: true, rx: true,
+  investigation: true, advice: true, followup: true, vaccines: true, procedures: true, referral: true, ageSex: true, ongoing: true,
+};
+function usualSections(): PrintSections {
+  try { return { ...ALL_ON, ...(JSON.parse(localStorage.getItem(USUAL_KEY) ?? '{}') as Partial<PrintSections>) }; } catch { return ALL_ON; }
 }
 
 interface ConsultDraft {
@@ -80,7 +96,7 @@ interface PrintPreviewProps {
   clinicPhone?: string;
   onClose: () => void;
   /** Send on WhatsApp; makePdf builds the prescription PDF (named Prescription_<patient>_<date>.pdf). */
-  onWhatsApp?: (makePdf: () => Promise<File | null>) => void;
+  onWhatsApp?: (makePdf: () => Promise<File | null>, choice?: ShareChoice) => void;
   /** Opened from a WhatsApp button: make the WhatsApp button stand out. */
   highlightWhatsApp?: boolean;
   /** A saved visit: shows “Send to pharmacy / lab” (the doctor's partners). */
@@ -147,8 +163,9 @@ export function formatReferral(r?: { specialty?: string; doctorName?: string; re
   return `${who || 'Specialist'}${urgency}${reason}`;
 }
 
-export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, highlightWhatsApp, sendVisitId, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer: issuerProp, patientCopy, printVisit }: PrintPreviewProps) {
+export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, highlightWhatsApp, sendVisitId, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer: issuerProp, patientCopy, printVisit }: PrintPreviewProps) {
   const me = useAuthStore(s => s.user?.id);
+  let draft = draftIn;
   const otherDoctor = !issuerProp && !!printVisit?.id && String(printVisit.doctorId ?? '') !== String(me);
   const [fetched, setFetched] = useState<{ pad: Record<string, unknown>; org: OrgInfo | null; eSignUrl: string; bookingUrl: string } | null | 'none'>(null);
   useEffect(() => {
@@ -200,21 +217,13 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
   const _hCm = parseFloat(draft.vitals.height || '');
   const bmiVal = _wKg > 0 && _hCm > 0 ? (_wKg / ((_hCm / 100) ** 2)).toFixed(1) : '';
 
-  const [ps, setPs] = useState<PrintSections>({
-    complaint: true,
-    hopi: false,
-    vitalsRow: true,
-    specialtyExam: true,
-    examSection: true,
-    diagnosis: true,
-    rx: true,
-    investigation: true,
-    advice: true,
-    followup: true,
-    vaccines: true,
-    procedures: true,
-    referral: true,
-  });
+  // The doctor's usual choice (kept on this device); a patient's copy prints everything as issued.
+  const [ps, setPs] = useState<PrintSections>(() => (patientCopy ? ALL_ON : usualSections()));
+  // Medicines left off this copy (by row) — e.g. one not relevant to whoever receives it.
+  const [hiddenRx, setHiddenRx] = useState<Set<string>>(new Set());
+  const [savedUsual, setSavedUsual] = useState(false);
+  if (hiddenRx.size) draft = { ...draft, rxRows: (draft.rxRows ?? []).filter(r => !hiddenRx.has(r.id)) };
+  const allRx = (draftIn.rxRows ?? []).filter(r => r.drug?.trim());
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [sendingTo, setSendingTo] = useState(false);
   // Where this prescription's medicines / tests were sent — printed on it for the patient.
@@ -254,6 +263,8 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
     { key: 'vaccines', label: 'Vaccines Given' },
     { key: 'procedures', label: 'Procedures Done' },
     { key: 'referral', label: 'Referral' },
+    { key: 'ongoing', label: 'Ongoing Medication' },
+    { key: 'ageSex', label: 'Age & sex' },
   ];
 
   // Build a fully self-contained HTML doc with INLINE styles so it prints
@@ -314,10 +325,10 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
       <div style="padding:12px 20px 8px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
         <div style="flex:1;min-width:0;">
           <div style="font-size:14px;font-weight:700;color:#0f172a;">${ptName}</div>
-          <div style="font-size:12px;color:#64748b;margin-top:1px;">${esc(ptAgeGender)}</div>
+          ${ps.ageSex ? `<div style="font-size:12px;color:#64748b;margin-top:1px;">${esc(ptAgeGender)}</div>` : ''}
           ${consultTypeLabel ? `<div style="font-size:11px;color:#0d9488;margin-top:3px;font-weight:600;">◉ ${esc(consultTypeLabel)}</div>` : ''}
           <div style="font-size:12px;color:#475569;margin-top:8px;"><strong>Drug Allergies</strong> • ${allergies}</div>
-          <div style="font-size:12px;color:#475569;margin-top:2px;"><strong>Ongoing Medication</strong> • ${currentMeds}</div>
+          ${ps.ongoing ? `<div style="font-size:12px;color:#475569;margin-top:2px;"><strong>Ongoing Medication</strong> • ${currentMeds}</div>` : ''}
         </div>
         <div style="text-align:right;font-size:12px;color:#475569;flex-shrink:0;white-space:nowrap;">
           <strong>Date : ${esc(dateStr)}</strong>
@@ -737,9 +748,9 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             isn't squeezed to one word per line on a phone. */}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{patient.name}</div>
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
+          {ps.ageSex && <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
             {[patientAge ? `${patientAge} Yrs` : '', patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : patient.gender || ''].filter(Boolean).join(', ')}
-          </div>
+          </div>}
           {draft.consultationType && (
             <div style={{ fontSize: 11, color: '#0d9488', marginTop: 3, fontWeight: 600 }}>
               ◉ {draft.consultationType === 'video' ? 'Teleconsultation · Video' : draft.consultationType === 'phone' ? 'Teleconsultation · Phone' : 'In-Person Visit'}
@@ -748,9 +759,9 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
           <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>
             <strong>Drug Allergies</strong> • {draft.allergiesNote || (patient.allergies?.join(', ')) || 'Not recorded'}
           </div>
-          <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+          {ps.ongoing && <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
             <strong>Ongoing Medication</strong> • {draft.currentMeds || 'Not recorded'}
-          </div>
+          </div>}
         </div>
         <div style={{ textAlign: 'right', fontSize: 12, color: '#475569', flexShrink: 0, whiteSpace: 'nowrap' }}>
           <strong>Date : {today}</strong>
@@ -1083,7 +1094,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
               <Share2 className="w-3.5 h-3.5" /> Share PDF
             </button>
             {onWhatsApp && (
-              <button onClick={() => { onWhatsApp(makePdfFile); onClose(); }} title={patient.phone ? `Opens WhatsApp for ${patient.phone} with the prescription PDF, their login link and the join-Vyasa link` : 'Opens WhatsApp with the prescription PDF, their login link and the join-Vyasa link'}
+              <button onClick={() => { onWhatsApp(makePdfFile, { hiddenRx: [...hiddenRx], diagnosis: ps.diagnosis, rx: ps.rx, advice: ps.advice, followup: ps.followup }); onClose(); }} title={patient.phone ? `Opens WhatsApp for ${patient.phone} with the prescription PDF, their login link and the join-Vyasa link` : 'Opens WhatsApp with the prescription PDF, their login link and the join-Vyasa link'}
                 className={highlightWhatsApp
                   ? 'btn-primary btn-sm flex-1 justify-center whitespace-nowrap !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-700 ring-2 ring-emerald-300 animate-pulse'
                   : 'btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-emerald-700 border-emerald-300 hover:bg-emerald-50'}>
@@ -1112,7 +1123,7 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
                   : 'bg-white border-slate-300 text-slate-600 hover:border-teal-400 hover:text-teal-600'
               )}>
               <Settings2 className="w-3.5 h-3.5" />
-              Print sections
+              What to include
               <span className="ml-1 bg-white/20 rounded px-1 text-[10px]">
                 {SECTION_LABELS.filter(l => ps[l.key]).length}/{SECTION_LABELS.length}
               </span>
@@ -1122,9 +1133,9 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
             {sectionsOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setSectionsOpen(false)} />
-                <div className="absolute left-0 top-full mt-1 z-20 bg-white border border-slate-200 rounded-xl shadow-xl w-56 py-1 overflow-hidden">
+                <div className="absolute left-0 top-full mt-1 z-20 bg-white border border-slate-200 rounded-xl shadow-xl w-72 max-w-[calc(100vw-2rem)] py-1 max-h-[70vh] overflow-y-auto">
                   <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400 border-b border-slate-100">
-                    Toggle print sections
+                    On the print, PDF and WhatsApp
                   </div>
                   {SECTION_LABELS.map(({ key, label }) => (
                     <button key={key} type="button" onClick={() => togglePs(key)}
@@ -1142,7 +1153,21 @@ export function PrintPreview({ patient, draft, pad, clinicName, clinicAddress, c
                       </span>
                       <span className={cn('flex-1 text-left', !ps[key] && 'line-through')}>{label}</span>
                     </button>
-                  ))}
+                  )).flatMap((el, i) => (SECTION_LABELS[i].key === 'rx' && ps.rx && allRx.length > 1 ? [el, (
+                    <div key="rx-each" className="ml-9 mr-3 mb-1 border-l border-slate-200 pl-2">
+                      {allRx.map(r => (
+                        <label key={r.id} className="flex items-center gap-2 py-0.5 text-xs text-slate-600 cursor-pointer">
+                          <input type="checkbox" checked={!hiddenRx.has(r.id)} onChange={() => setHiddenRx(h => { const n = new Set(h); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} />
+                          <span className={cn('truncate', hiddenRx.has(r.id) && 'line-through text-slate-400')}>{r.drug} {r.dose || r.strength}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )] : [el]))}
+                  <div className="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100 flex items-center gap-1">The private note is never included.</div>
+                  <button type="button" onClick={() => { localStorage.setItem(USUAL_KEY, JSON.stringify(ps)); setSavedUsual(true); setTimeout(() => setSavedUsual(false), 1800); }}
+                    className="w-full text-left px-3 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50 border-t border-slate-100">
+                    {savedUsual ? '✓ Kept as your usual' : 'Keep these sections as my usual'}
+                  </button>
                 </div>
               </>
             )}

@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, Eye, EyeOff, FileText, FolderOpen, Loader2, Pencil, Trash2, Upload, X } from 'lucide-react';
+import { Check, ExternalLink, Eye, EyeOff, FileText, FolderOpen, Loader2, Pencil, Smartphone, Trash2, Upload, X } from 'lucide-react';
+import { FILE_KIND_LABEL, fileTitle, openFile, patientFilesApi, type DoctorFile } from '@/lib/patientFiles';
+import { referralsApi, type Referral } from '@/lib/referrals';
+import { useAuthStore } from '@/store/useAuthStore';
+import { bareDoctorName } from '@/lib/portal';
 import { docsApi, DOC_KIND_LABEL, type DocKind, type PatientDocument } from '@/lib/visitFiles';
 import { AttachmentThumb } from './AttachmentThumb';
 import { useAppStore } from '@/store/useAppStore';
@@ -27,10 +31,20 @@ export function PatientDocuments({ patientId, readOnly }: { patientId: string; r
   const [docDate, setDocDate] = useState(today);
   const [forPatient, setForPatient] = useState(true);
   const [busy, setBusy] = useState('');
+  // Files the patient sent from their app (theirs: the clinic opens them, the patient can stop sharing).
+  const [sent, setSent] = useState<DoctorFile[]>([]);
+  const [show, setShow] = useState<'all' | 'clinic' | 'consult' | 'patient' | 'referral'>('all');
+  // Documents a referring doctor sent with a referral to this doctor (opened through the referral).
+  const me = useAuthStore(s => s.user?.id);
+  const [referred, setReferred] = useState<Referral[]>([]);
+  const refFiles = referred.filter(r => r.receivingDoctorId === me && r.status === 'accepted')
+    .flatMap(r => (r.packet?.files ?? []).map(f => ({ ...f, referral: r })));
 
   useEffect(() => {
     let alive = true;
     docsApi.list(patientId).then(d => { if (alive) setDocs(d); }).catch(e => { if (alive) setErr(e instanceof Error ? e.message : 'Could not load documents'); });
+    patientFilesApi.forPatient(patientId).then(f => { if (alive) setSent(f); }).catch(() => {});
+    referralsApi.forPatient(patientId).then(r => { if (alive) setReferred(r); }).catch(() => {});
     return () => { alive = false; };
   }, [patientId]);
 
@@ -100,7 +114,7 @@ export function PatientDocuments({ patientId, readOnly }: { patientId: string; r
     <div className="space-y-4">
       <div>
         <h2 className="font-bold text-slate-900">Reports &amp; documents</h2>
-        <p className="text-xs text-slate-500">Reports, scans and papers on this patient’s record. Those marked “Patient can see it” are in the patient’s app under Reports.</p>
+        <p className="text-xs text-slate-500">Reports, scans and papers on this patient’s record, photos from consultations, and files the patient sent from their app. Those marked “Patient can see it” are in the patient’s app under Reports.</p>
       </div>
       {!readOnly && (
         <section className="card p-4 space-y-3">
@@ -146,14 +160,64 @@ export function PatientDocuments({ patientId, readOnly }: { patientId: string; r
 
       {err && <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{err}</div>}
       {!docs && !err && <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-teal-500" /></div>}
-      {docs && docs.length === 0 && (
+      {docs && (docs.length > 0 || sent.length > 0 || refFiles.length > 0) && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
+          {([['all', 'All', docs.length + sent.length + refFiles.length], ['clinic', 'Clinic', docs.filter(d => !d.visitId).length], ['consult', 'Consultation photos', docs.filter(d => d.visitId).length], ['patient', 'Sent by patient', sent.length], ['referral', 'From referrals', refFiles.length]] as const)
+            .filter(([k, , n]) => k === 'all' || n > 0).map(([k, label, n]) => (
+              <button key={k} type="button" onClick={() => setShow(k)}
+                className={cn('rounded-full border px-3 py-1 text-xs font-semibold', show === k ? 'border-teal-400 bg-teal-50 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50')}>
+                {label} <span className="font-normal text-slate-400">{n}</span>
+              </button>
+            ))}
+        </div>
+      )}
+      {sent.length > 0 && (show === 'all' || show === 'patient') && (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {sent.map(f => (
+            <li key={f.id} className="card p-3 flex gap-3 min-w-0 border-teal-200">
+              <div className="w-12 h-12 rounded-lg bg-teal-50 flex items-center justify-center flex-none"><Smartphone className="w-5 h-5 text-teal-600" /></div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-start gap-2 min-w-0">
+                  <div className="font-semibold text-slate-900 break-words min-w-0">{fileTitle(f)}</div>
+                  {f.isNew && <span className="text-[10px] font-bold rounded-full bg-teal-600 text-white px-1.5 py-0.5 flex-none">NEW</span>}
+                </div>
+                <div className="text-xs text-slate-500">{FILE_KIND_LABEL[f.kind] ?? 'File'}{f.docDate ? ` · dated ${f.docDate.split('-').reverse().join('-')}` : ''}</div>
+                <div className="text-[11px] text-teal-700 font-semibold">Sent by the patient · {formatDateTime(f.sharedAt)}</div>
+                <div className="flex items-center gap-2 pt-1">
+                  <button type="button" className="btn-secondary btn-sm" onClick={() => { void openFile(() => patientFilesApi.doctorLink(f.id)); setSent(l => l.map(x => (x.id === f.id ? { ...x, isNew: false } : x))); }}>
+                    <ExternalLink className="w-3.5 h-3.5" /> Open
+                  </button>
+                  <span className="text-[11px] text-slate-400">The patient's own file — they can stop sharing it.</span>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {refFiles.length > 0 && (show === 'all' || show === 'referral') && (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {refFiles.map(f => (
+            <li key={`${f.referral.id}-${f.id}`} className="card p-3 flex gap-3 min-w-0 border-indigo-200">
+              <div className="w-12 h-12 rounded-lg bg-indigo-50 flex items-center justify-center flex-none"><FileText className="w-5 h-5 text-indigo-600" /></div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="font-semibold text-slate-900 break-words min-w-0">{f.title}</div>
+                <div className="text-[11px] text-indigo-700 font-semibold">From referral · Dr. {bareDoctorName(f.referral.referringDoctorName)}</div>
+                <button type="button" className="btn-secondary btn-sm" onClick={() => { void openFile(() => referralsApi.fileLink(f.referral.id, f.id)); }}>
+                  <ExternalLink className="w-3.5 h-3.5" /> Open
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {docs && docs.length === 0 && sent.length === 0 && refFiles.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-12 text-center text-sm text-slate-400">
           <FileText className="w-8 h-8 mx-auto mb-2 text-slate-300" /> No documents yet
         </div>
       )}
-      {docs && docs.length > 0 && (
+      {docs && docs.length > 0 && show !== 'patient' && show !== 'referral' && (
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {docs.map(d => (
+          {docs.filter(d => show === 'all' || (show === 'consult' ? !!d.visitId : !d.visitId)).map(d => (
             <li key={d.id} className="card p-3 flex gap-3 min-w-0">
               <div className="w-20 sm:w-24 flex-none overflow-hidden">
                 <AttachmentThumb patientId={patientId} a={{ id: d.id, fileId: d.id, mime: d.mime, label: d.fileName, type: d.mime.startsWith('image/') ? 'photo' : 'report', uploadedAt: d.uploadedAt }} />

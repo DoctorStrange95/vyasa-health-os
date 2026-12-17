@@ -8,6 +8,9 @@ import { api } from '@/lib/api';
 import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { bareDoctorName } from '@/lib/portal';
+import { useNavigate } from 'react-router-dom';
+import type { Referral, ReferralPacket } from '@/lib/referrals';
+import { PacketView, ReplyView, SendAlong, type SendAlongValue } from '@/components/referrals/ReferralParts';
 
 /* ── Types ──────────────────────────────────────────────────────────────────── */
 interface DoctorSearch {
@@ -15,20 +18,6 @@ interface DoctorSearch {
   qualification: string; profilePhotoUrl: string; city: string; state: string;
 }
 
-interface Referral {
-  id: number;
-  referringDoctorId: number; referringDoctorName: string;
-  referringDoctorSpecialty: string; referringDoctorPhoto: string;
-  receivingDoctorId: number; receivingDoctorName: string;
-  receivingDoctorSpecialty: string; receivingDoctorPhoto: string;
-  patientId: string | null; patientName: string;
-  patientAge: number | null; patientGender: string; patientPhone: string;
-  reason: string; notes: string; clinicalInfo: string;
-  urgency: 'routine' | 'urgent' | 'emergency';
-  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
-  declinedReason: string;
-  createdAt: string; acceptedAt: string | null; declinedAt: string | null;
-}
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
 
@@ -60,16 +49,21 @@ function DoctorAvatar({ name, photo, size = 36 }: { name: string; photo?: string
 }
 
 /* ── Send Referral Modal ─────────────────────────────────────────────────────── */
-function SendReferralModal({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
+export function SendReferralModal({ onClose, onSent, initialPatientId = '', initialReason = '', note }: {
+  onClose: () => void; onSent: () => void;
+  /** Opened from a consultation: the patient, the reason written there, and today's note. */
+  initialPatientId?: string; initialReason?: string; note?: ReferralPacket['note'] | null;
+}) {
   const { patients } = useAppStore();
+  const [along, setAlong] = useState<SendAlongValue | null>(null);
   const [doctorQuery, setDoctorQuery] = useState('');
   const [doctorResults, setDoctorResults] = useState<DoctorSearch[]>([]);
   const [selectedDoctor, setSelectedDoctor] = useState<DoctorSearch | null>(null);
   const [searchingDocs, setSearchingDocs] = useState(false);
-  const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [selectedPatientId, setSelectedPatientId] = useState(initialPatientId);
   const [form, setForm] = useState({
     patientName: '', patientAge: '', patientGender: 'M', patientPhone: '',
-    reason: '', notes: '', clinicalInfo: '', urgency: 'routine' as Referral['urgency'],
+    reason: initialReason, notes: '', clinicalInfo: '', urgency: 'routine' as Referral['urgency'],
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -107,6 +101,7 @@ function SendReferralModal({ onClose, onSent }: { onClose: () => void; onSent: (
     if (!form.patientName.trim() || !form.reason.trim()) {
       setError('Patient name and referral reason are required'); return;
     }
+    if (along?.picked && !along.consent) { setError('Tick that the patient agreed to share what you are sending along'); return; }
     setSubmitting(true); setError('');
     try {
       await api.post('/referrals', {
@@ -120,6 +115,7 @@ function SendReferralModal({ onClose, onSent }: { onClose: () => void; onSent: (
         notes: form.notes.trim(),
         clinicalInfo: form.clinicalInfo.trim(),
         urgency: form.urgency,
+        ...(selectedPatientId && along?.picked ? { packet: along.packet, fileIds: along.fileIds, consent: along.consent } : {}),
       });
       onSent();
       onClose();
@@ -249,6 +245,8 @@ function SendReferralModal({ onClose, onSent }: { onClose: () => void; onSent: (
               value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
           </div>
 
+          {selectedPatientId && <SendAlong key={selectedPatientId} patientId={selectedPatientId} note={selectedPatientId === initialPatientId ? note : undefined} onChange={setAlong} />}
+
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">{error}</div>
           )}
@@ -279,6 +277,10 @@ function ReferralCard({
   const [declining, setDeclining] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
   const [expanded, setExpanded] = useState(false);
+  const [showPacket, setShowPacket] = useState(false);
+  const navigate = useNavigate();
+  const sa = referral.sentAlong;
+  const sentWords = sa ? [sa.note && 'note', sa.meds && `${sa.meds} medicines`, sa.vitals && 'vitals', sa.labs && `${sa.labs} lab results`, sa.files && `${sa.files} document${sa.files === 1 ? '' : 's'}`].filter(Boolean).join(', ') : '';
 
   return (
     <div className="card p-4">
@@ -334,6 +336,29 @@ function ReferralCard({
         {expanded && referral.notes && (
           <div className="mt-2 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
             {referral.notes}
+          </div>
+        )}
+        {sentWords && (
+          <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-slate-600"><b>Sent along:</b> {sentWords}</span>
+              {referral.packet
+                ? <button type="button" onClick={() => setShowPacket(v => !v)} className="ml-auto font-semibold text-teal-700">{showPacket ? 'Hide' : 'View'}</button>
+                : !isSent && referral.status === 'pending' && <span className="ml-auto text-slate-400">opens when you accept</span>}
+            </div>
+            {showPacket && referral.packet && <div className="mt-2"><PacketView referral={referral} packet={referral.packet} /></div>}
+          </div>
+        )}
+        {isSent && referral.reply && <div className="mt-2"><ReplyView referral={referral} reply={referral.reply} /></div>}
+        {!isSent && referral.status === 'accepted' && referral.patientId && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn-primary btn-sm" onClick={() => navigate(`/app/consult/${encodeURIComponent(referral.patientId!)}`)}>
+              <Stethoscope className="w-3.5 h-3.5" /> {referral.reply ? 'Open consultation' : 'Start consultation'}
+            </button>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => navigate(`/app/patients/${encodeURIComponent(referral.patientId!)}`)}>
+              <User className="w-3.5 h-3.5" /> Patient record
+            </button>
+            {referral.reply && <span className="text-[11px] text-emerald-700 font-semibold self-center">✓ Reply sent to Dr. {bareDoctorName(referral.referringDoctorName)}</span>}
           </div>
         )}
         {referral.status === 'declined' && referral.declinedReason && (
@@ -418,6 +443,8 @@ function ReferralsPageInner({ userId }: { userId: number }) {
     setActionLoading(id);
     try {
       await api.patch(`/referrals/${id}`, { action, declinedReason });
+      // Accepting gives this doctor their own record of the patient: fetch it so it opens at once.
+      if (action === 'accept') await useAppStore.getState().syncFromBackend({ force: true }).catch(() => {});
       const label = action === 'accept' ? 'Referral accepted' : action === 'decline' ? 'Referral declined' : 'Referral cancelled';
       showToast(label, action === 'accept' ? 'success' : 'info');
       load();
@@ -536,8 +563,9 @@ function ReferralsPageInner({ userId }: { userId: number }) {
         <div className="mt-6 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 flex items-start gap-3">
           <Stethoscope className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
           <div className="text-xs text-blue-700 leading-relaxed">
-            <strong>Clinical referrals are private</strong> — only you and the receiving doctor can see the patient information.
-            After accepting, the patient can be scheduled for an appointment separately.
+            <strong>Clinical referrals are private</strong> — only you and the receiving doctor can see the patient information,
+            and only what the referring doctor chose to send, with the patient's agreement. Accepting adds the patient to your
+            records; your consultation can be sent back to the referring doctor.
             <button onClick={() => setShowSend(true)} className="ml-2 font-bold text-blue-800 underline underline-offset-2">
               Refer a patient <ArrowRight className="w-3 h-3 inline" />
             </button>

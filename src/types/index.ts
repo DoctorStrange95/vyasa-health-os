@@ -157,6 +157,12 @@ export interface Medication {
   statusNote?: string; statusBy?: string; statusAt?: string | null;
   /** A dose change: the order this one replaced. */
   replaces?: string | null;
+  /** The consultation it was written in. */
+  visitId?: string | null;
+  /** OPD course: its last day (YYYY-MM-DD); after it, the medicine is finished. Empty = long-term. */
+  endsOn?: string | null;
+  /** 'opd' when written in a consultation; ward orders have none. */
+  kind?: string | null;
 }
 
 // ─── Lab ─────────────────────────────────────────────────────────────────────

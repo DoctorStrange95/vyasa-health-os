@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Patient, Alert, Vitals, Medication, LabOrder, NursingNote, ChatMessage, MAREntry, QueueEntry, Bed, Staff, Bill, VisitRecord, DoctorAvailability, AppointmentEntry, NursingPhoto, BookingSlot } from '@/types';
 import { localDate } from '@/lib/utils';
+import { drugKey, rxFromRow, type ConsultMedicines } from '@/lib/rxCourse';
 
 interface AppState {
   // Data
@@ -45,6 +46,8 @@ interface AppState {
   addVitals: (v: Vitals) => void;
   setPrescriptions: (patientId: string, rx: Medication[]) => void;
   addPrescription: (rx: Medication) => void;
+  /** An OPD consultation's medicines, saved together (see POST /prescriptions/consult). */
+  saveConsultMedicines: (c: ConsultMedicines) => void;
   setLabOrders: (patientId: string, labs: LabOrder[]) => void;
   addLabOrder: (lab: LabOrder) => void;
   updateLabResult: (id: string, patientId: string, patch: Partial<Pick<LabOrder, 'result' | 'unit' | 'refRange' | 'critical' | 'resultTime' | 'reportDataUrl' | 'status'>>) => void;
@@ -374,6 +377,33 @@ export const useAppStore = create<AppState>()(
     }));
     const body = { ...rx, patient: patientSnapshot(get, rx.patientId!) };
     persistWrite(get, { key: `prescription:${rx.id}`, method: 'post', path: '/prescriptions', body, label: 'Prescription' });
+  },
+  saveConsultMedicines: (c) => {
+    // Shown at once; the server's answer (real ids, what it replaced) takes over when it arrives.
+    const at = c.time;
+    const written = new Set(c.meds.map(m => drugKey(m.drug)));
+    const stop = new Set(c.stop.map(x => x.id));
+    const list = (get().prescriptions[c.patientId] ?? []).map(r => {
+      const running = r.status === 'active' || r.status === 'held';
+      if (!running) return r;
+      const k = drugKey(r.drug);
+      if (r.visitId === c.visitId) return written.has(k) ? r : { ...r, status: 'discontinued' as const, statusNote: 'Taken off when the consultation was edited', statusAt: at };
+      if (written.has(k)) return { ...r, status: 'discontinued' as const, statusNote: 'Changed at consultation', statusBy: c.prescribedBy, statusAt: at };
+      if (stop.has(r.id)) return { ...r, status: 'discontinued' as const, statusNote: c.stop.find(x => x.id === r.id)?.note || 'Stopped at consultation', statusBy: c.prescribedBy, statusAt: at };
+      return r;
+    });
+    const mine = new Set(list.filter(r => r.visitId === c.visitId && r.status === 'active').map(r => drugKey(r.drug)));
+    const added: Medication[] = c.meds.filter(m => !mine.has(drugKey(m.drug))).map((m, i) => ({
+      id: `pending-${c.visitId}-${i}`, patientId: c.patientId, visitId: c.visitId, kind: 'opd', ...m,
+      prescribedBy: c.prescribedBy, time: at, status: 'active',
+    }));
+    set(s => ({ prescriptions: { ...s.prescriptions, [c.patientId]: [...added, ...list] } }));
+    persistWrite(get, {
+      key: `consult-rx:${c.visitId}`, method: 'post', path: '/prescriptions/consult', label: 'Prescription',
+      body: { ...c, patient: patientSnapshot(get, c.patientId) },
+    }, res => {
+      if (Array.isArray(res)) set(s => ({ prescriptions: { ...s.prescriptions, [c.patientId]: res.map(r => rxFromRow(r as Record<string, unknown>)) } }));
+    });
   },
   setLabOrders: (pid, labs) => set(s => ({ labOrders: { ...s.labOrders, [pid]: labs } })),
   addLabOrder: (lab) => {
@@ -940,8 +970,11 @@ export const useAppStore = create<AppState>()(
       const localRx = get().prescriptions;
       for (const [pid, list] of Object.entries(localRx)) {
         const backendIds = new Set((rxMap[pid] ?? []).map(r => r.id));
-        const localOnly = list.filter(r => !backendIds.has(r.id));
+        // A consultation's medicines not yet on the server stay while their save is queued;
+        // the server gives them their real ids, so they are never offered for upload one by one.
+        const localOnly = list.filter(r => !backendIds.has(r.id) && (!r.id.startsWith('pending-') || queued.has(`consult-rx:${r.visitId ?? ''}`)));
         for (const r of localOnly) {
+          if (r.id.startsWith('pending-')) continue;
           if (!queued.has(`prescription:${r.id}`)) found.push({ key: `prescription:${r.id}`, method: 'post', path: '/prescriptions', body: { ...r, patientId: pid }, label: 'Prescription', failedAt: now() });
         }
         if (localOnly.length) rxMap[pid] = [...(rxMap[pid] ?? []), ...localOnly];

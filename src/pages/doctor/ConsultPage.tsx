@@ -23,15 +23,20 @@ import { usePadStore } from '@/store/usePadStore';
 import { BodyExam } from '@/components/exam/BodyExam';
 import { hasBodyExam } from '@/lib/examModel';
 import { ClinicalCalculators } from '@/components/ClinicalCalculators';
-import { PrintPreview, formatReferral } from '@/components/PrintPreview';
+import { PrintPreview, formatReferral, type ShareChoice } from '@/components/PrintPreview';
 import { RxSection, type RxRow, type RxForm } from '@/components/prescription/RxSection';
 import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
+import { RxStartFrom, RxAlsoTaking, fromRunning, type PickedDrug } from '@/components/prescription/OpdMedicines';
+import { drugKey, medLabel, rxFromRow, takingNow } from '@/lib/rxCourse';
+import { referralsApi, type Referral } from '@/lib/referrals';
+import { PacketView, ReplyView } from '@/components/referrals/ReferralParts';
+import { SendReferralModal } from '@/pages/doctor/ReferralsPage';
 import { SpecialtyExamSection, detectSpecialty, specialtyLabel, ALL_SPECIALTY_MODULES, MODULE_META, SPECIALTY_COLORS } from '@/components/prescription/SpecialtyExamSection';
 import type { SpecialtyKey } from '@/components/prescription/SpecialtyExamSection';
 import { cn, formatDateTime, localDate, tempUnit } from '@/lib/utils';
 import { api, isApiEnabled, trackEvent } from '@/lib/api';
 import { connectSocket, joinPatientRoom, leavePatientRoom } from '@/lib/socket';
-import type { VaccineEntry, ProcedureEntry, AttachmentEntry, VisitRecord, LabOrder, Vitals } from '@/types';
+import type { VaccineEntry, ProcedureEntry, AttachmentEntry, VisitRecord, LabOrder, Vitals, Medication } from '@/types';
 import { tempMrn, showMrn } from '@/lib/mrn';
 import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
 import { whatsAppWithLink } from '@/lib/patientLink';
@@ -75,6 +80,12 @@ interface ConsultDraft {
 }
 
 const COMORBIDITY_OPTIONS = ['Diabetes (DM)', 'Hypertension (HTN)', 'Thyroid disorder', 'Asthma / COPD', 'Cardiac disease', 'CKD', 'Cancer', 'Epilepsy', 'Tuberculosis', 'Hepatitis B/C', 'HIV'];
+
+/** A saved "Ongoing Medication" line without the medicines on the chart (those show in the prescription box). */
+function outsideOnly(line: string, rx: Medication[]): string {
+  const keys = takingNow(rx).map(r => drugKey(r.drug)).filter(Boolean);
+  return line.split(/,\s*/).map(x => x.trim()).filter(x => x && !keys.some(k => drugKey(x).startsWith(k))).join(', ');
+}
 
 const BLANK_RX_ROW = (): RxRow => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`, form: 'Tab', drug: '', dose: '', strength: '', puffs: '', doseML: '', route: 'Oral', frequency: 'OD', duration: '5 days', instructions: '' });
 
@@ -273,7 +284,7 @@ function SortableItem({ id, children, sectionIdx }: { id: string; children: Reac
 export default function ConsultPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
-  const { patients, appointments, queue, prescriptions, labOrders, vitals, visits, addPrescription, addVitals, upsertPatient, addVisit, updateVisit, updateAppointment, showToast, setVitals } = useAppStore();
+  const { patients, appointments, queue, prescriptions, labOrders, vitals, visits, addPrescription, setPrescriptions, saveConsultMedicines, addVitals, upsertPatient, addVisit, updateVisit, updateAppointment, showToast, setVitals } = useAppStore();
   const { user } = useAuthStore();
   const { settings: pad, recordPrescriptionUsage, consultLayout, setConsultLayout, org } = usePadStore();
   // The clinic this consultation happens at: one of the clinics this doctor
@@ -395,6 +406,19 @@ export default function ConsultPage() {
     }
   }, [patientId, patient, appointments]);
   const prevRx = prescriptions[patientId ?? ''] ?? [];
+  useEffect(() => {
+    if (!patientId || !isApiEnabled()) return;
+    let alive = true;
+    referralsApi.forPatient(patientId).then(r => { if (alive) setReferrals(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [patientId]);
+  // The patient's medicines as the server has them now (courses that ended, changes made elsewhere).
+  useEffect(() => {
+    if (!patientId || !isApiEnabled()) return;
+    api.get<Record<string, unknown>[]>(`/prescriptions/patient/${patientId}`)
+      .then(rows => { if (Array.isArray(rows) && rows.length) setPrescriptions(patientId, rows.map(rxFromRow)); })
+      .catch(() => {});
+  }, [patientId, setPrescriptions]);
   const prevLabs = labOrders[patientId ?? ''] ?? [];
   const prevVitals = (vitals[patientId ?? ''] ?? []).slice(-1)[0];
 
@@ -449,6 +473,14 @@ export default function ConsultPage() {
   const [procedures, setProcedures] = useState<ProcedureEntry[]>([]);
   const [attachments, setAttachments] = useState<AttachmentEntry[]>([]);
   const [uploading, setUploading] = useState(0);
+  // Referrals about this patient: the specialist sees what was sent and can send their note back;
+  // the referring doctor sees the reply.
+  const [referrals, setReferrals] = useState<Referral[]>([]);
+  const [sendBack, setSendBack] = useState(true);
+  const [careBy, setCareBy] = useState<'back' | 'me' | 'both'>('back');
+  const [vyasaRefer, setVyasaRefer] = useState(false);
+  // OPD: running medicines the doctor chose to stop at this consultation.
+  const [stopRx, setStopRx] = useState<Set<string>>(new Set());
   // Vitals boxes start with the last reading; they are recorded as a new reading only if typed in now.
   const vitalsTouched = useRef(false);
   // Whether the doctor has typed anything yet (a consultation loading late must not overwrite it).
@@ -505,7 +537,8 @@ export default function ConsultPage() {
         allergiesNote: patient.allergies?.join(', ') ?? '',
         diagnosis: patient.diagnosis ?? '',
         // Only auto-fill currentMeds if it's still empty (don't overwrite what doctor typed)
-        currentMeds: d.currentMeds.trim() ? d.currentMeds : (prevActiveMeds || d.currentMeds),
+        // OPD lists running medicines in the prescription box; this field is for ones from elsewhere.
+        currentMeds: d.currentMeds.trim() || !(patient.status === 'IPD' || patient.status === 'Critical') ? d.currentMeds : (prevActiveMeds || d.currentMeds),
         consultationType: d.consultationType ?? consultationType,
         vitals: prevVitals ? {
           bp: prevVitals.bp ?? '', hr: String(prevVitals.pulse ?? ''),
@@ -557,7 +590,9 @@ export default function ConsultPage() {
       socialHistory: todayVisit.socialHistory ?? '',
       allergiesNote: todayVisit.allergiesNote ?? d.allergiesNote,
       // Saved ongoing medicines; if none were written, keep the patient's running medicines filled in above.
-      currentMeds: todayVisit.currentMeds?.trim() ? todayVisit.currentMeds : d.currentMeds,
+      currentMeds: !isIPDPatient
+        ? outsideOnly(todayVisit.currentMeds ?? '', useAppStore.getState().prescriptions[patientId ?? ''] ?? [])
+        : todayVisit.currentMeds?.trim() ? todayVisit.currentMeds : d.currentMeds,
       generalExam: todayVisit.generalExam ?? '',
       systemicExam: todayVisit.systemicExam ?? '',
       bodyNotes: todayVisit.bodyNotes ?? {},
@@ -665,19 +700,20 @@ export default function ConsultPage() {
     set('rxRows', draft.rxRows.map(r => r.id === id ? { ...r, ...fields } : r));
   }
 
-  function sendWhatsApp(makePdf?: () => Promise<File | null>) {
+  function sendWhatsApp(makePdf?: () => Promise<File | null>, choice?: ShareChoice) {
     if (!patient) return;
     const { settings: p } = usePadStore.getState();
     const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     const doc = p.doctorName || user?.name || 'Doctor';
-    const drugs = draft.rxRows.filter(r => r.drug.trim());
+    // The same choice as the PDF: sections and medicines left out stay out of the message too.
+    const drugs = choice && !choice.rx ? [] : draft.rxRows.filter(r => r.drug.trim() && !choice?.hiddenRx.includes(r.id));
 
     let msg = `*${doc}*\n`;
     if (p.clinicName) msg += `${p.clinicName}\n`;
     if (p.phone) msg += `📞 ${p.phone}\n`;
     msg += `\n*Patient:* ${patient.name}, ${patientAge}Y/${patient.gender}\n`;
     msg += `*Date:* ${today}\n`;
-    if (draft.diagnosis) msg += `*Diagnosis:* ${draft.diagnosis}\n`;
+    if (draft.diagnosis && choice?.diagnosis !== false) msg += `*Diagnosis:* ${draft.diagnosis}\n`;
     if (drugs.length) {
       msg += `\n*℞ Prescription:*\n`;
       drugs.forEach((r, i) => {
@@ -686,8 +722,8 @@ export default function ConsultPage() {
         msg += '\n';
       });
     }
-    if (draft.advice) msg += `\n*Advice:* ${draft.advice}\n`;
-    if (draft.followUp && draft.followUp !== 'No follow-up') msg += `*Follow-up:* After ${draft.followUp}\n`;
+    if (draft.advice && choice?.advice !== false) msg += `\n*Advice:* ${draft.advice}\n`;
+    if (draft.followUp && draft.followUp !== 'No follow-up' && choice?.followup !== false) msg += `*Follow-up:* After ${draft.followUp}\n`;
     msg += `\n_Sent via Vyasa Health OS_`;
 
     // With the patient's own sign-in link, so their records open on their phone without a form.
@@ -728,7 +764,16 @@ export default function ConsultPage() {
       });
     }
 
-    if (!targetVisitId) {
+    if (!(patient.status === 'IPD' || patient.status === 'Critical')) {
+      // OPD: today's medicines saved together — each replaces its earlier entry, a course ends
+      // by itself, the ones chosen to stop are stopped, and saving again updates the same rows.
+      saveConsultMedicines({
+        patientId: patient.id, visitId: thisVisitId, prescribedBy: user?.name ?? 'Doctor', time: new Date().toISOString(),
+        meds: activeDrugs.map(r => ({ drug: r.drug, dose: r.dose, route: r.route, frequency: r.frequency, duration: r.duration, instructions: r.instructions })),
+        stop: running.filter(r => stopRx.has(r.id) && !inRx.has(drugKey(r.drug))).map(r => ({ id: r.id })),
+      });
+      setStopRx(new Set());
+    } else if (!targetVisitId) {
       // A medicine already running for this patient (same dose and frequency) isn't ordered
       // again — each ward round re-saving it was what listed it three times.
       const key = (d: { drug: string; dose?: string; frequency?: string }) => [d.drug, d.dose, d.frequency].map(x => String(x ?? '').trim().toLowerCase()).join('|');
@@ -762,7 +807,7 @@ export default function ConsultPage() {
       familyHistory: draft.familyHistory,
       socialHistory: draft.socialHistory,
       allergiesNote: draft.allergiesNote,
-      currentMeds: draft.currentMeds,
+      currentMeds: ongoingLine,
       vitalsSnapshot: draft.vitals,
       comorbidities: draft.comorbidities.length ? draft.comorbidities : undefined,
       generalExam: draft.generalExam,
@@ -804,6 +849,20 @@ export default function ConsultPage() {
     }
 
     showToast(targetVisitId ? 'Consultation updated' : 'Consultation saved', 'success');
+
+    // A referred patient: the note and prescription go back to the referring doctor (if ticked).
+    for (const r of referredHere) {
+      if (!sendBack) break;
+      void referralsApi.reply(r.id, {
+        visitId: thisVisitId, diagnosis: [draft.diagnosis, draft.secondaryDx].filter(x => x.trim()).join('; '),
+        summary: [draft.chiefComplaint && `Complaint: ${draft.chiefComplaint}`, (draft.generalExam || draft.systemicExam) && `Examination: ${[draft.generalExam, draft.systemicExam].filter(Boolean).join('; ')}`].filter(Boolean).join('\n'),
+        meds: activeDrugs.map(m => ({ drug: m.drug, dose: m.dose, route: m.route, frequency: m.frequency, duration: m.duration, instructions: m.instructions })),
+        tests: draft.investigation, advice: draft.advice, followUp: draft.followUp === 'No follow-up' ? '' : draft.followUp, followUpBy: careBy,
+      }).then(() => {
+        setReferrals(list => list.map(x => (x.id === r.id ? { ...x, repliedAt: new Date().toISOString() } : x)));
+        showToast(`Sent back to Dr. ${bareDoctorName(r.referringDoctorName)}`, 'success');
+      }).catch(e => showToast(`Not sent to the referring doctor: ${e instanceof Error ? e.message : 'try saving again'}`, 'error'));
+    }
     setSaving(false);
 
     const p = useAppStore.getState().patients.find(pt => pt.id === patientId);
@@ -1067,6 +1126,27 @@ export default function ConsultPage() {
     .filter(v => v.id !== editVisitId && Array.isArray(v.drugs) && v.drugs.some(d => d.drug?.trim()))
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
 
+  const referredHere = referrals.filter(r => r.receivingDoctorId === user?.id && r.status === 'accepted');
+  const repliesHere = referrals.filter(r => r.referringDoctorId === user?.id && r.reply);
+  // OPD prescription box: earlier consultations to start from, and what the patient takes now.
+  const thisVisitId = editVisitId ?? (sessionVisit && sessionVisit.patientId === patientId ? sessionVisit.id : null);
+  const earlierVisits = [...(visits[patientId ?? ''] ?? [])]
+    .filter(v => v.id !== thisVisitId)
+    .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  const running = takingNow(prevRx, thisVisitId);
+  const inRx = new Set(draft.rxRows.map(r => drugKey(r.drug)).filter(Boolean));
+  function bringIn(drugs: PickedDrug[]) {
+    const have = new Set(inRx);
+    const rows = drugs.filter(d => { const k = drugKey(d.drug); if (!k || have.has(k)) return false; have.add(k); return true; })
+      .map(d => ({ ...BLANK_RX_ROW(), form: (d.form ?? 'Tab') as RxRow['form'], drug: d.drug, dose: d.dose ?? '', strength: d.strength ?? '', puffs: d.puffs ?? '', route: d.route || 'Oral', frequency: d.frequency || 'OD', duration: d.duration || '5 days', instructions: d.instructions ?? '' }));
+    if (rows.length) set('rxRows', [...draft.rxRows.filter(r => r.drug.trim()), ...rows]);
+  }
+  // Printed as "Ongoing Medication": running medicines kept (not in today's Rx), then ones from elsewhere.
+  const ongoingLine = isIPD ? draft.currentMeds : ([
+    ...running.filter(r => !inRx.has(drugKey(r.drug)) && !stopRx.has(r.id)).map(medLabel),
+    ...(draft.currentMeds.trim() && !/^none$/i.test(draft.currentMeds.trim()) ? [draft.currentMeds.trim()] : []),
+  ].join(', ') || draft.currentMeds.trim());
+
   return (
     <div className="flex flex-col h-full">
       {/* ─── Sticky header ─────────────────────────────────────────────────── */}
@@ -1318,6 +1398,41 @@ export default function ConsultPage() {
           </div>
         )}
 
+        {referredHere.map(r => (
+          <details key={r.id} className="mb-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-2.5" open={!r.repliedAt}>
+            <summary className="cursor-pointer text-sm text-indigo-900">
+              <b>Referred by Dr. {bareDoctorName(r.referringDoctorName)}</b>{r.referringDoctorSpecialty ? ` (${r.referringDoctorSpecialty})` : ''} — {r.reason}
+            </summary>
+            <div className="mt-2 space-y-2">
+              {r.notes && <div className="text-xs text-slate-700 whitespace-pre-line">{r.notes}</div>}
+              {r.packet && <PacketView referral={r} packet={r.packet} />}
+              <div className="rounded-lg border border-indigo-200 bg-white p-2.5 space-y-2">
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-0.5" checked={sendBack} onChange={() => setSendBack(v => !v)} />
+                  <span><b>On saving, send my note &amp; prescription back to Dr. {bareDoctorName(r.referringDoctorName)}</b>
+                    {r.repliedAt && <span className="block text-[11px] text-emerald-700">Sent {formatDateTime(r.repliedAt)} — saving again sends the updated note</span>}</span>
+                </label>
+                {sendBack && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-slate-500 font-semibold">Follow-up with</span>
+                    {(['back', 'me', 'both'] as const).map(k => (
+                      <button key={k} type="button" onClick={() => setCareBy(k)}
+                        className={cn('rounded-lg border px-2.5 py-1 font-semibold', careBy === k ? 'border-indigo-400 bg-indigo-100 text-indigo-900' : 'border-slate-200 text-slate-600')}>
+                        {k === 'back' ? `Dr. ${bareDoctorName(r.referringDoctorName)}` : k === 'me' ? 'Me' : 'Both'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </details>
+        ))}
+        {repliesHere.map(r => (
+          <div key={r.id} className="mb-3">
+            <ReplyView referral={r} reply={r.reply!} onBringIn={isIPD ? undefined : meds => bringIn(meds.map(m => ({ drug: m.drug, dose: m.dose ?? '', route: m.route ?? 'Oral', frequency: m.frequency ?? '', duration: m.duration ?? '', instructions: m.instructions ?? '' })))} />
+          </div>
+        ))}
+
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={sectionOrder} strategy={verticalListSortingStrategy}>
             <SectionOrderCtx.Provider value={sectionOrder}>
@@ -1506,45 +1621,6 @@ export default function ConsultPage() {
               </div>
             ))}
 
-            {/* Current / Ongoing Medications — shown here for OPD with quick-add pills */}
-            <div className="sm:col-span-2">
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-medium text-slate-600 block">Current / Ongoing Medications</label>
-                <button type="button" onClick={() => set('currentMeds', 'None')}
-                  className="text-[10px] font-semibold text-teal-600 hover:text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded px-1.5 py-0.5">
-                  None
-                </button>
-              </div>
-              {/* Quick-add pills from previous active Rx */}
-              {prevRx.filter(r => r.status === 'active').length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {prevRx.filter(r => r.status === 'active').map(r => {
-                    const label = `${r.drug}${r.dose ? ' ' + r.dose : ''}${r.frequency ? ' ' + r.frequency : ''}`;
-                    const alreadyAdded = draft.currentMeds.includes(r.drug);
-                    return (
-                      <button key={r.id} type="button"
-                        onClick={() => {
-                          if (alreadyAdded) return;
-                          const existing = draft.currentMeds.trim();
-                          set('currentMeds', existing ? `${existing}, ${label}` : label);
-                        }}
-                        className={cn(
-                          'text-[11px] font-medium rounded-full px-2.5 py-1 border transition-all',
-                          alreadyAdded
-                            ? 'bg-teal-100 border-teal-300 text-teal-700 cursor-default'
-                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-teal-50 hover:border-teal-300 hover:text-teal-700'
-                        )}>
-                        {alreadyAdded ? '✓ ' : '+ '}{label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <textarea value={draft.currentMeds}
-                onChange={e => set('currentMeds', e.target.value)}
-                rows={2} className="input resize-none text-sm w-full"
-                placeholder="Medications patient is already on (e.g. Tab. Metformin 500mg BD)…" />
-            </div>
           </div>
         </Section>}
 
@@ -1704,6 +1780,7 @@ export default function ConsultPage() {
                 placeholder="Ask the patient — e.g. Penicillin, Sulpha, NSAIDs" />
             </div>
 
+            {isIPD ? (<>
             {/* Ongoing / current medications — quick summary at top of Rx for all patients */}
             <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
               <div className="flex items-center justify-between mb-1.5">
@@ -1773,6 +1850,9 @@ export default function ConsultPage() {
                 </span>
               </button>
             )}
+            </>) : (
+              <RxStartFrom visits={earlierVisits} running={running} onAdd={(d, from) => { bringIn(d); trackEvent(from === 'last' ? 'rx_repeat_last' : 'rx_start_from', { from, meds: d.length }); }} />
+            )}
             <ReadyMixPanel
               diagnosis={draft.diagnosis}
               currentRx={draft.rxRows.filter(r => r.drug.trim()).map(r => ({ drug: r.drug, dose: r.dose, route: r.route, frequency: r.frequency, duration: r.duration, instructions: r.instructions }))}
@@ -1802,7 +1882,8 @@ export default function ConsultPage() {
               showAddButton={true}
             />
 
-            {prevRx.length > 0 && (
+            {isIPD ? (
+              prevRx.length > 0 && (
               <div className="mt-2">
                 <div className="text-xs font-medium text-slate-500 mb-2 flex items-center gap-2">
                   Active from previous visits
@@ -1833,6 +1914,12 @@ export default function ConsultPage() {
                   })}
                 </div>
               </div>
+            )
+            ) : (
+              <RxAlsoTaking running={running} inRx={inRx} stopped={stopRx}
+                onStop={(id, stop) => { typedRef.current = true; setStopRx(x => { const n = new Set(x); if (stop) n.add(id); else n.delete(id); return n; }); }}
+                onAddToRx={r => bringIn([fromRunning(r, earlierVisits)])}
+                outside={draft.currentMeds} onOutside={v => set('currentMeds', v)} />
             )}
           </div>
         </Section>
@@ -2453,6 +2540,17 @@ export default function ConsultPage() {
         </div>
       )}
 
+      {vyasaRefer && (
+        <SendReferralModal onClose={() => setVyasaRefer(false)}
+          onSent={() => { showToast('Referral sent', 'success'); referralsApi.forPatient(patient.id).then(setReferrals).catch(() => {}); }}
+          initialPatientId={patient.id} initialReason={referForm.reason || draft.diagnosis}
+          note={draft.diagnosis.trim() || draft.chiefComplaint.trim() ? {
+            date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+            complaint: draft.chiefComplaint, history: draft.hopi, exam: [draft.generalExam, draft.systemicExam].filter(x => x.trim()).join('\n'),
+            diagnosis: [draft.diagnosis, draft.secondaryDx].filter(x => x.trim()).join('; '), advice: draft.advice,
+          } : null} />
+      )}
+
       {/* ─── Refer to Specialist Modal (intra-visit specialist referral) ───── */}
       {showRefer && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-4" onClick={() => setShowRefer(false)}>
@@ -2470,6 +2568,13 @@ export default function ConsultPage() {
               <button onClick={() => setShowRefer(false)} className="p-1.5 rounded-lg hover:bg-slate-100"><X className="w-4 h-4" /></button>
             </div>
             <div className="p-5 space-y-4">
+              {isApiEnabled() && (
+                <button type="button" onClick={() => { setShowRefer(false); setVyasaRefer(true); }}
+                  className="w-full text-left rounded-xl border-2 border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-3 py-2.5">
+                  <div className="text-sm font-semibold text-indigo-900">Refer to a doctor on Vyasa</div>
+                  <div className="text-xs text-indigo-800/80">Send today's note, medicines and chosen documents (with the patient's agreement) — their reply comes back to you.</div>
+                </button>
+              )}
               <div>
                 <label className="label">Urgency</label>
                 <div className="flex gap-2 mt-1">
@@ -2523,7 +2628,7 @@ export default function ConsultPage() {
       {/* ─── Print Preview Modal ────────────────────────────────────────────── */}
       {showPrint && (
         <PrintPreview
-          patient={patient} draft={{ ...draft, referredTo: draft.referredTo || formatReferral(referForm) }} pad={pad}
+          patient={patient} draft={{ ...draft, currentMeds: ongoingLine, referredTo: draft.referredTo || formatReferral(referForm) }} pad={pad}
           clinicName={activeClinic?.name} clinicAddress={activeClinic?.address} clinicPhone={activeClinic?.phone}
           onClose={() => { setShowPrint(false); setPrintFromSave(false); setWaIntent(false); }}
           onWhatsApp={sendWhatsApp}

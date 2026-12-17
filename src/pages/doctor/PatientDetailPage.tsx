@@ -30,6 +30,7 @@ import { useBedLabel } from '@/lib/useClinicLocations';
 import { WardSuppliesCard } from '@/components/ipd/WardSupplies';
 import { canTreat } from '@/lib/ipd';
 import { MedicationChart } from '@/components/ipd/MedicationChart';
+import { rxFromRow } from '@/lib/rxCourse';
 import { LabChart } from '@/components/ipd/LabChart';
 import { PatientContactLine } from '@/components/patient/PatientProfileEditor';
 import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
@@ -73,12 +74,7 @@ export default function PatientDetailPage() {
       setVitals(id, [...unsent, ...rows]);
     }).catch(() => {});
     api.get<any[]>(`/prescriptions/patient/${id}`).then(rows => {
-      if (rows.length > 0) setPrescriptions(id, rows.map(r => ({
-        id: r.id, patientId: r.patient_id, drug: r.drug, dose: r.dose ?? '',
-        route: r.route ?? '', frequency: r.frequency ?? '', duration: r.duration ?? '',
-        instructions: r.instructions ?? '', status: r.status ?? 'active',
-        time: r.prescribed_at ?? r.created_at, prescribedBy: r.doctor_name ?? '',
-      })));
+      if (rows.length > 0) setPrescriptions(id, rows.map(rxFromRow));
     }).catch(() => {});
     api.get<any[]>(`/labs/patient/${id}`).then(rows => {
       if (!rows.length) return;
