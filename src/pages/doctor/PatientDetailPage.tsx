@@ -17,7 +17,8 @@ import { VisitEditBar, VisitAddenda } from '@/components/patient/VisitEditPanel'
 import { normalizeLab, cacheReport } from '@/lib/labs';
 import { Modal } from '@/components/ui/Modal';
 import { cn, formatDateTime, tempUnit } from '@/lib/utils';
-import type { AppointmentEntry, LabOrder, VisitRecord, Vitals } from '@/types';
+import type { AppointmentEntry, AttachmentEntry, LabOrder, VisitRecord, Vitals } from '@/types';
+import { AttachmentThumb } from '@/components/patient/AttachmentThumb';
 import { isAuthor } from '@/lib/visitEdit';
 import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
@@ -858,18 +859,8 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
               <div>
                 <SectionLabel>Attachments</SectionLabel>
                 <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                  {visit.attachments.map((a: any) => (
-                    <a key={a.id} href={a.dataUrl} target="_blank" rel="noreferrer"
-                      className="rounded-xl overflow-hidden border border-slate-200 hover:border-teal-400 transition-colors cursor-pointer">
-                      {a.type === 'photo' || a.type === 'xray' ? (
-                        <img src={a.dataUrl} alt={a.label} className="w-full h-16 object-cover" />
-                      ) : (
-                        <div className="w-full h-16 flex items-center justify-center bg-slate-50">
-                          <FileText className="w-5 h-5 text-slate-400" />
-                        </div>
-                      )}
-                      <div className="text-[10px] text-slate-500 px-1.5 py-1 truncate">{a.label}</div>
-                    </a>
+                  {visit.attachments.map((a: AttachmentEntry) => (
+                    <AttachmentThumb key={a.id} patientId={visit.patientId} a={a} />
                   ))}
                 </div>
               </div>

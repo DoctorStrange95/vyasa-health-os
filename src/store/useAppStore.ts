@@ -340,7 +340,8 @@ export const useAppStore = create<AppState>()(
   setVitals: (pid, v) => set(s => ({ vitals: { ...s.vitals, [pid]: v } })),
   addVitals: (v) => {
     set(s => ({
-      vitals: { ...s.vitals, [v.patientId]: [v, ...(s.vitals[v.patientId] || [])] }
+      // The same reading saved again (a consultation re-saved) replaces itself.
+      vitals: { ...s.vitals, [v.patientId]: [v, ...(s.vitals[v.patientId] || []).filter(x => x.id !== v.id)] }
     }));
     persistWrite(get, { key: `vitals:${v.id}`, method: 'post', path: '/vitals', body: v, label: 'Vitals' });
     import('@/lib/socket').then(({ emitVitalsUpdate }) => emitVitalsUpdate(v)).catch(() => {});

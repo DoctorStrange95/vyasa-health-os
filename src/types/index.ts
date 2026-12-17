@@ -240,7 +240,10 @@ export interface AttachmentEntry {
   id: string;
   label: string;
   type: 'photo' | 'report' | 'xray' | 'other';
-  dataUrl: string;
+  /** Older consultations kept the picture itself here; new ones keep fileId (the file is in storage). */
+  dataUrl?: string;
+  fileId?: string;
+  mime?: string;
   uploadedAt: string;
 }
 

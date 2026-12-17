@@ -38,6 +38,8 @@ import { whatsAppWithLink } from '@/lib/patientLink';
 import { PatientProfileEditor } from '@/components/patient/PatientProfileEditor';
 import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
 import { LabChart } from '@/components/ipd/LabChart';
+import { AttachmentThumb } from '@/components/patient/AttachmentThumb';
+import { uploadVisitFile } from '@/lib/visitFiles';
 import { bareDoctorName } from '@/lib/portal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -446,6 +448,13 @@ export default function ConsultPage() {
   const [vaccines, setVaccines] = useState<VaccineEntry[]>([]);
   const [procedures, setProcedures] = useState<ProcedureEntry[]>([]);
   const [attachments, setAttachments] = useState<AttachmentEntry[]>([]);
+  const [uploading, setUploading] = useState(0);
+  // Vitals boxes start with the last reading; they are recorded as a new reading only if typed in now.
+  const vitalsTouched = useRef(false);
+  // Whether the doctor has typed anything yet (a consultation loading late must not overwrite it).
+  const typedRef = useRef(false);
+  // Which consultation (patient | ?edit) was loaded into the form, so it loads once.
+  const loadedEdit = useRef('');
   const [customVaxName, setCustomVaxName] = useState('');
   const [customProcName, setCustomProcName] = useState('');
   const [vaxDropOpen, setVaxDropOpen] = useState(false);
@@ -511,12 +520,21 @@ export default function ConsultPage() {
   // Edit mode: a consultation chosen from Visit History (?edit=<id>), or
   // today's. Only the doctor who wrote it may edit, for 24 hours after it was
   // first saved; otherwise a new consultation starts.
+  const patientVisitCount = (visits[patientId ?? ''] ?? []).length;
   useEffect(() => {
+    // Load once per patient / ?edit. The visits may arrive from the server a
+    // moment after the page opens (a fresh sign-in, another device): today's
+    // consultation still opens for editing then, unless the doctor has already
+    // started typing or saved in this session.
+    const guard = `${patientId}|${editParam ?? ''}`;
+    if (loadedEdit.current === guard) return;
+    if (typedRef.current || (sessionVisit && sessionVisit.patientId === patientId)) return;
     const list = visits[patientId ?? ''] ?? [];
     const requested = editParam ? list.find(v => v.id === editParam) : undefined;
     // Visit dates are stored in UTC; compare by the local (India) calendar day.
     const todayVisit = requested ?? list.find(v => localDate(new Date(v.date)) === localDate());
     if (!todayVisit) { setEditVisitId(null); return; }
+    loadedEdit.current = guard;
     const p = useAppStore.getState().patients.find(p => p.id === patientId);
     const isIPDPatient = p?.status === 'IPD' || p?.status === 'Critical';
     if (!isIPDPatient && editTimeLeft(todayVisit, useAuthStore.getState().user) <= 0) {
@@ -531,14 +549,15 @@ export default function ConsultPage() {
     }
     setDraft(d => ({
       ...d,
-      chiefComplaint: todayVisit.chiefComplaint,
+      chiefComplaint: todayVisit.chiefComplaint ?? '',
       hopi: todayVisit.hopi ?? '',
       pastMedical: todayVisit.pastMedical ?? '',
       pastSurgical: todayVisit.pastSurgical ?? '',
       familyHistory: todayVisit.familyHistory ?? '',
       socialHistory: todayVisit.socialHistory ?? '',
       allergiesNote: todayVisit.allergiesNote ?? d.allergiesNote,
-      currentMeds: todayVisit.currentMeds ?? '',
+      // Saved ongoing medicines; if none were written, keep the patient's running medicines filled in above.
+      currentMeds: todayVisit.currentMeds?.trim() ? todayVisit.currentMeds : d.currentMeds,
       generalExam: todayVisit.generalExam ?? '',
       systemicExam: todayVisit.systemicExam ?? '',
       bodyNotes: todayVisit.bodyNotes ?? {},
@@ -546,21 +565,21 @@ export default function ConsultPage() {
       bodyFindings: todayVisit.bodyFindings ?? {},
       spineTests: todayVisit.spineTests ?? [],
       investigation: todayVisit.investigation ?? '',
-      diagnosis: todayVisit.diagnosis,
+      diagnosis: todayVisit.diagnosis ?? '',
       icdCode: todayVisit.icdCode ?? '',
       secondaryDx: todayVisit.secondaryDx ?? '',
-      rxRows: todayVisit.drugs.length > 0
-        ? todayVisit.drugs.map((rx, i) => ({
+      rxRows: (todayVisit.drugs ?? []).length > 0
+        ? (todayVisit.drugs ?? []).map((rx, i) => ({
             id: String(Date.now() + i),
             form: (rx.form as RxForm) ?? 'Tab',
-            drug: rx.drug, dose: rx.dose,
+            drug: rx.drug ?? '', dose: rx.dose ?? '',
             strength: rx.strength ?? '', puffs: rx.puffs ?? '', doseML: '',
-            route: rx.route, frequency: rx.frequency, duration: rx.duration,
+            route: rx.route ?? '', frequency: rx.frequency ?? '', duration: rx.duration ?? '',
             instructions: rx.instructions ?? '',
           }))
         : d.rxRows,
-      advice: todayVisit.advice,
-      followUp: todayVisit.followUp,
+      advice: todayVisit.advice ?? '',
+      followUp: todayVisit.followUp ?? d.followUp,
       privateNote: todayVisit.privateNote ?? '',
       comorbidities: todayVisit.comorbidities ?? [],
       specialtyExam: todayVisit.specialtyExam ?? {},
@@ -586,9 +605,12 @@ export default function ConsultPage() {
     }
     if (todayVisit.vaccines?.length) setVaccines(todayVisit.vaccines);
     if (todayVisit.procedures?.length) setProcedures(todayVisit.procedures);
-  }, [patientId, editParam]);
+    // Photos and reports already attached: saving again must keep them.
+    setAttachments(todayVisit.attachments ?? []);
+  }, [patientId, editParam, patientVisitCount]);
 
   const set = useCallback(<K extends keyof ConsultDraft>(key: K, val: ConsultDraft[K]) => {
+    typedRef.current = true;
     setDraft(d => ({ ...d, [key]: val }));
     clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = window.setTimeout(() => {
@@ -598,6 +620,7 @@ export default function ConsultPage() {
   }, []);
 
   const setV = useCallback((key: keyof ConsultDraft['vitals'], val: string) => {
+    vitalsTouched.current = true; typedRef.current = true;
     setDraft(d => ({ ...d, vitals: { ...d.vitals, [key]: val } }));
   }, []);
 
@@ -676,14 +699,28 @@ export default function ConsultPage() {
       showToast('Please enter at least a diagnosis before finalising', 'error');
       return;
     }
+    if (uploading > 0) {
+      showToast('A photo is still uploading — wait a moment and save again', 'error');
+      return;
+    }
     setSaving(true);
     await new Promise(r => setTimeout(r, 600));
 
-    // Save vitals
-    if (Object.values(draft.vitals).some(Boolean)) {
+    // Save prescriptions — only on NEW visits to avoid duplicates in edit mode.
+    // In edit mode the full visit record (drugs array) is already updated via updateVisit.
+    const activeDrugs = draft.rxRows.filter(r => r.drug.trim());
+    const sessionVisitId = sessionVisit && sessionVisit.patientId === patient.id ? sessionVisit.id : null;
+    const targetVisitId = editVisitId ?? sessionVisitId;
+    const newVisitId = `visit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const thisVisitId = targetVisitId ?? newVisitId;
+
+    // Vitals: one reading per consultation, and only if typed in now (the boxes
+    // start with the last reading). Saving again updates that same reading.
+    if (vitalsTouched.current && Object.values(draft.vitals).some(Boolean)) {
+      const earlier = (useAppStore.getState().vitals[patient.id] ?? []).find(v => v.id === `v-${thisVisitId}`);
       addVitals({
-        id: `v-${Date.now()}`, patientId: patient.id,
-        time: new Date().toISOString(), recordedBy: user?.name ?? 'Doctor',
+        id: `v-${thisVisitId}`, patientId: patient.id,
+        time: earlier?.time ?? new Date().toISOString(), recordedBy: user?.name ?? 'Doctor',
         bp: draft.vitals.bp, pulse: Number(draft.vitals.hr) || undefined,
         temp: Number(draft.vitals.temp) || undefined, spo2: Number(draft.vitals.spo2) || undefined,
         rr: Number(draft.vitals.rr) || undefined, weight: Number(draft.vitals.weight) || undefined,
@@ -691,11 +728,6 @@ export default function ConsultPage() {
       });
     }
 
-    // Save prescriptions — only on NEW visits to avoid duplicates in edit mode.
-    // In edit mode the full visit record (drugs array) is already updated via updateVisit.
-    const activeDrugs = draft.rxRows.filter(r => r.drug.trim());
-    const sessionVisitId = sessionVisit && sessionVisit.patientId === patient.id ? sessionVisit.id : null;
-    const targetVisitId = editVisitId ?? sessionVisitId;
     if (!targetVisitId) {
       // A medicine already running for this patient (same dose and frequency) isn't ordered
       // again — each ward round re-saving it was what listed it three times.
@@ -767,9 +799,8 @@ export default function ConsultPage() {
       }
       updateVisit(targetVisitId, visitPayload);
     } else {
-      const newId = `visit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      addVisit({ id: newId, ...visitPayload });
-      setSessionVisit({ patientId: patient.id, id: newId });
+      addVisit({ id: newVisitId, ...visitPayload });
+      setSessionVisit({ patientId: patient.id, id: newVisitId });
     }
 
     showToast(targetVisitId ? 'Consultation updated' : 'Consultation saved', 'success');
@@ -2124,51 +2155,42 @@ export default function ConsultPage() {
         <Section id="s-attach" title="Photos & Attachments" icon={Camera} filled={attachments.length > 0}>
           <div className="pt-4 space-y-3">
             {attachments.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {attachments.map(att => (
-                  <div key={att.id} className="relative group rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
-                    {(att.type === 'photo' || att.type === 'xray') ? (
-                      <img src={att.dataUrl} alt={att.label} className="w-full h-24 object-cover" />
-                    ) : (
-                      <div className="w-full h-24 flex flex-col items-center justify-center gap-1">
-                        <FileText className="w-8 h-8 text-slate-400" />
-                        <span className="text-xs text-slate-400">PDF</span>
-                      </div>
-                    )}
-                    <div className="px-2 py-1 text-xs text-slate-600 truncate border-t border-slate-100">{att.label}</div>
-                    <button type="button" onClick={() => setAttachments(as => as.filter(a => a.id !== att.id))}
-                      className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity p-1 bg-red-500 text-white rounded-full">
+                  <div key={att.id} className="relative group">
+                    <AttachmentThumb patientId={patient.id} a={att} />
+                    <button type="button" onClick={() => setAttachments(as => as.filter(a => a.id !== att.id))} aria-label={`Remove ${att.label}`}
+                      className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                       <X className="w-3 h-3" />
                     </button>
                   </div>
                 ))}
               </div>
             )}
+            {uploading > 0 && (
+              <div className="flex items-center gap-2 text-sm text-teal-700"><Loader2 className="w-4 h-4 animate-spin" /> Uploading {uploading} file{uploading === 1 ? '' : 's'}…</div>
+            )}
             <label className="flex items-center gap-3 justify-center border-2 border-dashed border-slate-300 rounded-xl py-5 cursor-pointer hover:border-teal-400 hover:bg-teal-50 transition-all group">
               <Upload className="w-5 h-5 text-slate-400 group-hover:text-teal-500" />
               <div className="text-center">
                 <div className="text-sm text-slate-600 font-medium group-hover:text-teal-700">Upload photo, X-ray or report</div>
-                <div className="text-xs text-slate-400">Wound photos, X-rays, ECG strips, lab reports</div>
+                <div className="text-xs text-slate-400">Wound photos, X-rays, ECG strips, lab reports · saved with this consultation</div>
               </div>
               <input type="file" accept="image/*,application/pdf" multiple className="hidden"
                 onChange={e => {
                   const files = Array.from(e.target.files ?? []);
-                  files.forEach(file => {
-                    const reader = new FileReader();
-                    reader.onload = ev => {
-                      const dataUrl = ev.target?.result as string;
-                      const isImage = file.type.startsWith('image/');
-                      setAttachments(as => [...as, {
-                        id: `att-${Date.now()}-${Math.random()}`,
-                        label: file.name,
-                        type: isImage ? 'photo' : 'report',
-                        dataUrl,
-                        uploadedAt: new Date().toISOString(),
-                      }]);
-                    };
-                    reader.readAsDataURL(file);
-                  });
                   e.target.value = '';
+                  if (!files.length) return;
+                  if (!isApiEnabled()) { showToast('Connect to the internet to attach photos', 'error'); return; }
+                  typedRef.current = true;
+                  setUploading(n => n + files.length);
+                  const visitId = editVisitId ?? (sessionVisit?.patientId === patient.id ? sessionVisit.id : null);
+                  for (const file of files) {
+                    uploadVisitFile(patient.id, file, visitId)
+                      .then(att => setAttachments(as => [...as, att]))
+                      .catch(err => showToast(`${file.name}: ${err instanceof Error ? err.message : 'could not upload'}`, 'error'))
+                      .finally(() => setUploading(n => n - 1));
+                  }
                 }} />
             </label>
           </div>
