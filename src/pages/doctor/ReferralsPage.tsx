@@ -44,13 +44,17 @@ function DoctorAvatar({ name, photo, size = 36 }: { name: string; photo?: string
 }
 
 /* ── Send Referral Modal ─────────────────────────────────────────────────────── */
-export function SendReferralModal({ onClose, onSent, initialPatientId = '', initialReason = '', note, initialDoctor, initialInvite, initialUrgency }: {
+export function SendReferralModal({ onClose, onSent, initialPatientId = '', initialReason = '', initialNotes = '', note, today, initialDoctor, initialInvite, initialUrgency }: {
   onClose: () => void; onSent: () => void;
   /** Opened from a consultation: the patient, the reason written there, and today's note. */
   initialPatientId?: string; initialReason?: string; note?: ReferralPacket['note'] | null;
   /** A doctor already chosen there (on Vyasa), or one to invite on WhatsApp. */
   initialDoctor?: Chosen | null; initialInvite?: { name: string; specialty?: string } | null;
   initialUrgency?: Referral['urgency'];
+  /** Clinical notes already written for the specialist. */
+  initialNotes?: string;
+  /** The open consultation's prescription and vitals (not saved yet), offered to send along. */
+  today?: { meds?: NonNullable<ReferralPacket['meds']>; vitals?: ReferralPacket['vitals'] | null } | null;
 }) {
   const { patients } = useAppStore();
   const me = useAuthStore(s => s.user?.name ?? '');
@@ -64,7 +68,7 @@ export function SendReferralModal({ onClose, onSent, initialPatientId = '', init
   const [selectedPatientId, setSelectedPatientId] = useState(initialPatientId);
   const [form, setForm] = useState({
     patientName: '', patientAge: '', patientGender: 'M', patientPhone: '',
-    reason: initialReason, notes: '', clinicalInfo: '', urgency: (initialUrgency ?? 'routine') as Referral['urgency'],
+    reason: initialReason, notes: initialNotes, clinicalInfo: '', urgency: (initialUrgency ?? 'routine') as Referral['urgency'],
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -252,7 +256,7 @@ export function SendReferralModal({ onClose, onSent, initialPatientId = '', init
               value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
           </div>
 
-          {selectedPatientId && <SendAlong key={selectedPatientId} patientId={selectedPatientId} note={selectedPatientId === initialPatientId ? note : undefined} onChange={setAlong} />}
+          {selectedPatientId && <SendAlong key={selectedPatientId} patientId={selectedPatientId} note={selectedPatientId === initialPatientId ? note : undefined} today={selectedPatientId === initialPatientId ? today : undefined} onChange={setAlong} />}
 
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">{error}</div>

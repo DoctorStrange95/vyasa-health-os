@@ -2545,7 +2545,14 @@ export default function ConsultPage() {
       {vyasaRefer && (
         <SendReferralModal onClose={() => setVyasaRefer(false)}
           onSent={() => { showToast('Referral sent', 'success'); referralsApi.forPatient(patient.id).then(setReferrals).catch(() => {}); }}
-          initialPatientId={patient.id} initialReason={referForm.reason || draft.diagnosis}
+          initialPatientId={patient.id} initialReason={referForm.reason || draft.diagnosis} initialNotes={referForm.notes}
+          today={{
+            meds: (isIPD ? roundRxRows : draft.rxRows).filter(r => r.drug.trim()).map(r => ({ drug: r.drug, dose: r.dose, frequency: r.frequency, duration: r.duration, by: user?.name ?? '' })),
+            // Only vitals typed at this visit (the boxes start with the last saved reading, offered anyway).
+            vitals: vitalsTouched.current && Object.values(draft.vitals).some(v => String(v).trim()) ? {
+              at: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), bp: draft.vitals.bp, pulse: draft.vitals.hr, temp: draft.vitals.temp, spo2: draft.vitals.spo2, weight: draft.vitals.weight,
+            } : null,
+          }}
           initialDoctor={referPick?.doctor ?? null} initialInvite={referPick?.invite ? { name: referPick.invite, specialty: referForm.specialty } : null}
           initialUrgency={referForm.urgency.toLowerCase() as 'routine' | 'urgent' | 'emergency'}
           note={draft.diagnosis.trim() || draft.chiefComplaint.trim() ? {
@@ -2618,12 +2625,12 @@ export default function ConsultPage() {
                 <div className={cn('rounded-xl border px-3 py-2 flex items-center gap-2', referPick.doctor ? 'border-indigo-200 bg-indigo-50' : 'border-emerald-200 bg-emerald-50')}>
                   <span className={cn('text-xs flex-1', referPick.doctor ? 'text-indigo-900' : 'text-emerald-900')}>
                     {referPick.doctor
-                      ? `Dr. ${bareDoctorName(referPick.doctor.name)} is ${referPick.doctor.where === 'hospital' ? 'in your hospital' : 'on Vyasa'} — send it there with today's note, and their reply comes back to you.`
-                      : `Dr. ${referPick.invite} is not on Vyasa — send the referral on WhatsApp; they join free and see it.`}
+                      ? `Dr. ${bareDoctorName(referPick.doctor.name)} is ${referPick.doctor.where === 'hospital' ? 'in your hospital' : 'on Vyasa'}. Next you choose what to send — note, medicines, vitals, reports, documents — and their reply comes back to you.`
+                      : `Dr. ${referPick.invite} is not on Vyasa. Next you choose what to send, then send it on WhatsApp; they join free and see it.`}
                   </span>
                   <button type="button" onClick={() => { setShowRefer(false); setVyasaRefer(true); }}
                     className={cn('text-xs font-semibold rounded-lg px-2.5 py-1.5 text-white flex-shrink-0', referPick.doctor ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700')}>
-                    {referPick.doctor ? 'Send on Vyasa' : 'Invite on WhatsApp'}
+                    Next: what to send
                   </button>
                 </div>
               )}

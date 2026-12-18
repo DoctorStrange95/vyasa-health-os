@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { drugKey } from '@/lib/rxCourse';
 import { CornerDownLeft, FileText, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { docsApi, type PatientDocument } from '@/lib/visitFiles';
@@ -73,13 +74,24 @@ export interface SendAlongValue { packet: ReferralPacket | null; fileIds: string
  * vitals, lab results and documents of this patient. Nothing goes unless
  * ticked, and anything ticked needs the patient's agreement.
  */
-export function SendAlong({ patientId, note, onChange }: {
+export function SendAlong({ patientId, note, today, onChange }: {
   patientId: string;
   /** Today's note from an open consultation (instead of the last saved one). */
   note?: ReferralPacket['note'] | null;
+  /** An open consultation's prescription and vitals, not saved yet: offered with the rest. */
+  today?: { meds?: NonNullable<ReferralPacket['meds']>; vitals?: ReferralPacket['vitals'] | null } | null;
   onChange: (v: SendAlongValue) => void;
 }) {
-  const [src] = useState(() => packetSources(patientId));
+  const [src] = useState(() => {
+    const s = packetSources(patientId);
+    const mine = today?.meds ?? [];
+    const k = (d: string) => drugKey(d);
+    return {
+      ...s,
+      meds: [...mine, ...s.meds.filter(m => !mine.some(t => k(t.drug) === k(m.drug)))],
+      vitals: today?.vitals ?? s.vitals,
+    };
+  });
   const theNote = note ?? src.note;
   const [docs, setDocs] = useState<PatientDocument[]>([]);
   const [on, setOn] = useState({ note: !!theNote, meds: src.meds.length > 0, vitals: !!src.vitals, labs: src.labs.length > 0 });
@@ -105,9 +117,10 @@ export function SendAlong({ patientId, note, onChange }: {
     <div className="rounded-xl border border-slate-200 p-3 space-y-1">
       <div className="text-xs font-bold text-slate-600 mb-1">Send along — the other doctor sees only what you tick</div>
       {row('note', theNote ? `Consultation note${theNote.date ? ` (${theNote.date})` : ''}${theNote.diagnosis ? ` — ${theNote.diagnosis}` : ''}` : 'Consultation note (none yet)', !!theNote)}
-      {row('meds', `Medicines taking now (${src.meds.length})`, src.meds.length > 0)}
+      {row('meds', `Medicines — today's and running (${src.meds.length})`, src.meds.length > 0)}
       {row('vitals', src.vitals ? `Latest vitals (${src.vitals.at})` : 'Latest vitals (none)', !!src.vitals)}
       {row('labs', `Lab results (${src.labs.length})`, src.labs.length > 0)}
+      {docs.length === 0 && <div className="text-sm text-slate-400 py-0.5 pl-6">Documents (none on this patient's record)</div>}
       {docs.length > 0 && (
         <div className="pt-1">
           <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1"><FileText className="w-3 h-3" /> Documents</div>
