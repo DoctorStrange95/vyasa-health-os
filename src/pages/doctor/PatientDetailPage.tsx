@@ -393,6 +393,7 @@ export default function PatientDetailPage() {
       {shownTab === 'overview' && !desk && (
         <PatientOverview
           patient={patient}
+          rx={prescriptions[id!] ?? []}
           visits={ptVisits}
           vitals={ptVitals}
           labs={ptLabs as LabOrder[]}

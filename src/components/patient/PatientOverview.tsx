@@ -9,7 +9,8 @@ import { PartnerOrdersCard } from './PartnerOrdersCard';
 import { PatientFilesCard } from './PatientFilesCard';
 import { cn, formatDate } from '@/lib/utils';
 import { abnormalValues, isAbnormal, isResulted } from '@/lib/labs';
-import type { AppointmentEntry, LabOrder, Patient, VisitRecord } from '@/types';
+import type { AppointmentEntry, LabOrder, Medication, Patient, VisitRecord } from '@/types';
+import { drugKey } from '@/lib/rxCourse';
 
 type TabId = 'history' | 'vitals' | 'prescriptions' | 'labs' | 'appointments';
 
@@ -27,6 +28,8 @@ interface Props {
   canConsult: boolean;         // nurses only record vitals
   onOpenTab: (tab: TabId) => void;
   onSchedule: () => void;
+  /** The medicine chart: what is really running, stopped, held or finished (the visit only says what was written). */
+  rx?: Medication[];
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -101,7 +104,7 @@ function Card({ title, icon: Icon, action, children, className }: {
 const linkBtn = 'inline-flex items-center gap-0.5 text-xs font-semibold text-teal-700 hover:text-teal-800 min-h-[32px]';
 
 // ── component ────────────────────────────────────────────────────────────────
-export function PatientOverview({ patient, visits, vitals, labs, appointments, canConsult, onOpenTab, onSchedule }: Props) {
+export function PatientOverview({ patient, visits, vitals, labs, appointments, canConsult, onOpenTab, onSchedule, rx = [] }: Props) {
   const { staff, assignNurse, showToast } = useAppStore();
   const [nurseOpen, setNurseOpen] = useState(false);
   const nurses = staff.filter(s => s.role === 'nurse' && s.status === 'active');
@@ -136,10 +139,31 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
     .filter(a => a.date >= today && !['cancelled', 'completed', 'no-show'].includes(a.status))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
 
-  // Medicines from the last prescription; a course whose duration has run out is shown as finished.
+  // Medicines from the last prescription, each with what the medicine chart says now: running,
+  // held, stopped (by a doctor), changed (to another dose) or finished. Only a visit older than
+  // the chart (no entry for it) falls back to counting the days written.
   const meds = (lastWithRx?.drugs ?? []).filter(d => d.drug?.trim()).map(d => {
-    const end = addPeriod(lastWithRx!.date, d.duration);
-    return { ...d, ongoing: !end || daysFromToday(end) >= 0 };
+    const k = drugKey(d.drug);
+    const own = rx.filter(r => drugKey(r.drug) === k).sort((a, b) => (b.time ?? '').localeCompare(a.time ?? ''));
+    let row = own.find(r => r.visitId === lastWithRx!.id) ?? own.find(r => (r.time ?? '') <= lastWithRx!.date.slice(0, 10) + 'T23:59') ?? own[own.length - 1];
+    let changed = false;
+    for (let i = 0; row && row.status === 'discontinued' && i < 10; i++) {
+      const next = own.find(x => x.replaces === row!.id);
+      if (!next) break;
+      row = next; changed = true;
+    }
+    if (!row) {
+      const end = addPeriod(lastWithRx!.date, d.duration);
+      const on = !end || daysFromToday(end) > 0;
+      return { ...d, label: on ? 'Ongoing' : 'Course over', tone: on ? 'run' : 'done', note: '' };
+    }
+    const when = (iso?: string | null) => (iso ? safeDate(iso) : '');
+    switch (row.status) {
+      case 'active': return { ...d, label: changed ? 'Changed' : 'Running', tone: 'run', note: changed ? `now ${[row.dose, row.frequency].filter(Boolean).join(' ')}` : row.endsOn ? `till ${safeDate(row.endsOn)}` : '' };
+      case 'held': return { ...d, label: 'Held', tone: 'held', note: row.statusNote ?? '' };
+      case 'completed': return { ...d, label: 'Finished', tone: 'done', note: row.endsOn ? `last day ${safeDate(row.endsOn)}` : when(row.statusAt) };
+      default: return { ...d, label: changed ? 'Changed, stopped' : 'Stopped', tone: 'stop', note: [when(row.statusAt), row.statusNote].filter(Boolean).join(' · ') };
+    }
   });
 
   // Skip entries saved with every field empty; show the latest real reading.
@@ -243,9 +267,10 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
                           </span>
                           <span className="flex items-center gap-2 text-xs text-slate-500">
                             {[d.dose, d.frequency, d.duration].filter(Boolean).join(' · ')}
+                            {d.note && <span className="text-[11px] text-slate-400">{d.note}</span>}
                             <span className={cn('px-1.5 py-0.5 rounded-full text-[10px] font-bold',
-                              d.ongoing ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
-                              {d.ongoing ? 'Ongoing' : 'Course over'}
+                              d.tone === 'run' ? 'bg-emerald-50 text-emerald-700' : d.tone === 'held' ? 'bg-amber-50 text-amber-700' : d.tone === 'stop' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-500')}>
+                              {d.label}
                             </span>
                           </span>
                         </li>

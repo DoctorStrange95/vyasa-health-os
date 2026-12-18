@@ -157,7 +157,8 @@ export function MedicationChart({ patientId }: { patientId: string }) {
                 <li key={r.id} className="text-xs text-slate-600 flex flex-wrap gap-x-2">
                   <span className="font-semibold text-slate-700 line-through decoration-slate-300">{r.drug} {r.dose} {r.route} {r.frequency}</span>
                   <span>started {when(r.time)}</span>
-                  {r.statusAt && <span>· {r.status === 'completed' ? 'finished' : 'stopped'} {when(r.statusAt)}{r.statusBy ? ` by ${r.statusBy}` : ''}{r.statusNote ? ` — ${r.statusNote}` : ''}</span>}
+                  {r.status === 'completed' && r.endsOn ? <span>· finished, last day {endDay(r.endsOn)}</span>
+                    : r.statusAt && <span>· {r.status === 'completed' ? 'finished' : 'stopped'} {when(r.statusAt)}{r.statusBy ? ` by ${r.statusBy}` : ''}{r.statusNote ? ` — ${r.statusNote}` : ''}</span>}
                 </li>
               ))}
             </ul>

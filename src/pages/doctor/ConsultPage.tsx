@@ -1460,7 +1460,7 @@ export default function ConsultPage() {
           <AtAGlance patient={patient} earlier={earlierVisits} running={isIPD ? roundRx : running} vitals={vitals[patient.id] ?? []}
             labs={labOrders[patient.id] ?? []} replies={repliesHere} allergyNote={draft.allergiesNote}
             onGo={w => {
-              if (w === 'files') window.open(`/app/patients/${encodeURIComponent(patient.id)}?tab=docs`, '_blank');
+              if (w === 'files') window.open(`/app/patients/${encodeURIComponent(patient.id)}?tab=files`, '_blank');
               else if (w === 'replies') document.getElementById('referral-replies')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               else revealAndScroll(w);
             }}>
