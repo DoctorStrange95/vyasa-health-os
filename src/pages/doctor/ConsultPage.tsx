@@ -1532,7 +1532,7 @@ export default function ConsultPage() {
         {patient?.id && !isIPD && (
           <details className="rounded-2xl border border-slate-200 bg-white px-3 sm:px-4 py-3" open>
             <summary className="cursor-pointer text-sm font-bold text-slate-800">Readings <span className="font-normal text-slate-500">· clinic and home, latest first</span></summary>
-            <div className="mt-3"><VitalsTable vitals={vitals[patient.id] ?? []} patientId={patient.id} initialLimit={6} /></div>
+            <div className="mt-3"><VitalsTable vitals={vitals[patient.id] ?? []} patientId={patient.id} initialLimit={6} compact /></div>
           </details>
         )}
         {/* Investigations over time: one table, a row per test, a column per date */}

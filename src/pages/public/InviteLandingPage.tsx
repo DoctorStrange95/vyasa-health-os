@@ -71,7 +71,7 @@ export default function InviteLandingPage() {
                 {inviter.photoUrl
                   ? <img src={inviter.photoUrl} alt="" className="w-20 h-20 rounded-full object-cover mx-auto border-4 border-white shadow-md" />
                   : <div className="w-20 h-20 rounded-full bg-teal-600 text-white text-2xl font-bold flex items-center justify-center mx-auto border-4 border-white shadow-md">{initials(inviter.name)}</div>}
-                <h1 className="text-2xl font-black text-slate-900 leading-tight">{inviter.name} invited you to Vyasa</h1>
+                <h1 className="text-2xl font-black text-slate-900 leading-tight">{refInfo?.state === 'waiting' ? `${inviter.name} has referred a patient to you` : `${inviter.name} invited you to Vyasa`}</h1>
                 {(inviter.specialty || inviter.city) && <p className="text-sm text-slate-500">{[inviter.specialty, inviter.city].filter(Boolean).join(' · ')}</p>}
                 {inviter.profileUrl && (
                   <a href={inviter.profileUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-semibold text-teal-700 hover:underline">
@@ -89,15 +89,28 @@ export default function InviteLandingPage() {
             {refInfo && (
               <div className={refInfo.state === 'waiting' ? 'rounded-3xl border-2 border-teal-300 bg-teal-50 p-5 space-y-1.5 text-center' : 'rounded-3xl border border-slate-200 bg-white p-5 text-center'}>
                 {refInfo.state === 'waiting' ? (<>
-                  <p className="font-bold text-teal-900">{refInfo.from.name} has referred a patient to you{refInfo.urgency !== 'routine' ? ` (${refInfo.urgency})` : ''}.</p>
-                  <p className="text-sm text-teal-800">{signedIn ? 'Opening it in your Referrals…' : 'Join Vyasa as a doctor (free) or sign in — the referral and the patient\'s details open right after.'}</p>
+                  {refInfo.urgency !== 'routine' && <p className="font-bold text-red-700 uppercase text-xs tracking-wide">{refInfo.urgency}</p>}
+                  <p className="text-sm text-teal-900">{signedIn ? 'Opening it in your Referrals…' : 'Join Vyasa free as a doctor, or sign in if you already use it — the referral and the patient\'s details open right after.'}</p>
                 </>) : (
                   <p className="text-sm text-slate-600">{refInfo.state === 'opened' ? 'This referral has already been opened.' : refInfo.state === 'cancelled' ? 'The referring doctor cancelled this referral.' : 'This referral link has expired — ask the doctor to send it again.'}</p>
                 )}
               </div>
             )}
 
-            {signedIn ? (
+            {refInfo?.state === 'waiting' && !signedIn ? (
+              <div className="space-y-3">
+                <Link to="/register" className="flex items-center gap-4 rounded-3xl bg-teal-600 text-white p-5 shadow-lg shadow-teal-600/20 hover:bg-teal-700">
+                  <span className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center flex-none"><Stethoscope className="w-5 h-5" /></span>
+                  <span className="flex-1 min-w-0"><span className="block font-bold">I'm new — join as a doctor</span><span className="block text-sm text-teal-50">Free · takes a minute · the referral opens after</span></span>
+                  <ArrowRight className="w-5 h-5 flex-none opacity-70" />
+                </Link>
+                <Link to="/login" className="flex items-center gap-4 rounded-3xl bg-white border border-slate-200 p-5 hover:border-teal-300">
+                  <span className="w-11 h-11 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center flex-none"><UserRound className="w-5 h-5" /></span>
+                  <span className="flex-1 min-w-0"><span className="block font-bold text-slate-900">I already use Vyasa — sign in</span><span className="block text-sm text-slate-500">The referral opens in your Referrals</span></span>
+                  <ArrowRight className="w-5 h-5 flex-none opacity-70 text-slate-500" />
+                </Link>
+              </div>
+            ) : signedIn ? (
               <div className="rounded-3xl bg-white border border-slate-200 p-5 text-center space-y-3">
                 <p className="font-semibold text-slate-900">You're already on Vyasa.</p>
                 <Link to={home} className="btn-primary inline-flex">Open Vyasa <ArrowRight className="w-4 h-4" /></Link>

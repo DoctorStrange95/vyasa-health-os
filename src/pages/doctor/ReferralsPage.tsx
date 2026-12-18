@@ -109,7 +109,8 @@ export function SendReferralModal({ onClose, onSent, initialPatientId = '', init
         ...(selectedPatientId && along?.picked ? { packet: along.packet, fileIds: along.fileIds, consent: along.consent } : {}),
       });
       onSent();
-      const picked = along?.picked ? [along.packet?.note && 'consultation note', along.packet?.meds?.length && `${along.packet.meds.length} medicines`, along.packet?.vitals && 'vitals', along.packet?.labs?.length && `${along.packet.labs.length} lab results`, along.fileIds.length && `${along.fileIds.length} documents`].filter(Boolean) as string[] : [];
+      const n = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+      const picked = along?.picked ? [along.packet?.note && 'consultation note', along.packet?.meds?.length && n(along.packet.meds.length, 'medicine'), along.packet?.vitals && 'vitals', along.packet?.labs?.length && n(along.packet.labs.length, 'lab result'), along.fileIds.length && n(along.fileIds.length, 'document')].filter(Boolean) as string[] : [];
       if (r.id && selectedDoctor) {
         // Sent on Vyasa; a WhatsApp message tells them at once (their chat opens directly when the number is known).
         setSentLink({ phone: r.doctorPhone ?? '', onVyasa: true, text: referralMessage({
@@ -156,7 +157,7 @@ export function SendReferralModal({ onClose, onSent, initialPatientId = '', init
                 ? `Dr. ${bareDoctorName(selectedDoctor?.name ?? '')} has it under Referrals and got an alert. Tell them on WhatsApp too — the link opens this referral.`
                 : `When Dr. ${bareDoctorName(invite?.name ?? '')} opens the link and joins (or signs in), the referral is theirs and you're told. It stays under Referrals → Waiting to join.`}</p>
             </div>
-            <pre className="text-left whitespace-pre-wrap text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 max-h-48 overflow-y-auto">{sentLink.text}</pre>
+            <div className="text-left whitespace-pre-wrap break-words text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3 max-h-52 overflow-y-auto">{sentLink.text}</div>
             <div className="flex flex-col sm:flex-row gap-2">
               <a href={waTo(sentLink.phone, sentLink.text)} target="_blank" rel="noreferrer" className="btn-primary flex-1 justify-center !bg-emerald-600 hover:!bg-emerald-700"><MessageCircle className="w-4 h-4" /> Send on WhatsApp</a>
               <button type="button" className="btn-secondary flex-1 justify-center" onClick={() => { void navigator.clipboard?.writeText(sentLink.text); }}><Copy className="w-4 h-4" /> Copy message</button>
@@ -187,8 +188,8 @@ export function SendReferralModal({ onClose, onSent, initialPatientId = '', init
                   <span className="text-sm font-semibold text-emerald-900 flex-1">Not on Vyasa — you'll send this on WhatsApp</span>
                   <button type="button" onClick={() => setInvite(null)} className="text-xs font-semibold text-emerald-700 hover:underline">Search again</button>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <input className="input bg-white col-span-2" placeholder="Doctor's name" value={invite.name} onChange={e => setInvite(v => v && ({ ...v, name: e.target.value }))} aria-label="Doctor's name" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input className="input bg-white sm:col-span-2" placeholder="Doctor's name" value={invite.name} onChange={e => setInvite(v => v && ({ ...v, name: e.target.value }))} aria-label="Doctor's name" />
                   <input className="input bg-white" type="tel" inputMode="tel" placeholder="WhatsApp number" value={invite.phone} onChange={e => setInvite(v => v && ({ ...v, phone: e.target.value }))} aria-label="Doctor's WhatsApp number" />
                   <input className="input bg-white" placeholder="Specialty" value={invite.specialty} onChange={e => setInvite(v => v && ({ ...v, specialty: e.target.value }))} aria-label="Specialty" />
                 </div>
@@ -303,7 +304,7 @@ function ReferralCard({
   const [showPacket, setShowPacket] = useState(false);
   const navigate = useNavigate();
   const sa = referral.sentAlong;
-  const sentWords = sa ? [sa.note && 'note', sa.meds && `${sa.meds} medicines`, sa.vitals && 'vitals', sa.labs && `${sa.labs} lab results`, sa.files && `${sa.files} document${sa.files === 1 ? '' : 's'}`].filter(Boolean).join(', ') : '';
+  const sentWords = sentAlongWords(sa).join(', ');
 
   return (
     <div className="card p-4">
@@ -363,11 +364,11 @@ function ReferralCard({
         )}
         {sentWords && (
           <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-slate-600"><b>Sent along:</b> {sentWords}</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+              <span className="text-slate-600 min-w-0"><b>Sent along:</b> {sentWords}</span>
               {referral.packet
                 ? <button type="button" onClick={() => setShowPacket(v => !v)} className="ml-auto font-semibold text-teal-700">{showPacket ? 'Hide' : 'View'}</button>
-                : !isSent && referral.status === 'pending' && <span className="ml-auto text-slate-400">opens when you accept</span>}
+                : !isSent && referral.status === 'pending' && <span className="basis-full sm:basis-auto sm:ml-auto text-slate-400">Opens when you accept</span>}
             </div>
             {showPacket && referral.packet && <div className="mt-2"><PacketView referral={referral} packet={referral.packet} /></div>}
           </div>
@@ -425,11 +426,11 @@ function ReferralCard({
         <div className="mt-3 flex gap-2">
           <a href={waTo(referral.receivingDoctorPhone, referralMessage({ toName: referral.receivingDoctorName, fromName: myName, patientName: referral.patientName, patientAge: referral.patientAge, patientGender: referral.patientGender, reason: referral.reason, urgency: referral.urgency, link: referralLink(referral.id), newToVyasa: false, sentAlong: sentAlongWords(referral.sentAlong) }))}
             target="_blank" rel="noreferrer"
-            className="flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded-xl py-2">
-            <MessageCircle className="w-3.5 h-3.5" /> Tell them on WhatsApp
+            className="flex-1 inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded-xl py-2">
+            <MessageCircle className="w-3.5 h-3.5" /> WhatsApp them
           </a>
           <button onClick={() => onAction(referral.id, 'cancel')}
-            className="flex-1 text-xs text-slate-500 hover:text-red-600 hover:bg-red-50 border border-slate-200 rounded-xl py-2 transition-colors">
+            className="flex-1 whitespace-nowrap text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 border border-slate-200 rounded-xl py-2 transition-colors">
             Cancel Referral
           </button>
         </div>
@@ -544,21 +545,26 @@ function ReferralsPageInner({ userId }: { userId: number }) {
         <div className="mb-4 space-y-2">
           <h3 className="text-xs font-bold uppercase tracking-wide text-emerald-700 flex items-center gap-2"><MessageCircle className="w-3.5 h-3.5" /> Waiting to join Vyasa ({invites.length})</h3>
           {invites.map(i => (
-            <div key={i.token} className="card p-3 flex flex-wrap items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold text-slate-900">Dr. {bareDoctorName(i.doctorName)}{i.doctorSpecialty ? <span className="font-normal text-slate-500"> · {i.doctorSpecialty}</span> : null}</div>
-                <div className="text-xs text-slate-500">{i.patientName} · {i.reason} · sent {new Date(i.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>
-                <div className="text-[11px] text-slate-400">The referral reaches them when they open the link and join or sign in.</div>
+            <div key={i.token} className="card p-3 sm:p-4">
+              {/* Phones: who and why on top, the three actions in one row underneath */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-slate-900">Dr. {bareDoctorName(i.doctorName)}{i.doctorSpecialty ? <span className="font-normal text-slate-500"> · {i.doctorSpecialty}</span> : null}</div>
+                  <div className="text-sm text-slate-700 mt-0.5"><b className="font-semibold">{i.patientName}</b> — {i.reason}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">Sent {new Date(i.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} · reaches them when they open the link and join or sign in</div>
+                </div>
+                <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-shrink-0">
+                  <a className="btn-secondary btn-sm justify-center !text-emerald-700" target="_blank" rel="noreferrer"
+                    href={waTo(i.doctorPhone, referralMessage({ toName: i.doctorName, fromName: myName, patientName: i.patientName, patientAge: i.patientAge, patientGender: i.patientGender, reason: i.reason, urgency: i.urgency, link: i.link, newToVyasa: true }))}>
+                    <MessageCircle className="w-3.5 h-3.5" /> Resend
+                  </a>
+                  <button type="button" className="btn-secondary btn-sm justify-center" onClick={() => { void navigator.clipboard?.writeText(i.link); showToast('Link copied', 'success'); }}><Copy className="w-3.5 h-3.5" /> Link</button>
+                  <button type="button" className="btn-secondary btn-sm justify-center !text-red-700" onClick={() => {
+                    if (!window.confirm(`Cancel the referral to Dr. ${bareDoctorName(i.doctorName)}? The link will stop working.`)) return;
+                    referralsApi.cancelInvite(i.token).then(() => { showToast('Referral cancelled', 'info'); loadInvites(); }).catch(e => showToast(e instanceof Error ? e.message : 'Could not cancel', 'error'));
+                  }}>Cancel</button>
+                </div>
               </div>
-              <a className="btn-secondary btn-sm !text-emerald-700" target="_blank" rel="noreferrer"
-                href={waTo(i.doctorPhone, referralMessage({ toName: i.doctorName, fromName: myName, patientName: i.patientName, patientAge: i.patientAge, patientGender: i.patientGender, reason: i.reason, urgency: i.urgency, link: i.link, newToVyasa: true }))}>
-                <MessageCircle className="w-3.5 h-3.5" /> Send again
-              </a>
-              <button type="button" className="btn-secondary btn-sm" onClick={() => { void navigator.clipboard?.writeText(i.link); showToast('Link copied', 'success'); }}><Copy className="w-3.5 h-3.5" /> Link</button>
-              <button type="button" className="btn-secondary btn-sm !text-red-700" onClick={() => {
-                if (!window.confirm(`Cancel the referral to Dr. ${bareDoctorName(i.doctorName)}? The link will stop working.`)) return;
-                referralsApi.cancelInvite(i.token).then(() => { showToast('Referral cancelled', 'info'); loadInvites(); }).catch(e => showToast(e instanceof Error ? e.message : 'Could not cancel', 'error'));
-              }}>Cancel</button>
             </div>
           ))}
         </div>

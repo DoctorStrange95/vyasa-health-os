@@ -29,6 +29,9 @@ const FLAGS: Record<string, (l: Line) => Flag> = {
   bmi: l => (l.bmi == null ? null : l.bmi >= 30 ? 'high' : l.bmi < 18.5 ? 'low' : null),
 };
 
+// The columns a consultation shows (the full chart is on the Vitals tab).
+const COMPACT = ['bp', 'pulse', 'temp', 'spo2', 'rr', 'sugar', 'weight'];
+
 const COLS: { key: keyof Line; label: string; unit?: string; show: (l: Line) => string }[] = [
   { key: 'bp', label: 'BP', unit: 'mmHg', show: l => l.bp ?? '' },
   { key: 'pulse', label: 'Pulse', unit: 'bpm', show: l => (l.pulse != null ? String(l.pulse) : '') },
@@ -72,7 +75,13 @@ function fromHome(r: Reading, lastHeight: number | undefined): Line {
  * Every vitals entry in one table, newest first — the clinic's own and the readings the
  * patient shares from home (marked 🏠). Columns with nothing in them are left out.
  */
-export function VitalsTable({ vitals, patientId, initialLimit = 25 }: { vitals: Vitals[]; patientId: string; /** Rows shown before "Show older" (fewer in a consultation). */ initialLimit?: number }) {
+export function VitalsTable({ vitals, patientId, initialLimit = 25, compact = false }: {
+  vitals: Vitals[]; patientId: string;
+  /** Rows shown before "Show older" (fewer in a consultation). */
+  initialLimit?: number;
+  /** In a consultation: no help notes, and "nothing yet" in one line. */
+  compact?: boolean;
+}) {
   const bookingOnly = patientId.startsWith('apt-') || patientId.startsWith('BR-');
   const [home, setHome] = useState<{ shared: boolean; onVyasa: boolean; readings: Reading[] } | null>(null);
   const [limit, setLimit] = useState(initialLimit);
@@ -113,7 +122,7 @@ export function VitalsTable({ vitals, patientId, initialLimit = 25 }: { vitals: 
 
   return (
     <div className="space-y-3">
-      {bookingOnly ? (
+      {compact ? (homeCount > 0 ? <p className="text-xs text-teal-700"><Home className="inline w-3.5 h-3.5 -mt-0.5 mr-1" />{homeCount} from home</p> : null) : bookingOnly ? (
         <p className="text-xs rounded-xl bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2">
           This visit doesn't have a patient record yet — it is made when you start the consult. After that, vitals stay on the record and the patient's home readings can link to it.
         </p>
@@ -129,7 +138,38 @@ export function VitalsTable({ vitals, patientId, initialLimit = 25 }: { vitals: 
       ) : null}
 
       {lines.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-14 text-center text-sm text-slate-400">No vitals recorded yet</div>
+        compact ? <p className="text-sm text-slate-400">No readings yet.</p>
+          : <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-14 text-center text-sm text-slate-400">No vitals recorded yet</div>
+      ) : compact ? (
+        // In a consultation: one short line per reading on every screen — date, time and the values.
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="min-w-full text-xs">
+            <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-1.5 py-1 text-left font-bold sticky left-0 bg-slate-50">When</th>
+                {cols.filter(c => COMPACT.includes(String(c.key))).map(c => <th key={c.key} className="px-1.5 py-1 text-left font-bold whitespace-nowrap">{c.key === 'weight' ? 'Wt' : c.label}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {shown.map(l => (
+                <tr key={l.key} className={l.home ? 'bg-teal-50/40' : undefined}>
+                  <td className="px-1.5 py-1 whitespace-nowrap sticky left-0 bg-inherit text-slate-600">
+                    <div className="font-semibold text-slate-700">{new Date(l.time).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{l.home ? ' 🏠' : ''}</div><div className="text-[10px] text-slate-400">{new Date(l.time).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</div>
+                  </td>
+                  {cols.filter(c => COMPACT.includes(String(c.key))).map(c => {
+                    const f = FLAGS[c.key as string]?.(l) ?? null;
+                    // Short sugar type so the row fits a phone: F (fasting), PP (after food), R (random).
+                    const text = c.key === 'sugar' ? c.show(l).replace(/ Fasting$/, ' F').replace(/ Random$/, ' R') : c.show(l);
+                    return <td key={c.key} className={cn('px-1.5 py-1 whitespace-nowrap font-semibold', f ? 'text-red-700 bg-red-50' : 'text-slate-800')}>{text || <span className="text-slate-300 font-normal">—</span>}{text && f ? (f === 'high' ? ' ↑' : ' ↓') : ''}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {lines.length > limit && (
+            <button type="button" onClick={() => setLimit(n => n + 20)} className="w-full py-1.5 text-xs font-semibold text-teal-700 border-t border-slate-100">Show older ({lines.length - limit} more)</button>
+          )}
+        </div>
       ) : (
         <>
         {/* Phones: one card per reading, every value wrapped onto the screen. */}

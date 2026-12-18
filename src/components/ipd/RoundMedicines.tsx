@@ -81,7 +81,7 @@ export function RoundMedicines({ rx, acts, onChange }: {
           return (
             <div key={r.id} className={cn('px-3 py-2.5', choice === 'stop' && 'bg-red-50/60', choice === 'hold' && 'bg-amber-50/60', choice === 'change' && 'bg-sky-50/60', held && choice === 'keep' && 'bg-amber-50/30')}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                   <div className={cn('text-sm font-semibold text-slate-900', choice === 'stop' && 'line-through text-slate-400')}>
                     {r.drug} <span className="font-normal">{[r.dose, r.route, r.frequency].filter(Boolean).join(' · ')}</span>
                   </div>
@@ -89,10 +89,10 @@ export function RoundMedicines({ rx, acts, onChange }: {
                     {[dayOf(firstStarted(r, rx)), r.duration, r.instructions, held && `Held${r.statusNote ? `: ${r.statusNote}` : ''}`].filter(Boolean).join(' · ')}
                   </div>
                 </div>
-                <div className="inline-flex flex-shrink-0 rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="group" aria-label={`${r.drug}: what to do`}>
+                <div className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex flex-shrink-0 rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="group" aria-label={`${r.drug}: what to do`}>
                   {opts.map(([k, l, tone]) => (
                     <button key={k} type="button" onClick={() => pick(k)} aria-pressed={choice === k}
-                      className={cn('rounded-md px-2 py-1 font-semibold', choice === k ? tone : 'text-slate-500 hover:text-slate-800')}>{l}</button>
+                      className={cn('rounded-md px-2 py-1.5 sm:py-1 font-semibold whitespace-nowrap', choice === k ? tone : 'text-slate-500 hover:text-slate-800')}>{l}</button>
                   ))}
                 </div>
               </div>
