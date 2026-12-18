@@ -35,7 +35,8 @@ const ROUND_TESTS = ['CBC', 'CRP', 'KFT', 'LFT', 'Electrolytes', 'RBS', 'Blood c
 const ROUND_ORDERS = ['Vitals 4-hourly', 'Strict input / output', 'SpO₂ monitoring', 'Head end up 30°', 'Sugar before meals', 'Nil by mouth', 'Soft diet', 'Diabetic diet', 'Bed rest', 'Ambulate with support', 'Chest physiotherapy', 'Call me if SBP < 90 or SpO₂ < 90'];
 const hasLine = (text: string, line: string) => text.split(/\n|;\s*/).some(x => x.trim().toLowerCase() === line.toLowerCase());
 const hasTest = (text: string, t: string) => text.split(/[,;\n]+/).some(x => x.trim().toLowerCase() === t.toLowerCase());
-import { referralsApi, type Referral } from '@/lib/referrals';
+import { referralsApi, type DoctorChoice, type Referral } from '@/lib/referrals';
+import { DoctorPicker } from '@/components/referrals/DoctorPicker';
 import { PacketView, ReplyView } from '@/components/referrals/ReferralParts';
 import { SendReferralModal } from '@/pages/doctor/ReferralsPage';
 import { SpecialtyExamSection, detectSpecialty, specialtyLabel, ALL_SPECIALTY_MODULES, MODULE_META, SPECIALTY_COLORS } from '@/components/prescription/SpecialtyExamSection';
@@ -489,6 +490,8 @@ export default function ConsultPage() {
   const [sendBack, setSendBack] = useState(true);
   const [careBy, setCareBy] = useState<'back' | 'me' | 'both'>('back');
   const [vyasaRefer, setVyasaRefer] = useState(false);
+  // The doctor chosen in the Refer box: on Vyasa (send it there), or to invite on WhatsApp.
+  const [referPick, setReferPick] = useState<{ doctor?: DoctorChoice; invite?: string } | null>(null);
   // OPD: running medicines the doctor chose to stop at this consultation.
   const [stopRx, setStopRx] = useState<Set<string>>(new Set());
   // Ward round: what the doctor does with each running order (none = continue).
@@ -2543,6 +2546,8 @@ export default function ConsultPage() {
         <SendReferralModal onClose={() => setVyasaRefer(false)}
           onSent={() => { showToast('Referral sent', 'success'); referralsApi.forPatient(patient.id).then(setReferrals).catch(() => {}); }}
           initialPatientId={patient.id} initialReason={referForm.reason || draft.diagnosis}
+          initialDoctor={referPick?.doctor ?? null} initialInvite={referPick?.invite ? { name: referPick.invite, specialty: referForm.specialty } : null}
+          initialUrgency={referForm.urgency.toLowerCase() as 'routine' | 'urgent' | 'emergency'}
           note={draft.diagnosis.trim() || draft.chiefComplaint.trim() ? {
             date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
             complaint: draft.chiefComplaint, history: draft.hopi, exam: [draft.generalExam, draft.systemicExam].filter(x => x.trim()).join('\n'),
@@ -2598,10 +2603,30 @@ export default function ConsultPage() {
                 </div>
                 <div>
                   <label className="label">Doctor (optional)</label>
-                  <input value={referForm.doctorName} onChange={e => setReferForm(f => ({ ...f, doctorName: e.target.value }))}
-                    placeholder="Dr. Sharma" className="input" />
+                  {isApiEnabled() ? (
+                    <DoctorPicker value={referForm.doctorName} placeholder="Dr. Sharma"
+                      onText={v => { setReferForm(f => ({ ...f, doctorName: v })); setReferPick(null); }}
+                      onPick={d => { setReferForm(f => ({ ...f, doctorName: `Dr. ${bareDoctorName(d.name)}`, specialty: f.specialty.trim() ? f.specialty : d.specialty })); setReferPick({ doctor: d }); }}
+                      onInvite={name => { setReferForm(f => ({ ...f, doctorName: `Dr. ${bareDoctorName(name)}` })); setReferPick({ invite: bareDoctorName(name) }); }} />
+                  ) : (
+                    <input value={referForm.doctorName} onChange={e => setReferForm(f => ({ ...f, doctorName: e.target.value }))}
+                      placeholder="Dr. Sharma" className="input" />
+                  )}
                 </div>
               </div>
+              {referPick && (
+                <div className={cn('rounded-xl border px-3 py-2 flex items-center gap-2', referPick.doctor ? 'border-indigo-200 bg-indigo-50' : 'border-emerald-200 bg-emerald-50')}>
+                  <span className={cn('text-xs flex-1', referPick.doctor ? 'text-indigo-900' : 'text-emerald-900')}>
+                    {referPick.doctor
+                      ? `Dr. ${bareDoctorName(referPick.doctor.name)} is ${referPick.doctor.where === 'hospital' ? 'in your hospital' : 'on Vyasa'} — send it there with today's note, and their reply comes back to you.`
+                      : `Dr. ${referPick.invite} is not on Vyasa — send the referral on WhatsApp; they join free and see it.`}
+                  </span>
+                  <button type="button" onClick={() => { setShowRefer(false); setVyasaRefer(true); }}
+                    className={cn('text-xs font-semibold rounded-lg px-2.5 py-1.5 text-white flex-shrink-0', referPick.doctor ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700')}>
+                    {referPick.doctor ? 'Send on Vyasa' : 'Invite on WhatsApp'}
+                  </button>
+                </div>
+              )}
               <div>
                 <label className="label">Reason *</label>
                 <textarea value={referForm.reason} onChange={e => setReferForm(f => ({ ...f, reason: e.target.value }))}

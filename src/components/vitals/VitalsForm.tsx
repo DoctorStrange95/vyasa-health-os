@@ -29,7 +29,15 @@ export function VitalsFields({ draft, setDraft, admitted }: { draft: VitalsDraft
         <Field label="Temperature" unit="°F" placeholder="98.6" value={draft.temp} onChange={set('temp')} />
         <Field label="SpO₂" unit="%" placeholder="98" value={draft.spo2} onChange={set('spo2')} />
         <Field label="Resp. rate" unit="/min" placeholder="16" value={draft.rr} onChange={set('rr')} />
-        <Field label="Blood sugar" unit="mg/dL" placeholder="100" value={draft.sugar} onChange={set('sugar')} />
+        <div>
+          <Field label="Blood sugar" unit="mg/dL" placeholder="100" value={draft.sugar} onChange={set('sugar')} />
+          <div className="mt-1.5 inline-flex rounded-lg border border-slate-200 p-0.5 text-xs" role="group" aria-label="When the sugar was taken">
+            {([['random', 'Random'], ['fasting', 'Fasting'], ['pp', 'PP']] as const).map(([k, l]) => (
+              <button key={k} type="button" aria-pressed={draft.sugarWhen === k} onClick={() => setDraft(d => ({ ...d, sugarWhen: k }))}
+                className={draft.sugarWhen === k ? 'rounded-md px-2 py-0.5 font-semibold bg-teal-600 text-white' : 'rounded-md px-2 py-0.5 font-semibold text-slate-500'}>{l}</button>
+            ))}
+          </div>
+        </div>
         <Field label="Weight" unit="kg" placeholder="65" value={draft.weight} onChange={set('weight')} />
         <Field label="Height" unit="cm" placeholder="165" value={draft.height} onChange={set('height')} />
       </div>

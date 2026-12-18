@@ -35,11 +35,71 @@ export interface Referral {
   reply?: ReferralReply | null; repliedAt?: string | null;
 }
 
+/** A doctor to refer to: one of my hospital's doctors, or a doctor listed on Vyasa. */
+export interface DoctorChoice { id: number; name: string; specialty: string; city?: string; profilePhotoUrl?: string | null; where: 'hospital' | 'vyasa' }
+
+/** A referral waiting for a doctor who is not on Vyasa yet (sent as a link on WhatsApp). */
+export interface ReferralInvite {
+  token: string; doctorName: string; doctorPhone: string; doctorSpecialty: string;
+  patientName: string; patientAge: number | null; patientGender: string; reason: string; urgency: Referral['urgency'];
+  createdAt: string; link: string;
+}
+
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
+
 export const referralsApi = {
   forPatient: (patientId: string) => api.get<Referral[]>(`/referrals/for-patient/${encodeURIComponent(patientId)}`),
   fileLink: (id: number, fileId: string) => api.get<{ url: string }>(`/referrals/${id}/files/${encodeURIComponent(fileId)}/link`),
   reply: (id: number, body: ReferralReply) => api.post<{ ok: true }>(`/referrals/${id}/reply`, body),
+  doctors: (q: string) => api.get<DoctorChoice[]>(`/referrals/doctors?q=${encodeURIComponent(q)}`),
+  invites: () => api.get<ReferralInvite[]>('/referrals/invites'),
+  cancelInvite: (token: string) => api.post<{ ok: true }>(`/referrals/invites/${encodeURIComponent(token)}/cancel`, {}),
+  claim: (token: string) => api.post<{ ok: true; id: number }>('/referrals/claim', { token }),
+  /** Before signing in: who sent the referral link (nothing about the patient). */
+  publicInvite: async (token: string) => {
+    const r = await fetch(`${API_BASE}/public/referral-invite/${encodeURIComponent(token)}`);
+    if (!r.ok) throw new Error('This referral link is not valid');
+    return r.json() as Promise<{ from: { name: string; specialty: string; city: string }; to: string; urgency: string; state: 'waiting' | 'opened' | 'cancelled' | 'expired' }>;
+  },
 };
+
+// A referral link opened on this device: kept until the doctor signs in (or joins), then received.
+const LINK_KEY = 'vyasa_referral_link';
+export function rememberReferralLink(token: string) { try { localStorage.setItem(LINK_KEY, JSON.stringify({ token, at: Date.now() })); } catch { /* private mode */ } }
+export function pendingReferralLink(): string | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LINK_KEY) || 'null') as { token: string; at: number } | null;
+    return v && Date.now() - v.at < 30 * 86_400_000 ? v.token : null;
+  } catch { return null; }
+}
+export function clearReferralLink() { try { localStorage.removeItem(LINK_KEY); } catch { /* ignore */ } }
+
+/** wa.me to that number (Indian numbers get 91 in front), or to "choose a chat". */
+export function waTo(phone: string | undefined, text: string): string {
+  const digits = String(phone ?? '').replace(/\D/g, '');
+  const to = digits.length === 10 ? `91${digits}` : digits.length > 10 ? digits.replace(/^0+/, '') : '';
+  return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+}
+
+/** The WhatsApp message for a referral: who, why, and the link to see the patient (and join, if new). */
+export function referralMessage(r: {
+  toName: string; fromName: string; patientName: string; patientAge?: number | string | null; patientGender?: string;
+  reason: string; urgency?: string; link: string; newToVyasa: boolean; sentAlong?: string[];
+}): string {
+  const dr = (n: string) => (/^\s*dr\b/i.test(n) ? n.trim() : `Dr ${n.trim()}`);
+  const who = [r.patientName, [r.patientAge, r.patientGender].filter(Boolean).join('')].filter(Boolean).join(', ');
+  const urgent = r.urgency && r.urgency !== 'routine' ? ` (${r.urgency.toUpperCase()})` : '';
+  return [
+    `Dear ${dr(r.toName)},`,
+    `I am referring ${who} to you${urgent}.`,
+    `Reason: ${r.reason}`,
+    r.sentAlong?.length ? `I have shared the ${r.sentAlong.join(', ')} with you on Vyasa.` : '',
+    r.newToVyasa
+      ? `Please open this link to see the referral and send me your opinion — joining Vyasa is free and takes a minute:\n${r.link}`
+      : `It is on Vyasa under Referrals:\n${r.link}`,
+    `— ${dr(r.fromName)}`,
+  ].filter(Boolean).join('\n\n');
+}
 
 /** What can be sent along for a patient of this clinic, from what the app already holds. */
 export function packetSources(patientId: string) {

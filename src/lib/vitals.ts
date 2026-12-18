@@ -2,13 +2,13 @@ import type { Vitals } from '@/types';
 
 /** What is typed in "Record vitals" — all text until saved. */
 export interface VitalsDraft {
-  bp: string; pulse: string; temp: string; spo2: string; rr: string; sugar: string;
+  bp: string; pulse: string; temp: string; spo2: string; rr: string; sugar: string; sugarWhen: 'fasting' | 'pp' | 'random';
   weight: string; height: string;
   intakeOral: string; intakeIv: string; urineOutput: string; drainOutput: string;
   notes: string;
 }
 export const emptyVitals = (): VitalsDraft => ({
-  bp: '', pulse: '', temp: '', spo2: '', rr: '', sugar: '', weight: '', height: '',
+  bp: '', pulse: '', temp: '', spo2: '', rr: '', sugar: '', sugarWhen: 'random', weight: '', height: '',
   intakeOral: '', intakeIv: '', urineOutput: '', drainOutput: '', notes: '',
 });
 
@@ -52,6 +52,7 @@ export function draftToVitals(d: VitalsDraft, base: { id: string; patientId: str
     if (!Number.isFinite(n) || n < f.min || n > f.max) return `Check ${f.label.toLowerCase()}: ${raw}`;
     (out as unknown as Record<string, number>)[f.key] = n;
   }
+  if (out.sugar != null) out.sugarWhen = d.sugarWhen || 'random';
   if (d.notes.trim()) out.notes = d.notes.trim();
   const filled = Object.keys(out).filter(k => !['id', 'patientId', 'time', 'recordedBy'].includes(k));
   if (!filled.length) return 'Enter at least one value';

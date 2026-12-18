@@ -53,7 +53,7 @@ function fromClinic(v: Vitals, lastHeight: number | undefined): Line {
   return {
     key: `c-${v.id}`, time: v.time, home: false, by: v.recordedBy || 'Clinic',
     vid: v.id.startsWith('snap-') ? undefined : v.id, createdAt: v.createdAt, recordedById: v.recordedById,
-    bp: v.bp || undefined, pulse: n(v.pulse), temp: n(v.temp), spo2: n(v.spo2), rr: n(v.rr), sugar: n(v.sugar),
+    bp: v.bp || undefined, pulse: n(v.pulse), temp: n(v.temp), spo2: n(v.spo2), rr: n(v.rr), sugar: n(v.sugar), sugarWhen: v.sugarWhen ? SUGAR_SHORT[v.sugarWhen] : undefined,
     weight: n(v.weight), height: n(v.height), bmi: bmiOf(n(v.weight), n(v.height) ?? lastHeight),
     intake: hasIn ? intake : undefined, output: hasOut ? output : undefined,
     balance: hasIn && hasOut ? intake - output : undefined, notes: v.notes,

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, ExternalLink, FlaskConical, Loader2, Pill, Stethoscope, UserRound } from 'lucide-react';
 import { firstOpen, inviteApi, rememberRef, type Inviter } from '@/lib/invites';
+import { referralsApi, rememberReferralLink } from '@/lib/referrals';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const initials = (n: string) => n.replace(/^\s*dr\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('') || 'V';
@@ -21,6 +22,22 @@ export default function InviteLandingPage() {
   const home = role === 'patient' ? '/patient' : role === 'pharmacy' || role === 'lab' ? '/partner' : role === 'superadmin' ? '/crm' : '/app';
   const [inviter, setInviter] = useState<Inviter | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'bad'>('loading');
+  // A referral link: a doctor referred a patient to the one opening it.
+  const [params] = useSearchParams();
+  const referral = params.get('referral') ?? '';
+  const navigate = useNavigate();
+  const [refInfo, setRefInfo] = useState<Awaited<ReturnType<typeof referralsApi.publicInvite>> | null>(null);
+  useEffect(() => {
+    if (!referral) return;
+    referralsApi.publicInvite(referral).then(r => {
+      setRefInfo(r);
+      if (r.state === 'waiting') {
+        rememberReferralLink(referral);
+        // Already signed in as a doctor: straight to Referrals, where it is received.
+        if (role === 'doctor' || role === 'clinic_admin') navigate('/app/referrals?tab=received');
+      }
+    }).catch(() => setRefInfo(null));
+  }, [referral, role, navigate]);
 
   useEffect(() => {
     let alive = true;
@@ -33,7 +50,7 @@ export default function InviteLandingPage() {
     return () => { alive = false; };
   }, [code]);
 
-  const order: (keyof typeof OPTIONS)[] = inviter?.kind === 'doctor' || inviter?.kind === 'staff'
+  const order: (keyof typeof OPTIONS)[] = referral || inviter?.kind === 'doctor' || inviter?.kind === 'staff'
     ? ['doctor', 'patient', 'pharmacy', 'lab']
     : ['patient', 'doctor', 'pharmacy', 'lab'];
   const [main, second, ...rest] = order;
@@ -66,6 +83,17 @@ export default function InviteLandingPage() {
               <div className="text-center space-y-2">
                 <h1 className="text-2xl font-black text-slate-900">Welcome to Vyasa</h1>
                 <p className="text-sm text-slate-500">This invite link isn't valid any more — you can still join below.</p>
+              </div>
+            )}
+
+            {refInfo && (
+              <div className={refInfo.state === 'waiting' ? 'rounded-3xl border-2 border-teal-300 bg-teal-50 p-5 space-y-1.5 text-center' : 'rounded-3xl border border-slate-200 bg-white p-5 text-center'}>
+                {refInfo.state === 'waiting' ? (<>
+                  <p className="font-bold text-teal-900">{refInfo.from.name} has referred a patient to you{refInfo.urgency !== 'routine' ? ` (${refInfo.urgency})` : ''}.</p>
+                  <p className="text-sm text-teal-800">{signedIn ? 'Opening it in your Referrals…' : 'Join Vyasa as a doctor (free) or sign in — the referral and the patient\'s details open right after.'}</p>
+                </>) : (
+                  <p className="text-sm text-slate-600">{refInfo.state === 'opened' ? 'This referral has already been opened.' : refInfo.state === 'cancelled' ? 'The referring doctor cancelled this referral.' : 'This referral link has expired — ask the doctor to send it again.'}</p>
+                )}
               </div>
             )}
 

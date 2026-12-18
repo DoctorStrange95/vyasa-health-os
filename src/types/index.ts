@@ -128,6 +128,8 @@ export interface Vitals {
   height?: number;
   gcs?: number;
   sugar?: number;
+  /** When the sugar was taken: fasting, after food (pp) or random. */
+  sugarWhen?: 'fasting' | 'pp' | 'random';
   urineOutput?: number;
   drainOutput?: number;
   /** Intake (ml): by mouth and IV fluids. */

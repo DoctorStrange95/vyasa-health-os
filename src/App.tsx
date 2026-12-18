@@ -19,6 +19,7 @@ function AnalyticsTracker() {
   return null;
 }
 
+import { ReferralLinkClaimer } from '@/components/referrals/ReferralLinkClaimer';
 const LoginPage = lazyPage(() => import('@/pages/auth/LoginPage'));
 const RegisterPage = lazyPage(() => import('@/pages/auth/RegisterPage'));
 const PendingApprovalPage = lazyPage(() => import('@/pages/auth/PendingApprovalPage'));
@@ -293,6 +294,7 @@ export default function App() {
     <BrowserRouter>
       <StayOnApp />
       <AnalyticsTracker />
+      <ReferralLinkClaimer />
       <PWAUpdateBanner />
       <Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}>
         <Routes>
