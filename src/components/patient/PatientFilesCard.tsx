@@ -1,23 +1,21 @@
 import { useState } from 'react';
 import { FileText, ImageIcon, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { FILE_KIND_LABEL, fileSize, fileTitle, openFile, patientFilesApi, type DoctorFile } from '@/lib/patientFiles';
+import { FILE_KIND_LABEL, fileSize, fileTitle, patientFilesApi, type DoctorFile } from '@/lib/patientFiles';
+import { FileViewer } from '@/components/ui/FileViewer';
 import { usePatientFiles } from '@/hooks/usePatientFiles';
 
 const when = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 /** The list itself — used in the patient's profile, a booking, and the consult screen. */
 export function PatientFileList({ files, onOpened, compact = false }: { files: DoctorFile[]; onOpened?: (id: string) => void; compact?: boolean }) {
-  const [error, setError] = useState('');
-  async function open(f: DoctorFile) {
-    setError('');
-    try { await openFile(() => patientFilesApi.doctorLink(f.id)); onOpened?.(f.id); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not open the file'); }
-  }
+  // Opens over the page (the consultation stays underneath), not in another tab.
+  const [viewing, setViewing] = useState<DoctorFile | null>(null);
+  function open(f: DoctorFile) { setViewing(f); onOpened?.(f.id); }
   return (
     <div className="space-y-1">
       {files.map(f => (
-        <button key={f.id} type="button" onClick={() => { void open(f); }}
+        <button key={f.id} type="button" onClick={() => open(f)}
           className={cn('w-full text-left flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-slate-50', f.isNew && 'bg-amber-50/60')}>
           {f.mime === 'application/pdf' ? <FileText className="w-4 h-4 text-red-500 flex-none" /> : <ImageIcon className="w-4 h-4 text-sky-600 flex-none" />}
           <span className="flex-1 min-w-0">
@@ -27,7 +25,7 @@ export function PatientFileList({ files, onOpened, compact = false }: { files: D
           {f.isNew && <span className="text-[10px] font-bold text-amber-800 bg-amber-100 rounded-full px-1.5 py-0.5 flex-none">NEW</span>}
         </button>
       ))}
-      {error && <p className="text-xs text-red-600 px-2">{error}</p>}
+      {viewing && <FileViewer title={fileTitle(viewing)} mime={viewing.mime} getLink={() => patientFilesApi.doctorLink(viewing.id)} onClose={() => setViewing(null)} />}
     </div>
   );
 }

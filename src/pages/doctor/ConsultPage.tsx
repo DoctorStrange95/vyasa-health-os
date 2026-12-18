@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, createContext, useContext } from 'react';
 import { PatientFilesChip } from '@/components/patient/PatientFilesChip';
+import { PatientFilesModal } from '@/components/patient/PatientFilesModal';
 import { freeBeds } from '@/lib/beds';
 import { useClinicLocations } from '@/lib/useClinicLocations';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -496,6 +497,8 @@ export default function ConsultPage() {
   const [stopRx, setStopRx] = useState<Set<string>>(new Set());
   // "Repeat this prescription" from a past visit: the picker opens at that visit.
   const [repeatFrom, setRepeatFrom] = useState<string | null>(null);
+  // Reports the patient sent, opened over the consultation (never another page or tab).
+  const [showFiles, setShowFiles] = useState(false);
   // Ward round: what the doctor does with each running order (none = continue).
   const [roundActs, setRoundActs] = useState<Record<string, RoundAct>>({});
   // Vitals boxes start with the last reading; they are recorded as a new reading only if typed in now.
@@ -1460,7 +1463,7 @@ export default function ConsultPage() {
           <AtAGlance patient={patient} earlier={earlierVisits} running={isIPD ? roundRx : running} vitals={vitals[patient.id] ?? []}
             labs={labOrders[patient.id] ?? []} replies={repliesHere} allergyNote={draft.allergiesNote}
             onGo={w => {
-              if (w === 'files') window.open(`/app/patients/${encodeURIComponent(patient.id)}?tab=files`, '_blank');
+              if (w === 'files') setShowFiles(true);
               else if (w === 'replies') document.getElementById('referral-replies')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               else revealAndScroll(w);
             }}>
@@ -2388,6 +2391,8 @@ export default function ConsultPage() {
         </div>
        </div>
       </div>
+
+      {showFiles && <PatientFilesModal patientId={patient.id} name={patient.name} onClose={() => setShowFiles(false)} />}
 
       {repeatFrom && (
         <RxPicker visits={earlierVisits.filter(v => (v.drugs ?? []).some(d => d.drug?.trim()))} startAt={repeatFrom}

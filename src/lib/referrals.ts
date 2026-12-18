@@ -23,6 +23,8 @@ export interface Referral {
   id: number;
   referringDoctorId: number; referringDoctorName: string; referringDoctorSpecialty: string; referringDoctorPhoto: string;
   receivingDoctorId: number; receivingDoctorName: string; receivingDoctorSpecialty: string; receivingDoctorPhoto: string;
+  /** Only for the doctor who referred: to tell the other doctor on WhatsApp (the chat opens directly). */
+  receivingDoctorPhone?: string;
   /** This doctor's own record of the patient (the specialist gets theirs on accepting). */
   patientId: string | null; patientName: string; patientAge: number | null; patientGender: string; patientPhone: string;
   reason: string; notes: string; clinicalInfo: string;
@@ -82,6 +84,15 @@ export function waTo(phone: string | undefined, text: string): string {
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 }
 
+/** The link that opens one referral for the doctor it was sent to (signing in first if needed). */
+export const referralLink = (id: number) => `https://app.vyasaa.com/app/referrals?tab=received&open=${id}`;
+
+/** What went along, in words, for the message ("notes, 2 medicines, vitals"). */
+export function sentAlongWords(s?: { note: boolean; meds: number; vitals: boolean; labs: number; files: number } | null): string[] {
+  if (!s) return [];
+  return [s.note && 'consultation note', s.meds && `${s.meds} medicine${s.meds === 1 ? '' : 's'}`, s.vitals && 'vitals', s.labs && `${s.labs} lab result${s.labs === 1 ? '' : 's'}`, s.files && `${s.files} document${s.files === 1 ? '' : 's'}`].filter(Boolean) as string[];
+}
+
 /** The WhatsApp message for a referral: who, why, and the link to see the patient (and join, if new). */
 export function referralMessage(r: {
   toName: string; fromName: string; patientName: string; patientAge?: number | string | null; patientGender?: string;
@@ -97,7 +108,7 @@ export function referralMessage(r: {
     r.sentAlong?.length ? `I have shared the ${r.sentAlong.join(', ')} with you on Vyasa.` : '',
     r.newToVyasa
       ? `Please open this link to see the referral and send me your opinion — joining Vyasa is free and takes a minute:\n${r.link}`
-      : `It is on Vyasa under Referrals:\n${r.link}`,
+      : `Open it on Vyasa (sign in if asked) to see the patient and reply:\n${r.link}`,
     `— ${dr(r.fromName)}`,
   ].filter(Boolean).join('\n\n');
 }

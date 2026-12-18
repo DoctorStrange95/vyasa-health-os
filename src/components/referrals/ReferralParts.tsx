@@ -3,7 +3,8 @@ import { drugKey } from '@/lib/rxCourse';
 import { CornerDownLeft, FileText, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { docsApi, type PatientDocument } from '@/lib/visitFiles';
-import { openFile, patientFilesApi, fileTitle, type DoctorFile } from '@/lib/patientFiles';
+import { patientFilesApi, fileTitle, type DoctorFile } from '@/lib/patientFiles';
+import { FileViewer } from '@/components/ui/FileViewer';
 import { packetSources, referralsApi, type Referral, type ReferralPacket, type ReferralReply } from '@/lib/referrals';
 import { bareDoctorName } from '@/lib/portal';
 
@@ -12,6 +13,8 @@ const line = (...xs: (string | undefined)[]) => xs.map(x => x?.trim()).filter(Bo
 /** What the referring doctor sent along, as the other doctor reads it. */
 export function PacketView({ referral, packet }: { referral: Referral; packet: ReferralPacket }) {
   const v = packet.vitals;
+  // A sent document opens over the page (the consultation stays underneath).
+  const [viewing, setViewing] = useState<NonNullable<ReferralPacket['files']>[number] | null>(null);
   return (
     <div className="space-y-1.5 text-xs text-slate-700">
       {packet.note && (
@@ -28,13 +31,14 @@ export function PacketView({ referral, packet }: { referral: Referral; packet: R
       {!!packet.files?.length && (
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {packet.files.map(f => (
-            <button key={f.id} type="button" onClick={() => { void openFile(() => referralsApi.fileLink(referral.id, f.id)); }}
+            <button key={f.id} type="button" onClick={() => setViewing(f)}
               className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-teal-300 hover:text-teal-800">
               <Paperclip className="w-3 h-3" /> {f.title}{f.fromPatient ? <span className="font-normal text-slate-400"> · from the patient</span> : null}
             </button>
           ))}
         </div>
       )}
+      {viewing && <FileViewer title={viewing.title} mime={viewing.mime} getLink={() => referralsApi.fileLink(referral.id, viewing.id)} onClose={() => setViewing(null)} />}
     </div>
   );
 }

@@ -120,6 +120,7 @@ function Spinner() {
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, isDemo } = useAuthStore();
+  const here = useLocation();
   const { patients, loadDemo } = useAppStore();
   useEffect(() => {
     if (!user) return;
@@ -183,7 +184,8 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     };
   }, [user, isDemo]);
 
-  if (!user) return <Navigate to="/login" replace />;
+  // Signed out: after signing in, come back to the page that was opened (e.g. a referral link).
+  if (!user) return <Navigate to={here.pathname === '/app' || here.pathname === '/app/dashboard' ? '/login' : `/login?next=${encodeURIComponent(here.pathname + here.search)}`} replace />;
   return (
     <>
       {children}

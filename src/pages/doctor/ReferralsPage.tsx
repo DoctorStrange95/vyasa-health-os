@@ -9,7 +9,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { bareDoctorName } from '@/lib/portal';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { referralMessage, referralsApi, waTo, type DoctorChoice, type Referral, type ReferralInvite, type ReferralPacket } from '@/lib/referrals';
+import { referralLink, referralMessage, referralsApi, sentAlongWords, waTo, type DoctorChoice, type Referral, type ReferralInvite, type ReferralPacket } from '@/lib/referrals';
 import { DoctorPicker } from '@/components/referrals/DoctorPicker';
 import { PacketView, ReplyView, SendAlong, type SendAlongValue } from '@/components/referrals/ReferralParts';
 
@@ -64,7 +64,7 @@ export function SendReferralModal({ onClose, onSent, initialPatientId = '', init
   // A doctor not on Vyasa: the referral waits for them behind a link sent on WhatsApp.
   const [invite, setInvite] = useState<{ name: string; phone: string; specialty: string } | null>(
     initialInvite ? { name: initialInvite.name, phone: '', specialty: initialInvite.specialty ?? '' } : null);
-  const [sentLink, setSentLink] = useState<{ text: string; phone: string } | null>(null);
+  const [sentLink, setSentLink] = useState<{ text: string; phone: string; onVyasa: boolean } | null>(null);
   const [selectedPatientId, setSelectedPatientId] = useState(initialPatientId);
   const [form, setForm] = useState({
     patientName: '', patientAge: '', patientGender: 'M', patientPhone: '',
@@ -95,7 +95,7 @@ export function SendReferralModal({ onClose, onSent, initialPatientId = '', init
     if (along?.picked && !along.consent) { setError('Tick that the patient agreed to share what you are sending along'); return; }
     setSubmitting(true); setError('');
     try {
-      const r = await api.post<{ ok: true; id?: number; invite?: { token: string; link: string } }>('/referrals', {
+      const r = await api.post<{ ok: true; id?: number; doctorPhone?: string; invite?: { token: string; link: string } }>('/referrals', {
         ...(invite ? { invite: { name: invite.name.trim(), phone: invite.phone.trim(), specialty: invite.specialty.trim() } } : { receivingDoctorId: selectedDoctor!.id }),
         patientId: selectedPatientId || null,
         patientName: form.patientName.trim(),
@@ -109,10 +109,18 @@ export function SendReferralModal({ onClose, onSent, initialPatientId = '', init
         ...(selectedPatientId && along?.picked ? { packet: along.packet, fileIds: along.fileIds, consent: along.consent } : {}),
       });
       onSent();
+      const picked = along?.picked ? [along.packet?.note && 'consultation note', along.packet?.meds?.length && `${along.packet.meds.length} medicines`, along.packet?.vitals && 'vitals', along.packet?.labs?.length && `${along.packet.labs.length} lab results`, along.fileIds.length && `${along.fileIds.length} documents`].filter(Boolean) as string[] : [];
+      if (r.id && selectedDoctor) {
+        // Sent on Vyasa; a WhatsApp message tells them at once (their chat opens directly when the number is known).
+        setSentLink({ phone: r.doctorPhone ?? '', onVyasa: true, text: referralMessage({
+          toName: selectedDoctor.name, fromName: me, patientName: form.patientName.trim(), patientAge: form.patientAge, patientGender: form.patientGender,
+          reason: form.reason.trim(), urgency: form.urgency, link: referralLink(r.id), newToVyasa: false, sentAlong: picked,
+        }) });
+        return;
+      }
       if (r.invite && invite) {
         // Ready to send: the doctor taps "Send on WhatsApp" (a tap, so the phone opens WhatsApp).
-        const picked = along?.picked ? [along.packet?.note && 'notes', along.packet?.meds?.length && 'medicines', along.packet?.vitals && 'vitals', along.packet?.labs?.length && 'reports', along.fileIds.length && 'documents'].filter(Boolean) as string[] : [];
-        setSentLink({ phone: invite.phone, text: referralMessage({
+        setSentLink({ phone: invite.phone, onVyasa: false, text: referralMessage({
           toName: invite.name, fromName: me, patientName: form.patientName.trim(), patientAge: form.patientAge, patientGender: form.patientGender,
           reason: form.reason.trim(), urgency: form.urgency, link: r.invite.link, newToVyasa: true, sentAlong: picked,
         }) });
@@ -143,8 +151,10 @@ export function SendReferralModal({ onClose, onSent, initialPatientId = '', init
           <div className="px-5 py-6 space-y-4 text-center">
             <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto"><MessageCircle className="w-6 h-6" /></div>
             <div>
-              <div className="font-bold text-slate-900">Referral ready — send it on WhatsApp</div>
-              <p className="text-sm text-slate-500 mt-1">When Dr. {bareDoctorName(invite?.name ?? '')} opens the link and joins (or signs in), the referral is theirs and you're told. It stays under Referrals → Waiting to join.</p>
+              <div className="font-bold text-slate-900">{sentLink.onVyasa ? 'Referral sent on Vyasa' : 'Referral ready — send it on WhatsApp'}</div>
+              <p className="text-sm text-slate-500 mt-1">{sentLink.onVyasa
+                ? `Dr. ${bareDoctorName(selectedDoctor?.name ?? '')} has it under Referrals and got an alert. Tell them on WhatsApp too — the link opens this referral.`
+                : `When Dr. ${bareDoctorName(invite?.name ?? '')} opens the link and joins (or signs in), the referral is theirs and you're told. It stays under Referrals → Waiting to join.`}</p>
             </div>
             <pre className="text-left whitespace-pre-wrap text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 max-h-48 overflow-y-auto">{sentLink.text}</pre>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -413,7 +423,7 @@ function ReferralCard({
       {/* Cancel for referring doctor on pending; a nudge on WhatsApp if they have not seen it */}
       {isSent && referral.status === 'pending' && (
         <div className="mt-3 flex gap-2">
-          <a href={waTo('', referralMessage({ toName: referral.receivingDoctorName, fromName: myName, patientName: referral.patientName, patientAge: referral.patientAge, patientGender: referral.patientGender, reason: referral.reason, urgency: referral.urgency, link: 'https://app.vyasaa.com/app/referrals?tab=received', newToVyasa: false }))}
+          <a href={waTo(referral.receivingDoctorPhone, referralMessage({ toName: referral.receivingDoctorName, fromName: myName, patientName: referral.patientName, patientAge: referral.patientAge, patientGender: referral.patientGender, reason: referral.reason, urgency: referral.urgency, link: referralLink(referral.id), newToVyasa: false, sentAlong: sentAlongWords(referral.sentAlong) }))}
             target="_blank" rel="noreferrer"
             className="flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded-xl py-2">
             <MessageCircle className="w-3.5 h-3.5" /> Tell them on WhatsApp
@@ -443,6 +453,9 @@ function ReferralsPageInner({ userId }: { userId: number }) {
   const [tab, setTab] = useState<'received' | 'sent' | 'all'>(asked === 'sent' || asked === 'all' ? asked : 'received');
   useEffect(() => { if (asked === 'received' || asked === 'sent' || asked === 'all') setTab(asked); }, [asked]);
   const myName = useAuthStore(s => s.user?.name ?? '');
+  // A link to one referral (from WhatsApp or an alert): it is brought into view and marked.
+  const openId = Number(params.get('open')) || 0;
+  const [marked, setMarked] = useState(0);
   // Referrals sent to doctors who have not joined Vyasa yet.
   const [invites, setInvites] = useState<ReferralInvite[]>([]);
   const loadInvites = useCallback(() => { referralsApi.invites().then(setInvites).catch(() => setInvites([])); }, []);
@@ -466,6 +479,13 @@ function ReferralsPageInner({ userId }: { userId: number }) {
   }, [tab]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!openId || loading || !referrals.some(r => r.id === openId)) return;
+    setMarked(openId);
+    setTimeout(() => document.getElementById(`ref-${openId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    const t = setTimeout(() => setMarked(0), 4000);
+    return () => clearTimeout(t);
+  }, [openId, loading, referrals]);
   // A referral link just opened by this doctor (see ReferralLinkClaimer).
   useEffect(() => { const f = () => { void load(); }; window.addEventListener('vyasa:referrals-changed', f); return () => window.removeEventListener('vyasa:referrals-changed', f); }, [load]);
 
@@ -591,7 +611,7 @@ function ReferralsPageInner({ userId }: { userId: number }) {
                 <Clock className="w-3.5 h-3.5" /> Pending ({referrals.filter(r => r.status === 'pending').length})
               </h3>
               {referrals.filter(r => r.status === 'pending').map(r => (
-                <div key={r.id} className={actionLoading === r.id ? 'opacity-50 pointer-events-none' : ''}>
+                <div key={r.id} id={`ref-${r.id}`} className={cn('rounded-2xl transition-shadow', actionLoading === r.id && 'opacity-50 pointer-events-none', marked === r.id && 'ring-4 ring-teal-300')}>
                   <ReferralCard referral={r} userId={userId} onAction={handleAction} />
                 </div>
               ))}
@@ -605,7 +625,9 @@ function ReferralsPageInner({ userId }: { userId: number }) {
                 <CheckCircle2 className="w-3.5 h-3.5" /> Completed ({referrals.filter(r => r.status !== 'pending').length})
               </h3>
               {referrals.filter(r => r.status !== 'pending').map(r => (
-                <ReferralCard key={r.id} referral={r} userId={userId} onAction={handleAction} />
+                <div key={r.id} id={`ref-${r.id}`} className={cn('rounded-2xl transition-shadow', marked === r.id && 'ring-4 ring-teal-300')}>
+                  <ReferralCard referral={r} userId={userId} onAction={handleAction} />
+                </div>
               ))}
             </>
           )}
