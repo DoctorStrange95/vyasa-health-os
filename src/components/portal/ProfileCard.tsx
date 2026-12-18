@@ -27,7 +27,7 @@ export function ProfileCard({ member, mrns, actions }: {
           <div className={cn('text-sm', member.allergies.length ? 'text-red-700 font-semibold' : 'text-slate-500')}>
             {member.allergies.length ? `⚠ Allergic to ${member.allergies.join(', ')}` : 'No known allergies recorded'}
           </div>
-          {member.healthId && <HealthIdLine healthId={member.healthId} name={member.name} />}
+          {member.healthId && <HealthIdLine healthId={member.healthId} profileId={member.id} />}
           {mrns.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-0.5">
               {mrns.map(c => <span key={c.patientId} className="text-[11px] rounded-full bg-slate-100 text-slate-600 px-2 py-0.5">{c.clinicName} · <b className="font-mono">{c.mrn}</b></span>)}

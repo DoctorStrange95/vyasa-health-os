@@ -222,7 +222,7 @@ export function BillEditor({ patient, bill: initial, tariffs, onClose, onChanged
       <div className="w-full max-w-3xl h-full bg-white overflow-y-auto shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="sticky top-0 z-10 bg-white border-b px-5 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="font-bold text-slate-900 truncate">{patient.name} <span className="font-normal text-slate-500 text-sm">· {showMrn(patient.mrn)} · {patient.age}y {patient.gender}</span></div>
+            <div className="font-bold text-slate-900 truncate">{patient.name} <span className="font-normal text-slate-500 text-sm">· {showMrn(patient.mrn)}{patient.healthId ? ` · Vyasa ID ${patient.healthId}` : ''} · {patient.age}y {patient.gender}</span></div>
             <div className="text-xs text-slate-500 flex items-center gap-2">
               {bill ? <>Bill {bill.billNo} · {new Date(bill.createdAt).toLocaleDateString('en-IN')}</> : 'New bill'}
               {bill && <span className={cn('px-2 py-0.5 rounded-full font-semibold', STATUS_STYLE[bill.status])}>{STATUS_LABEL[bill.status]}</span>}

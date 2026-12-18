@@ -80,7 +80,7 @@ export default function PharmacyPage() {
                 {isOpen ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold text-slate-900">{p.name}
-                    <span className="text-xs font-normal text-slate-500"> · {[p.age ? `${p.age}y` : '', p.gender].filter(Boolean).join(' ')}{p.mrn ? ` · ${showMrn(p.mrn)}` : ''}</span>
+                    <span className="text-xs font-normal text-slate-500"> · {[p.age ? `${p.age}y` : '', p.gender].filter(Boolean).join(' ')}{p.mrn ? ` · ${showMrn(p.mrn)}` : ''}{p.healthId ? ` · Vyasa ID ${p.healthId}` : ''}</span>
                   </div>
                   <div className="text-xs text-slate-500 truncate">{meds.length} medicine{meds.length === 1 ? '' : 's'}{meds[0]?.prescribedBy ? ` · ${meds[0].prescribedBy}` : ''}{latest ? ` · ${formatDateTime(latest)}` : ''}</div>
                 </div>

@@ -23,7 +23,7 @@ export interface BenchOrder {
   values: LabRow[]; notes: string; releasedAt: string; releasedBy: string; reportNo: string; amendedAt: string;
   /** Written in a consultation: "Ordered" until the patient comes or the doctor sends it to the lab (sentAt). */
   fromConsult: boolean; sentAt: string;
-  patient: { name: string; age: number | null; gender: string; mrn: string; status: string; ward: string; bed: string };
+  patient: { name: string; age: number | null; gender: string; mrn: string; healthId?: string; status: string; ward: string; bed: string };
 }
 
 export interface ReportTest {

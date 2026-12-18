@@ -38,7 +38,44 @@ export interface PatientProfile {
   sex: 'M' | 'F' | 'Other'; bloodGroup: string; allergies: string[]; phone: string;
   /** Vyasa Health ID: this person's one number across every doctor on Vyasa, e.g. VY-4821-7730. */
   healthId?: string;
+  /** Health card: long-term conditions and someone to call; whether the QR page shows medicines / is on. */
+  conditions?: string[]; emergencyName?: string; emergencyPhone?: string; cardMeds?: boolean; cardOff?: boolean;
 }
+
+// ─── Health card ─────────────────────────────────────────────────────────────
+/** What the card shows: the same on the card, its QR's emergency page and a shared record. */
+export interface CardFace {
+  name: string; age: number | null; sex: string; bloodGroup: string; allergies: string[]; conditions: string[];
+  emergencyName: string; emergencyPhone: string; healthId: string;
+}
+export interface CardMed { drug: string; dose: string; frequency: string; route: string; by: string }
+/** A link to the full record, made by the patient for someone, for a time. */
+export interface RecordShare {
+  token: string; url: string; label: string; createdAt: string; expiresAt: string;
+  active: boolean; cancelled: boolean; views: number; lastViewedAt: string | null;
+}
+export interface HealthCardData {
+  profile: PatientProfile; cardUrl: string; meds: CardMed[];
+  /** Noted by their doctors but not on the card yet: add with a tap. */
+  suggestions: { allergies: string[]; conditions: string[] };
+  shares: RecordShare[];
+}
+export interface PatientFileLite { id: string; kind: string; title: string; docDate: string; mime: string; fileName: string; createdAt: string }
+export interface SharedRecord {
+  person: CardFace; label: string; expiresAt: string; meds: CardMed[]; records: PortalRecords; files: PatientFileLite[];
+}
+export const healthCardApi = {
+  get: (profileId: string) => api.get<HealthCardData>(`/portal/profiles/${encodeURIComponent(profileId)}/card`),
+  newQr: (profileId: string) => api.post<{ cardUrl: string }>(`/portal/profiles/${encodeURIComponent(profileId)}/card/new-qr`, {}),
+  share: (profileId: string, days: 1 | 7 | 30, label: string) => api.post<RecordShare>(`/portal/profiles/${encodeURIComponent(profileId)}/shares`, { days, label }),
+  cancelShare: (token: string) => api.post<RecordShare>(`/portal/shares/${encodeURIComponent(token)}/cancel`, {}),
+  // public
+  emergency: (token: string) => api.get<CardFace & { meds: CardMed[] | null; updatedAt: string | null }>(`/public/health-card/${encodeURIComponent(token)}`),
+  shared: (token: string) => api.get<SharedRecord>(`/public/shared-records/${encodeURIComponent(token)}`),
+  sharedDocLink: (token: string, id: string) => api.get<{ url: string }>(`/public/shared-records/${encodeURIComponent(token)}/documents/${encodeURIComponent(id)}/link`),
+  sharedFileLink: (token: string, id: string) => api.get<{ url: string }>(`/public/shared-records/${encodeURIComponent(token)}/files/${encodeURIComponent(id)}/link`),
+  sharedLabReport: (token: string, id: string) => api.get<{ reportDataUrl: string }>(`/public/shared-records/${encodeURIComponent(token)}/labs/${encodeURIComponent(id)}/report`),
+};
 export interface LabTest { id: string; name: string; price: number; tat?: string }
 export interface PartnerInfo {
   kind: 'pharmacy' | 'lab'; name: string; contactName: string; phone: string; licenceNo: string; nablNo: string; gstin: string;

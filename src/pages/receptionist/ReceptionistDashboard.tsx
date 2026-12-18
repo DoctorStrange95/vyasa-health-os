@@ -258,7 +258,7 @@ export default function ReceptionistDashboard() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-slate-800">{p.name}</div>
-                  <div className="text-xs text-slate-400">{p.age}y · {p.gender} · {showMrn(p.mrn)}</div>
+                  <div className="text-xs text-slate-400">{p.age}y · {p.gender} · {showMrn(p.mrn)}{p.healthId ? ` · Vyasa ID ${p.healthId}` : ''}</div>
                 </div>
                 {p.phone && (
                   <a href={`tel:${p.phone}`} className="text-xs text-teal-600 flex items-center gap-1 hover:underline">

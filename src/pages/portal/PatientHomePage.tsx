@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { UploadPrescription } from '@/components/portal/UploadPrescription';
 import { BookTestsCard } from '@/components/portal/BookTests';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CalendarPlus, ChevronRight, FolderHeart, Gift, HeartPulse, Loader2, MapPin, Pencil, Plus, Video } from 'lucide-react';
+import { AlertCircle, CalendarPlus, ChevronRight, CreditCard, FolderHeart, Gift, HeartPulse, Loader2, MapPin, Pencil, Plus, Video } from 'lucide-react';
 import { portalApi, type PatientProfile, type PortalMe } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
@@ -64,6 +64,7 @@ export default function PatientHomePage() {
     { to: '/patient/ask?mode=video', Icon: Video, title: 'Video consult', text: 'Often within 30 minutes' },
     { to: `/patient/records${active ? `?member=${encodeURIComponent(active.id)}` : ''}`, Icon: FolderHeart, title: 'Health records', text: 'Prescriptions & reports' },
     { to: `/patient/readings${active ? `?member=${encodeURIComponent(active.id)}` : ''}`, Icon: HeartPulse, title: 'BP & sugar', text: 'Track readings, share with your doctor' },
+    { to: `/patient/card${active ? `?member=${encodeURIComponent(active.id)}` : ''}`, Icon: CreditCard, title: 'Health card', text: 'Blood group, allergies, QR — share or print' },
   ];
 
   return (
@@ -117,7 +118,7 @@ export default function PatientHomePage() {
           <BookTestsCard />
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {tiles.map(({ to, Icon, title, text }) => (
             <Link key={title} to={to} className="card p-4 hover:border-teal-300 transition-colors">
               <Icon className="w-6 h-6 text-teal-600" />

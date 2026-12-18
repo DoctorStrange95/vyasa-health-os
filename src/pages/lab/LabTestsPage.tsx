@@ -212,7 +212,7 @@ export default function LabTestsPage() {
             <div key={pid} className={cn('rounded-2xl bg-white border', isUrgent ? 'border-red-200' : 'border-slate-200')}>
               <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-bold text-slate-900">{p.name}</span>
-                <span className="text-xs text-slate-500">{[p.age != null ? `${p.age}y` : '', p.gender].filter(Boolean).join(' ')}{p.mrn ? ` · ${showMrn(p.mrn)}` : ''}</span>
+                <span className="text-xs text-slate-500">{[p.age != null ? `${p.age}y` : '', p.gender].filter(Boolean).join(' ')}{p.mrn ? ` · ${showMrn(p.mrn)}` : ''}{p.healthId ? ` · Vyasa ID ${p.healthId}` : ''}</span>
                 {admitted && (p.ward || p.bed) && <span className="text-xs text-slate-500">· {[p.ward, p.bed].filter(Boolean).join(' / ')}</span>}
                 {isUrgent && <span className="text-[11px] font-bold text-red-700 bg-red-50 rounded-full px-2 py-0.5">Urgent</span>}
                 <span className="ml-auto text-xs text-slate-400">{list[0].orderedBy ? `${list[0].orderedBy} · ` : ''}{formatDateTime(list[0].orderedAt)}</span>
