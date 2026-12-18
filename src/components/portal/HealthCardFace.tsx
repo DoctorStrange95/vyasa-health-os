@@ -84,7 +84,7 @@ export function fitList(items: string[], width: number, size: number, weight: nu
 /**
  * The health card, wallet size: Vyasa logo and the medical plus, blood group on the gold chip,
  * the Health ID set like a card number, name, age/sex, the QR (opens the emergency page), and
- * below allergies (red), conditions and someone to call.
+ * below allergies (red), conditions and someone to call, each only when filled in.
  * Drawn as one picture (SVG), so it looks exactly the same on a screen of any size, as a saved
  * picture and in print. The ref is the <svg>; cardPicture() turns it into a PNG.
  */
@@ -100,15 +100,15 @@ export const HealthCardFace = forwardRef<SVGSVGElement, { face: CardFace; qrUrl?
     const textW = hasQr ? 220 : 312;
     const nameSize = fitSize(face.name, 17, 11, 800, textW);
     const nameSqueeze = textWidth(face.name, nameSize, 800) > textW; // very long: pressed to the width
-    const nameY = face.healthId ? 143 : 121;
     const call = [face.emergencyName, showPhone(face.emergencyPhone)].filter(Boolean).join(' · ');
-    const rows: { k: string; color: string; v: string; strong: boolean; weight: number; vColor: string }[] = [
-      { k: 'ALLERGIES', color: '#be123c', v: face.allergies.length ? fitList(face.allergies, 246, 9.5, 800) : 'None known',
-        strong: face.allergies.length > 0, weight: 800, vColor: face.allergies.length ? '#be123c' : '#64748b' },
-      { k: 'CONDITIONS', color: '#0d5650', v: face.conditions.length ? fitList(face.conditions, 246, 9.5, 700) : 'None noted',
-        strong: face.conditions.length > 0, weight: 700, vColor: face.conditions.length ? '#0b1f2a' : '#64748b' },
-      { k: 'EMERGENCY', color: '#0d5650', v: call || 'Not added', strong: !!call, weight: 700, vColor: call ? '#0b1f2a' : '#64748b' },
-    ];
+    // Only what the person has filled in; nothing at all → no panel, and the ID and name sit lower.
+    const rows: { k: string; color: string; v: string; weight: number; vColor: string }[] = [];
+    if (face.allergies.length) rows.push({ k: 'ALLERGIES', color: '#be123c', v: fitList(face.allergies, 246, 9.5, 800), weight: 800, vColor: '#be123c' });
+    if (face.conditions.length) rows.push({ k: 'CONDITIONS', color: '#0d5650', v: fitList(face.conditions, 246, 9.5, 700), weight: 700, vColor: '#0b1f2a' });
+    if (call) rows.push({ k: 'EMERGENCY', color: '#0d5650', v: call, weight: 700, vColor: '#0b1f2a' });
+    const dy = rows.length ? 0 : 38;
+    const nameY = (face.healthId ? 143 : 121) + dy;
+    const rowY = 160 + (57 - rows.length * 14) / 2 + 10; // the rows, centred in the panel
 
     return (
       <svg ref={ref} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${CARD_W} ${CARD_H}`} role="img"
@@ -117,7 +117,7 @@ export const HealthCardFace = forwardRef<SVGSVGElement, { face: CardFace; qrUrl?
         <defs>
           <clipPath id={u('card')}><rect width={CARD_W} height={CARD_H} rx={14} /></clipPath>
           <clipPath id={u('logo')}><rect x={16} y={13} width={24} height={24} rx={6} /></clipPath>
-          <clipPath id={u('top')}><rect x={16} y={90} width={textW} height={70} /></clipPath>
+          <clipPath id={u('top')}><rect x={16} y={90 + dy} width={textW} height={70} /></clipPath>
           <clipPath id={u('vals')}><rect x={80} y={160} width={250} height={57} /></clipPath>
           <linearGradient id={u('bg')} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#0a1c27" /><stop offset="0.48" stopColor="#0b3438" /><stop offset="1" stopColor="#0d5650" />
@@ -157,8 +157,8 @@ export const HealthCardFace = forwardRef<SVGSVGElement, { face: CardFace; qrUrl?
           <g clipPath={`url(#${u('top')})`}>
             {/* Health ID, like a card number */}
             {face.healthId && <>
-              <text x={16} y={104} fill={GOLD} fontSize={6} fontWeight={800} letterSpacing={1.6}>VYASA HEALTH ID</text>
-              <text x={16} y={121} fill="#fff" fontFamily={MONO} fontSize={15} fontWeight={700} letterSpacing={1.8}>{face.healthId}</text>
+              <text x={16} y={104 + dy} fill={GOLD} fontSize={6} fontWeight={800} letterSpacing={1.6}>VYASA HEALTH ID</text>
+              <text x={16} y={121 + dy} fill="#fff" fontFamily={MONO} fontSize={15} fontWeight={700} letterSpacing={1.8}>{face.healthId}</text>
             </>}
             {/* Who */}
             <text x={16} y={nameY} fill="#fff" fontSize={nameSize} fontWeight={800}
@@ -173,17 +173,19 @@ export const HealthCardFace = forwardRef<SVGSVGElement, { face: CardFace; qrUrl?
             <text x={286} y={135.5} textAnchor="middle" fill="#0b3438" fontSize={5.2} fontWeight={800} letterSpacing={0.6}>SCAN IN EMERGENCY</text>
           </>}
 
-          {/* Medical essentials */}
-          <rect x={0} y={158} width={CARD_W} height={CARD_H - 158} fill="#fbfaf6" />
-          <rect x={0} y={158} width={CARD_W} height={2} fill="#d9b866" />
-          {rows.map((r, i) => (
-            <text key={r.k} x={16} y={176 + i * 14} fill={r.color} fontSize={6.5} fontWeight={800} letterSpacing={1.1}>{r.k}</text>
-          ))}
-          <g clipPath={`url(#${u('vals')})`}>
+          {/* Medical essentials (only those filled in) */}
+          {rows.length > 0 && <>
+            <rect x={0} y={158} width={CARD_W} height={CARD_H - 158} fill="#fbfaf6" />
+            <rect x={0} y={158} width={CARD_W} height={2} fill="#d9b866" />
             {rows.map((r, i) => (
-              <text key={r.k} x={82} y={177 + i * 14} fill={r.vColor} fontSize={9.5} fontWeight={r.strong ? r.weight : 500}>{r.v}</text>
+              <text key={r.k} x={16} y={rowY - 1 + i * 14} fill={r.color} fontSize={6.5} fontWeight={800} letterSpacing={1.1}>{r.k}</text>
             ))}
-          </g>
+            <g clipPath={`url(#${u('vals')})`}>
+              {rows.map((r, i) => (
+                <text key={r.k} x={82} y={rowY + i * 14} fill={r.vColor} fontSize={9.5} fontWeight={r.weight}>{r.v}</text>
+              ))}
+            </g>
+          </>}
         </g>
       </svg>
     );
