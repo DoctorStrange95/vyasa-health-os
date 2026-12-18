@@ -3,7 +3,7 @@ import { drugKey } from '@/lib/rxCourse';
 import { CornerDownLeft, FileText, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { docsApi, type PatientDocument } from '@/lib/visitFiles';
-import { openFile } from '@/lib/patientFiles';
+import { openFile, patientFilesApi, fileTitle, type DoctorFile } from '@/lib/patientFiles';
 import { packetSources, referralsApi, type Referral, type ReferralPacket, type ReferralReply } from '@/lib/referrals';
 import { bareDoctorName } from '@/lib/portal';
 
@@ -30,7 +30,7 @@ export function PacketView({ referral, packet }: { referral: Referral; packet: R
           {packet.files.map(f => (
             <button key={f.id} type="button" onClick={() => { void openFile(() => referralsApi.fileLink(referral.id, f.id)); }}
               className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-teal-300 hover:text-teal-800">
-              <Paperclip className="w-3 h-3" /> {f.title}
+              <Paperclip className="w-3 h-3" /> {f.title}{f.fromPatient ? <span className="font-normal text-slate-400"> · from the patient</span> : null}
             </button>
           ))}
         </div>
@@ -94,10 +94,16 @@ export function SendAlong({ patientId, note, today, onChange }: {
   });
   const theNote = note ?? src.note;
   const [docs, setDocs] = useState<PatientDocument[]>([]);
+  // Files the patient shared with this clinic (reports, old prescriptions, scans) can go along too.
+  const [shared, setShared] = useState<DoctorFile[]>([]);
   const [on, setOn] = useState({ note: !!theNote, meds: src.meds.length > 0, vitals: !!src.vitals, labs: src.labs.length > 0 });
   const [files, setFiles] = useState<Set<string>>(new Set());
   const [consent, setConsent] = useState(false);
-  useEffect(() => { docsApi.list(patientId).then(setDocs).catch(() => {}); }, [patientId]);
+  useEffect(() => {
+    docsApi.list(patientId).then(setDocs).catch(() => {});
+    patientFilesApi.forPatient(patientId).then(setShared).catch(() => {});
+  }, [patientId]);
+  const toggle = (id: string) => setFiles(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   useEffect(() => {
     const packet: ReferralPacket = {};
     if (on.note && theNote) packet.note = theNote;
@@ -120,13 +126,24 @@ export function SendAlong({ patientId, note, today, onChange }: {
       {row('meds', `Medicines — today's and running (${src.meds.length})`, src.meds.length > 0)}
       {row('vitals', src.vitals ? `Latest vitals (${src.vitals.at})` : 'Latest vitals (none)', !!src.vitals)}
       {row('labs', `Lab results (${src.labs.length})`, src.labs.length > 0)}
-      {docs.length === 0 && <div className="text-sm text-slate-400 py-0.5 pl-6">Documents (none on this patient's record)</div>}
+      {docs.length === 0 && shared.length === 0 && <div className="text-sm text-slate-400 py-0.5 pl-6">Documents (none on this patient's record)</div>}
+      {shared.length > 0 && (
+        <div className="pt-1">
+          <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1"><FileText className="w-3 h-3" /> Shared by the patient ({shared.length})</div>
+          {shared.slice(0, 20).map(f => (
+            <label key={f.id} className="flex items-center gap-2 text-sm py-0.5 min-w-0">
+              <input type="checkbox" checked={files.has(`pf:${f.id}`)} onChange={() => toggle(`pf:${f.id}`)} />
+              <span className="truncate">{fileTitle(f)}{f.docDate ? <span className="text-slate-400"> · {f.docDate}</span> : null}</span>
+            </label>
+          ))}
+        </div>
+      )}
       {docs.length > 0 && (
         <div className="pt-1">
-          <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1"><FileText className="w-3 h-3" /> Documents</div>
+          <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1"><FileText className="w-3 h-3" /> On the clinic record ({docs.length})</div>
           {docs.slice(0, 20).map(d => (
             <label key={d.id} className="flex items-center gap-2 text-sm py-0.5 min-w-0">
-              <input type="checkbox" checked={files.has(d.id)} onChange={() => setFiles(s => { const n = new Set(s); if (n.has(d.id)) n.delete(d.id); else n.add(d.id); return n; })} />
+              <input type="checkbox" checked={files.has(d.id)} onChange={() => toggle(d.id)} />
               <span className="truncate">{d.title}</span>
             </label>
           ))}

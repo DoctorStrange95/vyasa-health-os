@@ -1,6 +1,7 @@
 import { api } from '@/lib/api';
 import { useAppStore } from '@/store/useAppStore';
 import { takingNow } from '@/lib/rxCourse';
+import { isResulted } from '@/lib/labs';
 
 /** What the referring doctor sent along (only what they ticked, with the patient's agreement). */
 export interface ReferralPacket {
@@ -8,7 +9,7 @@ export interface ReferralPacket {
   meds?: { drug: string; dose?: string; frequency?: string; duration?: string; by?: string }[];
   vitals?: { at?: string; bp?: string; pulse?: string; temp?: string; spo2?: string; weight?: string; sugar?: string };
   labs?: { test: string; result?: string; date?: string }[];
-  files?: { id: string; title: string; kind?: string; mime: string; date?: string }[];
+  files?: { id: string; title: string; kind?: string; mime: string; date?: string; fromPatient?: boolean }[];
 }
 
 /** The specialist's reply: what they found and changed, and who follows the patient up next. */
@@ -108,7 +109,9 @@ export function packetSources(patientId: string) {
   const last = visits[0];
   const meds = takingNow(s.prescriptions[patientId] ?? []);
   const vit = [...(s.vitals[patientId] ?? [])].sort((a, b) => (b.time ?? '').localeCompare(a.time ?? ''))[0];
-  const labs = (s.labOrders[patientId] ?? []).filter(l => l.result?.trim()).slice(0, 15);
+  // Any test with a result: typed as one line, value by value (CBC, LFT…), or approved by the lab with its report.
+  const labs = (s.labOrders[patientId] ?? []).filter(isResulted)
+    .sort((a, b) => (b.resultTime ?? b.orderedAt).localeCompare(a.resultTime ?? a.orderedAt)).slice(0, 15);
   const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
   return {
     note: last ? {
@@ -121,6 +124,10 @@ export function packetSources(patientId: string) {
       at: day(vit.time), bp: vit.bp ?? '', pulse: vit.pulse ? String(vit.pulse) : '', temp: vit.temp ? String(vit.temp) : '',
       spo2: vit.spo2 ? String(vit.spo2) : '', weight: vit.weight ? String(vit.weight) : '', sugar: vit.sugar ? String(vit.sugar) : '',
     } : null,
-    labs: labs.map(l => ({ test: l.testName, result: [l.result, l.unit].filter(Boolean).join(' '), date: day(l.resultTime ?? l.orderedAt) })),
+    labs: labs.map(l => {
+      const values = (l.params ?? []).filter(p => p.value?.trim()).map(p => `${p.name} ${p.value}${p.unit ? ` ${p.unit}` : ''}`).join('; ');
+      const result = l.result?.trim() ? [l.result, l.unit].filter(Boolean).join(' ') : values || (l.hasReport || l.reportDataUrl ? 'report attached' : 'done');
+      return { test: l.testName, result, date: day(l.resultTime ?? l.orderedAt) };
+    }),
   };
 }

@@ -50,7 +50,7 @@ import { tempMrn, showMrn } from '@/lib/mrn';
 import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
 import { whatsAppWithLink } from '@/lib/patientLink';
 import { PatientProfileEditor } from '@/components/patient/PatientProfileEditor';
-import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
+import { VitalsTable } from '@/components/vitals/VitalsTable';
 import { LabChart } from '@/components/ipd/LabChart';
 import { AttachmentThumb } from '@/components/patient/AttachmentThumb';
 import { uploadVisitFile } from '@/lib/visitFiles';
@@ -1524,8 +1524,14 @@ export default function ConsultPage() {
             <div className="flex flex-col gap-3">
 
         {/* 1. Vitals */}
-        {/* Readings the patient records at home and shares live (BP, sugar…) */}
-        {patient?.id && <HomeReadingsCard patientId={patient.id} />}
+        {/* Readings as a table (date, time, values; clinic and home together) — the graph is on the patient's Overview.
+            Admitted patients have the nursing vitals trend inside Vitals instead. */}
+        {patient?.id && !isIPD && (
+          <details className="rounded-2xl border border-slate-200 bg-white px-3 sm:px-4 py-3" open>
+            <summary className="cursor-pointer text-sm font-bold text-slate-800">Readings <span className="font-normal text-slate-500">· clinic and home, latest first</span></summary>
+            <div className="mt-3"><VitalsTable vitals={vitals[patient.id] ?? []} patientId={patient.id} initialLimit={6} /></div>
+          </details>
+        )}
         {/* Investigations over time: one table, a row per test, a column per date */}
         {patient?.id && prevLabs.length > 0 && (
           <details className="rounded-2xl border border-slate-200 bg-white p-4">

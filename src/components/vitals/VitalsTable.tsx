@@ -72,10 +72,10 @@ function fromHome(r: Reading, lastHeight: number | undefined): Line {
  * Every vitals entry in one table, newest first — the clinic's own and the readings the
  * patient shares from home (marked 🏠). Columns with nothing in them are left out.
  */
-export function VitalsTable({ vitals, patientId }: { vitals: Vitals[]; patientId: string }) {
+export function VitalsTable({ vitals, patientId, initialLimit = 25 }: { vitals: Vitals[]; patientId: string; /** Rows shown before "Show older" (fewer in a consultation). */ initialLimit?: number }) {
   const bookingOnly = patientId.startsWith('apt-') || patientId.startsWith('BR-');
   const [home, setHome] = useState<{ shared: boolean; onVyasa: boolean; readings: Reading[] } | null>(null);
-  const [limit, setLimit] = useState(25);
+  const [limit, setLimit] = useState(initialLimit);
   const user = useAuthStore(s => s.user);
   const removeVitals = useAppStore(s => s.removeVitals);
   const showToast = useAppStore(s => s.showToast);
