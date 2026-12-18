@@ -1,96 +1,190 @@
-import { forwardRef, useEffect, useState } from 'react';
+import { forwardRef, useEffect, useId, useState } from 'react';
 import QRCode from 'qrcode';
 import type { CardFace } from '@/lib/portal';
 
 const SEX: Record<string, string> = { M: 'Male', F: 'Female', Other: 'Other' };
 
+/** The card is drawn at bank-card shape (85.6 × 54 mm) in these units. */
+export const CARD_W = 344;
+export const CARD_H = 217;
+
+const SANS = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif';
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Roboto Mono", monospace';
+const GOLD = '#e9d8a6';
+
 /** A QR as a picture (made on this device; the link never leaves it). */
-export function useQr(text: string | undefined, width = 240) {
+export function useQr(text: string | undefined, width = 300) {
   const [src, setSrc] = useState('');
   useEffect(() => {
     let alive = true;
     if (!text) { setSrc(''); return; }
-    QRCode.toDataURL(text, { margin: 1, width, errorCorrectionLevel: 'M', color: { dark: '#0a1628', light: '#ffffff' } })
+    QRCode.toDataURL(text, { margin: 1, width, errorCorrectionLevel: 'M', color: { dark: '#0b1f2a', light: '#ffffff' } })
       .then(u => { if (alive) setSrc(u); }).catch(() => { if (alive) setSrc(''); });
     return () => { alive = false; };
   }, [text, width]);
   return src;
 }
 
+/** The Vyasa logo as data, so the card's saved picture carries it too (a picture can't fetch files). */
+let logoData: Promise<string> | null = null;
+function useLogo() {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let alive = true;
+    logoData ??= fetch('/icon-192.png').then(r => r.blob()).then(b => new Promise<string>((ok, no) => {
+      const fr = new FileReader();
+      fr.onload = () => ok(String(fr.result));
+      fr.onerror = () => no(fr.error);
+      fr.readAsDataURL(b);
+    })).catch(() => { logoData = null; return ''; });
+    logoData.then(u => { if (alive) setSrc(u); });
+    return () => { alive = false; };
+  }, []);
+  return src;
+}
+
+/** An Indian mobile written the easy-to-read way (98765 43210 / +91 98765 43210); others as typed. */
+function showPhone(raw?: string): string {
+  const d = (raw ?? '').replace(/\D/g, '');
+  if (d.length === 10) return `${d.slice(0, 5)} ${d.slice(5)}`;
+  if (d.length === 12 && d.startsWith('91')) return `+91 ${d.slice(2, 7)} ${d.slice(7)}`;
+  return raw ?? '';
+}
+
+/** How wide a text is drawn on the card, in card units. */
+let ruler: CanvasRenderingContext2D | null = null;
+function textWidth(text: string, size: number, weight: number): number {
+  ruler ??= document.createElement('canvas').getContext('2d');
+  if (!ruler) return text.length * size * 0.6;
+  ruler.font = `${weight} ${size}px ${SANS}`;
+  return ruler.measureText(text).width;
+}
+
+/** The largest size, from `size` down to `min`, at which the text fits the width. */
+function fitSize(text: string, size: number, min: number, weight: number, width: number): number {
+  let s = size;
+  while (s > min && textWidth(text, s, weight) > width) s -= 0.5;
+  return s;
+}
+
+/** A list on one line of the card: as many as fit the width, then "+N more". */
+export function fitList(items: string[], width: number, size: number, weight: number): string {
+  const fits = (t: string) => textWidth(t, size, weight) <= width;
+  if (fits(items.join(', '))) return items.join(', ');
+  for (let n = items.length - 1; n >= 1; n--) {
+    const t = `${items.slice(0, n).join(', ')} +${items.length - n} more`;
+    if (fits(t)) return t;
+  }
+  let first = items[0];
+  const more = items.length > 1 ? ` +${items.length - 1} more` : '';
+  while (first.length > 1 && !fits(`${first}…${more}`)) first = first.slice(0, -1);
+  return `${first}…${more}`;
+}
+
 /**
- * The health card, front side: Vyasa logo and the medical plus, name, age/sex, blood group,
- * allergies (red), conditions, someone to call, the Health ID and the QR (opens the emergency page).
- * Fixed colours and sizes so it looks the same on a phone, as a saved picture and in print.
+ * The health card, wallet size: Vyasa logo and the medical plus, blood group on the gold chip,
+ * the Health ID set like a card number, name, age/sex, the QR (opens the emergency page), and
+ * below allergies (red), conditions and someone to call.
+ * Drawn as one picture (SVG), so it looks exactly the same on a screen of any size, as a saved
+ * picture and in print. The ref is the <svg>; cardPicture() turns it into a PNG.
  */
-export const HealthCardFace = forwardRef<HTMLDivElement, { face: CardFace; qrUrl?: string; className?: string }>(
+export const HealthCardFace = forwardRef<SVGSVGElement, { face: CardFace; qrUrl?: string; className?: string }>(
   function HealthCardFace({ face, qrUrl, className }, ref) {
     const qr = useQr(qrUrl);
+    const logo = useLogo();
+    const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+    const u = (n: string) => `hc${id}${n}`;
+
     const who = [face.age != null ? `${face.age} yrs` : '', SEX[face.sex] ?? face.sex].filter(Boolean).join(' · ');
+    const hasQr = !!qrUrl;
+    const textW = hasQr ? 220 : 312;
+    const nameSize = fitSize(face.name, 17, 11, 800, textW);
+    const nameSqueeze = textWidth(face.name, nameSize, 800) > textW; // very long: pressed to the width
+    const nameY = face.healthId ? 143 : 121;
+    const call = [face.emergencyName, showPhone(face.emergencyPhone)].filter(Boolean).join(' · ');
+    const rows: { k: string; color: string; v: string; strong: boolean; weight: number; vColor: string }[] = [
+      { k: 'ALLERGIES', color: '#be123c', v: face.allergies.length ? fitList(face.allergies, 246, 9.5, 800) : 'None known',
+        strong: face.allergies.length > 0, weight: 800, vColor: face.allergies.length ? '#be123c' : '#64748b' },
+      { k: 'CONDITIONS', color: '#0d5650', v: face.conditions.length ? fitList(face.conditions, 246, 9.5, 700) : 'None noted',
+        strong: face.conditions.length > 0, weight: 700, vColor: face.conditions.length ? '#0b1f2a' : '#64748b' },
+      { k: 'EMERGENCY', color: '#0d5650', v: call || 'Not added', strong: !!call, weight: 700, vColor: call ? '#0b1f2a' : '#64748b' },
+    ];
+
     return (
-      <div ref={ref} className={className}
-        style={{ width: '100%', maxWidth: 420, borderRadius: 18, overflow: 'hidden', color: '#fff', fontFamily: 'Inter, system-ui, sans-serif',
-          background: 'linear-gradient(135deg, #0a7b6e 0%, #0d9488 55%, #14b8a6 100%)', boxShadow: '0 10px 30px rgba(13,148,136,0.25)' }}>
-        {/* Top: brand and the medical plus */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px 8px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {/* PNG, not SVG: the saved and printed picture draws it the same. */}
-            <img src="/icon-192.png" alt="" width={28} height={28} style={{ borderRadius: 7, display: 'block' }} />
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 15, lineHeight: '18px', letterSpacing: 0.2 }}>Vyasa</div>
-              <div style={{ fontSize: 9.5, lineHeight: '12px', fontWeight: 700, letterSpacing: 1.6, opacity: 0.85 }}>HEALTH CARD</div>
-            </div>
-          </div>
-          <div aria-hidden style={{ width: 30, height: 30, borderRadius: 8, background: '#fff', position: 'relative' }}>
-            <div style={{ position: 'absolute', left: 12, top: 6, width: 6, height: 18, borderRadius: 2, background: '#e11d48' }} />
-            <div style={{ position: 'absolute', left: 6, top: 12, width: 18, height: 6, borderRadius: 2, background: '#e11d48' }} />
-          </div>
-        </div>
+      <svg ref={ref} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${CARD_W} ${CARD_H}`} role="img"
+        aria-label={`Vyasa health card of ${face.name}`} className={className}
+        style={{ display: 'block', width: '100%', maxWidth: CARD_W * 1.15, height: 'auto', filter: 'drop-shadow(0 12px 22px rgba(8,30,40,0.30))' }}>
+        <defs>
+          <clipPath id={u('card')}><rect width={CARD_W} height={CARD_H} rx={14} /></clipPath>
+          <clipPath id={u('logo')}><rect x={16} y={13} width={24} height={24} rx={6} /></clipPath>
+          <clipPath id={u('top')}><rect x={16} y={90} width={textW} height={70} /></clipPath>
+          <clipPath id={u('vals')}><rect x={80} y={160} width={250} height={57} /></clipPath>
+          <linearGradient id={u('bg')} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#0a1c27" /><stop offset="0.48" stopColor="#0b3438" /><stop offset="1" stopColor="#0d5650" />
+          </linearGradient>
+          <radialGradient id={u('glow')} cx="0.92" cy="-0.1" r="0.6">
+            <stop offset="0" stopColor="#5eead4" stopOpacity="0.30" /><stop offset="1" stopColor="#5eead4" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={u('gold')} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#f7ecc6" /><stop offset="0.45" stopColor="#d9b866" />
+            <stop offset="0.7" stopColor="#f2e1a8" /><stop offset="1" stopColor="#c9a24f" />
+          </linearGradient>
+        </defs>
 
-        {/* Who, and the QR */}
-        <div style={{ display: 'flex', gap: 12, padding: '4px 14px 10px', alignItems: 'flex-start' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.15, wordBreak: 'break-word' }}>{face.name}</div>
-            {who && <div style={{ fontSize: 12, opacity: 0.9, marginTop: 2 }}>{who}</div>}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-              <div style={{ background: '#fff', color: '#be123c', borderRadius: 10, width: 56, height: 44, boxSizing: 'border-box', paddingTop: 5, textAlign: 'center', flex: 'none' }}>
-                <div style={{ fontSize: 8.5, lineHeight: '11px', height: 11, fontWeight: 800, letterSpacing: 1, color: '#64748b' }}>BLOOD</div>
-                <div style={{ fontSize: 18, lineHeight: '22px', height: 22, fontWeight: 900 }}>{face.bloodGroup || '—'}</div>
-              </div>
-              {face.healthId && (
-                <div style={{ lineHeight: 1.15 }}>
-                  <div style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: 1, opacity: 0.8 }}>VYASA HEALTH ID</div>
-                  <div style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontWeight: 800, fontSize: 14, letterSpacing: 0.5, whiteSpace: 'nowrap' }}>{face.healthId}</div>
-                </div>
-              )}
-            </div>
-          </div>
-          {qrUrl && (
-            <div style={{ background: '#fff', borderRadius: 10, padding: 5, flex: 'none', textAlign: 'center' }}>
-              {qr ? <img src={qr} alt="QR code" width={84} height={84} style={{ display: 'block' }} /> : <div style={{ width: 84, height: 84 }} />}
-              <div style={{ fontSize: 7.5, fontWeight: 700, color: '#0f766e', marginTop: 2 }}>SCAN IN EMERGENCY</div>
-            </div>
-          )}
-        </div>
+        <g clipPath={`url(#${u('card')})`} fontFamily={SANS}>
+          {/* The card, light from the top right, and a faint heartbeat line */}
+          <rect width={CARD_W} height={CARD_H} fill={`url(#${u('bg')})`} />
+          <rect width={CARD_W} height={CARD_H} fill={`url(#${u('glow')})`} />
+          <path d="M0 98 H120 L128 98 L134 86 L141 110 L149 72 L157 116 L163 98 H206 L212 92 L218 98 H344"
+            fill="none" stroke="#5eead4" strokeOpacity="0.16" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
 
-        {/* Medical essentials */}
-        <div style={{ background: 'rgba(255,255,255,0.97)', color: '#0f172a', padding: '9px 14px 10px', fontSize: 12, lineHeight: 1.35 }}>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <span style={{ fontWeight: 800, color: '#be123c', flex: 'none' }}>Allergies:</span>
-            <span style={{ color: face.allergies.length ? '#be123c' : '#64748b', fontWeight: face.allergies.length ? 700 : 500 }}>
-              {face.allergies.length ? face.allergies.join(', ') : 'None known'}
-            </span>
-          </div>
-          <div style={{ display: 'flex', gap: 6, marginTop: 3 }}>
-            <span style={{ fontWeight: 800, color: '#0f766e', flex: 'none' }}>Conditions:</span>
-            <span style={{ color: face.conditions.length ? '#0f172a' : '#64748b' }}>{face.conditions.length ? face.conditions.join(', ') : 'None noted'}</span>
-          </div>
-          {(face.emergencyName || face.emergencyPhone) && (
-            <div style={{ display: 'flex', gap: 6, marginTop: 3 }}>
-              <span style={{ fontWeight: 800, color: '#0f766e', flex: 'none' }}>In emergency call:</span>
-              <span style={{ fontWeight: 700 }}>{[face.emergencyName, face.emergencyPhone].filter(Boolean).join(' · ')}</span>
-            </div>
-          )}
-        </div>
-      </div>
+          {/* Brand and the medical plus */}
+          {logo && <image href={logo} x={16} y={13} width={24} height={24} clipPath={`url(#${u('logo')})`} />}
+          <rect x={16.5} y={13.5} width={23} height={23} rx={5.5} fill="none" stroke="#fff" strokeOpacity="0.14" />
+          <text x={47} y={24.5} fill="#fff" fontSize={12.5} fontWeight={800} letterSpacing={0.3}>Vyasa</text>
+          <text x={47} y={34} fill={GOLD} fontSize={6.5} fontWeight={700} letterSpacing={2.2}>HEALTH CARD</text>
+          <rect x={304} y={13} width={24} height={24} rx={6} fill="#e11d48" />
+          <rect x={313.5} y={17.5} width={5} height={15} rx={1.5} fill="#fff" />
+          <rect x={308.5} y={22.5} width={15} height={5} rx={1.5} fill="#fff" />
+
+          {/* The gold chip: blood group */}
+          <rect x={16} y={50} width={50} height={38} rx={7} fill={`url(#${u('gold')})`} stroke="#fff0c8" strokeOpacity="0.6" />
+          <text x={41} y={60.5} textAnchor="middle" fill="#6b4f12" fontSize={5.5} fontWeight={800} letterSpacing={1.2}>BLOOD</text>
+          {face.bloodGroup
+            ? <text x={41} y={81} textAnchor="middle" fill="#8b1028" fontSize={17} fontWeight={900}>{face.bloodGroup}</text>
+            : <text x={41} y={77.5} textAnchor="middle" fill="#6b4f12" fontSize={7.5} fontWeight={700}>Not known</text>}
+
+          <g clipPath={`url(#${u('top')})`}>
+            {/* Health ID, like a card number */}
+            {face.healthId && <>
+              <text x={16} y={104} fill={GOLD} fontSize={6} fontWeight={800} letterSpacing={1.6}>VYASA HEALTH ID</text>
+              <text x={16} y={121} fill="#fff" fontFamily={MONO} fontSize={15} fontWeight={700} letterSpacing={1.8}>{face.healthId}</text>
+            </>}
+            {/* Who */}
+            <text x={16} y={nameY} fill="#fff" fontSize={nameSize} fontWeight={800}
+              {...(nameSqueeze ? { textLength: textW, lengthAdjust: 'spacingAndGlyphs' } : {})}>{face.name}</text>
+            {who && <text x={16} y={nameY + 12} fill="#fff" fillOpacity="0.72" fontSize={8.5} letterSpacing={0.3}>{who}</text>}
+          </g>
+
+          {/* QR: opens the emergency page */}
+          {hasQr && <>
+            <rect x={244} y={48} width={84} height={93} rx={9} fill="#fff" />
+            {qr && <image href={qr} x={249} y={53} width={74} height={74} />}
+            <text x={286} y={135.5} textAnchor="middle" fill="#0b3438" fontSize={5.2} fontWeight={800} letterSpacing={0.6}>SCAN IN EMERGENCY</text>
+          </>}
+
+          {/* Medical essentials */}
+          <rect x={0} y={158} width={CARD_W} height={CARD_H - 158} fill="#fbfaf6" />
+          <rect x={0} y={158} width={CARD_W} height={2} fill="#d9b866" />
+          {rows.map((r, i) => (
+            <text key={r.k} x={16} y={176 + i * 14} fill={r.color} fontSize={6.5} fontWeight={800} letterSpacing={1.1}>{r.k}</text>
+          ))}
+          <g clipPath={`url(#${u('vals')})`}>
+            {rows.map((r, i) => (
+              <text key={r.k} x={82} y={177 + i * 14} fill={r.vColor} fontSize={9.5} fontWeight={r.strong ? r.weight : 500}>{r.v}</text>
+            ))}
+          </g>
+        </g>
+      </svg>
     );
   });

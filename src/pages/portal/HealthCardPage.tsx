@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, Copy, Download, ExternalLink, Link2, Loader2, Pencil, Printer, QrCode, Share2, UserRound } from 'lucide-react';
 import { PortalHeader } from './PortalParts';
-import { HealthCardFace } from '@/components/portal/HealthCardFace';
+import { CARD_H, CARD_W, HealthCardFace } from '@/components/portal/HealthCardFace';
 import { CardEditModal } from '@/components/portal/CardEditModal';
 import { healthCardApi, portalApi, type HealthCardData, type PatientProfile, type RecordShare } from '@/lib/portal';
 import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
@@ -11,16 +11,24 @@ import { cn } from '@/lib/utils';
 const dmy = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
-/** The card as a picture (PNG), from what is on the screen. */
-async function cardPicture(el: HTMLElement): Promise<Blob> {
-  const { default: html2canvas } = await import('html2canvas');
-  // The card carries all its own (inline) styles; the app's style sheets use colours the picture
-  // maker can't read, so they are left out of its copy of the page.
-  const canvas = await html2canvas(el, {
-    scale: 3, useCORS: true, backgroundColor: null,
-    onclone: doc => { doc.querySelectorAll('style, link[rel="stylesheet"]').forEach(n => n.remove()); },
-  });
-  return new Promise((ok, no) => canvas.toBlob(b => (b ? ok(b) : no(new Error('Could not make the picture'))), 'image/png'));
+/** The card as a picture (PNG, ≈400 dpi at wallet size), drawn from the card itself. */
+async function cardPicture(svg: SVGSVGElement): Promise<Blob> {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  copy.removeAttribute('style'); // the screen's size and shadow
+  copy.setAttribute('width', String(CARD_W * 4));
+  copy.setAttribute('height', String(CARD_H * 4));
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    await new Promise<void>((ok, no) => { img.onload = () => ok(); img.onerror = () => no(new Error('Could not make the picture')); img.src = url; });
+    const canvas = document.createElement('canvas');
+    canvas.width = CARD_W * 4;
+    canvas.height = CARD_H * 4;
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((ok, no) => canvas.toBlob(b => (b ? ok(b) : no(new Error('Could not make the picture'))), 'image/png'));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /**
@@ -36,7 +44,7 @@ export default function HealthCardPage() {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
-  const cardRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -83,7 +91,7 @@ export default function HealthCardPage() {
     const url = await new Promise<string>(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(blob); });
     const w = window.open('', '_blank');
     if (!w) { setError('Allow pop-ups to print the card'); return; }
-    w.document.write(`<!DOCTYPE html><html><head><title>${data!.profile.name} — health card</title><style>@page{margin:12mm}body{margin:0}img{width:86mm;display:block;border-radius:3mm}p{font:11px Arial;color:#64748b}</style></head><body><img src="${url}"/><p>Cut out and keep in your wallet.</p><script>setTimeout(()=>print(),400)</script></body></html>`);
+    w.document.write(`<!DOCTYPE html><html><head><title>${data!.profile.name} — health card</title><style>@page{margin:12mm}body{margin:0}.cut{display:inline-block;padding:2.5mm;border:0.3mm dashed #94a3b8;border-radius:5mm}img{width:85.6mm;height:54mm;display:block;border-radius:3mm}p{font:11px Arial;color:#64748b;margin:3mm 0 0}</style></head><body><div class="cut"><img src="${url}"/></div><p>Cut along the dotted line. A clear tape cover or lamination keeps it safe in your wallet.</p><script>setTimeout(()=>print(),400)</script></body></html>`);
     w.document.close();
   });
 
