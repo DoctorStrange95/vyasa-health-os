@@ -1007,7 +1007,7 @@ export default function ConsultPage() {
     </div>
 
     <label>Patient Details</label>
-    <div class="val">${esc(patient.name)}, ${patient.age ? `${patient.age}Y` : ''}/${esc(patient.gender)} · MRN: ${esc(patient.mrn || '—')}</div>
+    <div class="val">${esc(patient.name)}, ${patient.age ? `${patient.age}Y` : ''}/${esc(patient.gender)} · MRN: ${esc(patient.mrn || '—')}${patient.healthId ? ` · Vyasa ID: ${esc(patient.healthId)}` : ''}</div>
 
     <label>Urgency</label>
     <div class="val"><span class="urgency">${esc(referForm.urgency)}</span></div>

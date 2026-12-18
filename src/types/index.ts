@@ -82,6 +82,8 @@ export interface Patient {
   age: number;
   gender: 'M' | 'F' | 'Other';
   mrn: string;
+  /** Vyasa Health ID of the person this record is connected to (their app account): the same at every clinic. */
+  healthId?: string | null;
   phone?: string;
   email?: string;
   bloodGroup?: string;

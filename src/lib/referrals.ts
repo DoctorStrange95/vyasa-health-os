@@ -16,6 +16,8 @@ export interface ReferralPacket {
 export interface ReferralReply {
   visitId?: string; diagnosis?: string; summary?: string; advice?: string; tests?: string; followUp?: string;
   followUpBy: 'back' | 'me' | 'both';
+  /** When it was sent back (each visit's entry in `replies`). */
+  at?: string;
   meds: { drug: string; dose?: string; route?: string; frequency?: string; duration?: string; instructions?: string }[];
 }
 
@@ -36,6 +38,8 @@ export interface Referral {
   packet?: ReferralPacket | null;
   sentAlong?: { note: boolean; meds: number; vitals: boolean; labs: number; files: number } | null;
   reply?: ReferralReply | null; repliedAt?: string | null;
+  /** Every visit the specialist sent back, oldest first. */
+  replies?: ReferralReply[];
 }
 
 /** A doctor to refer to: one of my hospital's doctors, or a doctor listed on Vyasa. */

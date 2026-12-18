@@ -8,11 +8,11 @@ const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 
 /**
  * Send reports, old prescriptions and scans to the doctor of one confirmed
- * appointment. New files are uploaded once and kept in Health records, so the
+ * appointment, or to a doctor who has this person's record (no booking needed). New files are uploaded once and kept in Health records, so the
  * next doctor can be sent the same file with a tap.
  */
 export function SendReportsSheet({ booking, onClose, onSent }: {
-  booking: { id: number; doctorName: string; date: string; profileId: string | null; patientName: string };
+  booking: { id: number | null; patientId?: string | null; doctorId?: number; doctorName: string; date: string; profileId: string | null; patientName: string };
   onClose: () => void;
   onSent?: (count: number) => void;
 }) {
@@ -37,7 +37,7 @@ export function SendReportsSheet({ booking, onClose, onSent }: {
 
   // This person's files only (a report belongs to one family member).
   const mine = (files ?? []).filter(f => !booking.profileId || !f.profileId || f.profileId === booking.profileId);
-  const alreadySent = (f: PatientFile) => f.sharedWith.some(s => s.bookingId === booking.id);
+  const alreadySent = (f: PatientFile) => f.sharedWith.some(s => (booking.id != null ? s.bookingId === booking.id : s.doctorId === booking.doctorId));
 
   async function upload(list: FileList | null) {
     if (!list?.length || !booking.profileId) return;
@@ -63,7 +63,7 @@ export function SendReportsSheet({ booking, onClose, onSent }: {
     if (!ids.length) { setError('Choose or upload at least one file'); return; }
     setSending(true); setError('');
     try {
-      const r = await patientFilesApi.share(ids, booking.id);
+      const r = await patientFilesApi.share(ids, { bookingId: booking.id, patientId: booking.patientId });
       setSent(r.shared); onSent?.(r.shared);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not send'); }
     finally { setSending(false); }

@@ -38,6 +38,9 @@ import { VitalsFields } from '@/components/vitals/VitalsForm';
 import { draftToVitals, emptyVitals, type VitalsDraft } from '@/lib/vitals';
 import { VitalsTable } from '@/components/vitals/VitalsTable';
 import { bareDoctorName } from '@/lib/portal';
+import { referralsApi, type Referral, type ReferralReply } from '@/lib/referrals';
+import { ReplyView } from '@/components/referrals/ReferralParts';
+import { HealthIdConnect } from '@/components/patient/HealthIdConnect';
 
 type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'files' | 'notes' | 'chat' | 'history' | 'appointments' | 'docs';
 
@@ -62,6 +65,7 @@ export default function PatientDetailPage() {
   const [showSchedule, setShowSchedule] = useState(false);
   const [ipdMenuOpen, setIpdMenuOpen] = useState(false);
   const [showTopPrint, setShowTopPrint] = useState(false);
+  const [connectHid, setConnectHid] = useState(false);
   const { settings: padTop } = usePadStore();
 
   const patient = patients.find(p => p.id === id);
@@ -276,6 +280,11 @@ export default function PatientDetailPage() {
           <div className="flex items-center gap-4 mt-1 text-xs text-slate-500 flex-wrap">
             <span>{patient.age}y · {patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : 'Other'}</span>
             <span>MRN: {showMrn(patient.mrn)}</span>
+            {patient.healthId
+              ? <span className="whitespace-nowrap" title="Vyasa Health ID — the same at every doctor on Vyasa">Vyasa ID: <b className="font-mono text-teal-700">{patient.healthId}</b></span>
+              : !isNurse && user?.role !== 'billing' && patient.status !== 'Deceased' && (
+                <button type="button" className="text-teal-700 font-semibold hover:underline" onClick={() => setConnectHid(true)}>+ Vyasa Health ID</button>
+              )}
             <PatientContactLine patient={patient} />
             {patient.locality && <span>{patient.locality}</span>}
             {patient.email && <span>{patient.email}</span>}
@@ -496,6 +505,10 @@ export default function PatientDetailPage() {
       </Modal>
 
       {/* Top-level Print button → latest visit on customised PAD */}
+      {connectHid && (
+        <HealthIdConnect patient={patient} onClose={() => setConnectHid(false)}
+          onDone={p => { setConnectHid(false); if (p.id !== patient.id) navigate(`/app/patients/${p.id}`); }} />
+      )}
       {showTopPrint && (() => {
         const ptVisits = visits[id!] ?? [];
         const latest = [...ptVisits].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
@@ -564,10 +577,31 @@ function DuplicateVisits({ list }: { list: VisitRecord[] }) {
   );
 }
 
+/** A specialist's visit for a patient this doctor referred: their note, sent back through the referral. */
+interface SpecialistVisit { kind: 'specialist'; id: string; date: string; diagnosis?: string; drugs: ReferralReply['meds']; referral: Referral; reply: ReferralReply }
+
 function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates: VisitRecord[]; patient: any }) {
-  const sorted = [...visits].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  // Patients this doctor referred: each visit the specialist sent back sits in the history too,
+  // in date order, marked as theirs. (Same hospital: their visits are already on this record.)
+  const me = useAuthStore(s => s.user?.id);
+  const [refs, setRefs] = useState<Referral[]>([]);
+  useEffect(() => {
+    if (!isApiEnabled() || !patient?.id) return;
+    let alive = true;
+    referralsApi.forPatient(patient.id).then(list => { if (alive) setRefs(list); }).catch(() => { /* history still shows our own visits */ });
+    return () => { alive = false; };
+  }, [patient?.id]);
+  const ownIds = new Set(visits.map(v => v.id));
+  const specialistVisits: SpecialistVisit[] = refs
+    .filter(r => r.referringDoctorId === me && r.status === 'accepted')
+    .flatMap(r => (r.replies?.length ? r.replies : r.reply ? [{ ...r.reply, at: r.repliedAt ?? undefined }] : [])
+      .filter(x => !x.visitId || !ownIds.has(x.visitId))
+      .map((x, i) => ({ kind: 'specialist' as const, id: `sp-${r.id}-${i}`, date: x.at ?? r.repliedAt ?? r.acceptedAt ?? r.createdAt, diagnosis: x.diagnosis, drugs: x.meds ?? [], referral: r, reply: x })));
+  const sorted: any[] = [...visits, ...specialistVisits].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   const [selected, setSelected] = useState<string>(sorted[0]?.id ?? '');
-  const visit = sorted.find(v => v.id === selected) ?? sorted[0];
+  const picked = sorted.find(v => v.id === selected) ?? sorted[0];
+  const visit = picked?.kind === 'specialist' ? undefined : picked;
+  const specialist: SpecialistVisit | undefined = picked?.kind === 'specialist' ? picked : undefined;
   const { settings: pad, clinics } = usePadStore();
   const [showPrint, setShowPrint] = useState(false);
   // Reprints use the clinic the visit happened at (organisations with several clinics).
@@ -575,7 +609,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
   const visitClinic = places.find(c => c.id === visit?.atClinicId) ?? (places.length === 1 ? places[0] : undefined) ?? clinics[0];
 
 
-  if (visits.length === 0) {
+  if (sorted.length === 0) {
     return (
       <div className="space-y-3">
         <div className="text-center py-16">
@@ -591,12 +625,12 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
   const vDate = (v: any) => new Date(v.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   const vTime = (v: any) => new Date(v.date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
-  const vs = visit.vitalsSnapshot;
+  const vs = visit?.vitalsSnapshot;
   const hasVitals = vs && Object.values(vs).some(Boolean);
 
-  const hasHistory = visit.hopi || visit.pastMedical || visit.pastSurgical || visit.familyHistory || visit.socialHistory || visit.allergiesNote || visit.currentMeds;
-  const hasExam = visit.generalExam || visit.systemicExam || visit.investigation
-    || hasBodyExam(visit);
+  const hasHistory = visit && (visit.hopi || visit.pastMedical || visit.pastSurgical || visit.familyHistory || visit.socialHistory || visit.allergiesNote || visit.currentMeds);
+  const hasExam = visit && (visit.generalExam || visit.systemicExam || visit.investigation
+    || hasBodyExam(visit));
 
   /* ── shared label style ── */
   const SectionLabel = ({ children }: { children: React.ReactNode }) => (
@@ -613,7 +647,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
         <div className="text-xs font-semibold text-slate-400 mb-2 px-0.5">{sorted.length} visit{sorted.length !== 1 ? 's' : ''}</div>
         <div className="flex gap-2 overflow-x-auto pb-1 -mx-0.5 px-0.5 scrollbar-hide">
           {sorted.map((v, idx) => {
-            const isSelected = v.id === selected;
+            const isSelected = v.id === picked?.id;
             const isLatest = idx === 0;
             return (
               <button key={v.id} onClick={() => setSelected(v.id)}
@@ -621,9 +655,10 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
                   'flex-shrink-0 rounded-2xl px-4 py-2.5 transition-all border text-left min-w-[130px] cursor-pointer',
                   isSelected
                     ? 'bg-teal-500 border-teal-500 shadow-md shadow-teal-100'
-                    : 'bg-white border-slate-200 hover:border-teal-300'
+                    : v.kind === 'specialist' ? 'bg-indigo-50 border-indigo-200 hover:border-indigo-300' : 'bg-white border-slate-200 hover:border-teal-300'
                 )}>
                 <div className={cn('text-xs font-bold', isSelected ? 'text-white' : 'text-slate-800')}>{vDate(v)}</div>
+                {v.kind === 'specialist' && <div className={cn('text-[10px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.referral.receivingDoctorName)}</div>}
                 <div className={cn('text-[10px] mt-0.5 truncate', isSelected ? 'text-teal-100' : 'text-slate-400')}>
                   {v.diagnosis || v.chiefComplaint || 'Consultation'}
                 </div>
@@ -649,16 +684,17 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
       <div className="hidden sm:block w-52 flex-shrink-0 space-y-1.5">
         <div className="text-xs font-semibold text-slate-400 px-1 mb-2">{sorted.length} visit{sorted.length !== 1 ? 's' : ''}</div>
         {sorted.map((v, idx) => {
-          const isSelected = v.id === selected;
+          const isSelected = v.id === picked?.id;
           const isLatest = idx === 0;
           return (
             <button key={v.id} onClick={() => setSelected(v.id)}
               className={cn('w-full text-left rounded-xl px-3 py-2.5 transition-all border cursor-pointer',
                 isSelected
                   ? 'bg-teal-500 text-white border-teal-500 shadow-sm shadow-teal-100'
-                  : 'bg-white border-slate-200 hover:border-teal-300 hover:bg-teal-50'
+                  : v.kind === 'specialist' ? 'bg-indigo-50 border-indigo-200 hover:border-indigo-300' : 'bg-white border-slate-200 hover:border-teal-300 hover:bg-teal-50'
               )}>
               <div className={cn('text-xs font-bold', isSelected ? 'text-white' : 'text-slate-800')}>{vDate(v)}</div>
+              {v.kind === 'specialist' && <div className={cn('text-[11px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.referral.receivingDoctorName)} · via referral</div>}
               <div className={cn('text-[11px] mt-0.5 truncate', isSelected ? 'text-teal-100' : 'text-slate-400')}>
                 {v.diagnosis || v.chiefComplaint || 'Consultation'}
               </div>
@@ -900,6 +936,23 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
             )}
 
             <VisitAddenda visit={visit} />
+          </div>
+        </div>
+      )}
+
+      {/* A specialist's visit, sent back through the referral: read-only here. */}
+      {specialist && (
+        <div className="flex-1 min-w-0 rounded-2xl border border-indigo-200 overflow-hidden shadow-sm">
+          <div className="bg-gradient-to-br from-indigo-600 to-indigo-500 px-5 py-4 text-white">
+            <div className="text-xs font-semibold text-indigo-100 uppercase tracking-wide">Seen by the doctor you referred to</div>
+            <div className="text-lg font-bold mt-0.5">Dr. {bareDoctorName(specialist.referral.receivingDoctorName)}
+              {specialist.referral.receivingDoctorSpecialty && <span className="font-normal text-indigo-100"> · {specialist.referral.receivingDoctorSpecialty}</span>}
+            </div>
+            <div className="text-xs text-indigo-100 mt-0.5">{vDate(specialist)} · {vTime(specialist)} · referred for {specialist.referral.reason || 'consultation'}</div>
+          </div>
+          <div className="p-4 space-y-2">
+            <ReplyView referral={{ ...specialist.referral, repliedAt: specialist.date }} reply={specialist.reply} />
+            <p className="text-[11px] text-slate-500">Written by Dr. {bareDoctorName(specialist.referral.receivingDoctorName)} on their own record and sent back to you through the referral.</p>
           </div>
         </div>
       )}

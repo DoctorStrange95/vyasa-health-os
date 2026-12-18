@@ -10,6 +10,7 @@ import { usePadStore } from '@/store/usePadStore';
 import { cn } from '@/lib/utils';
 import type { Patient, AppointmentEntry, PaymentMode } from '@/types';
 import { tempMrn, showMrn } from '@/lib/mrn';
+import { HealthIdConnect } from '@/components/patient/HealthIdConnect';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
 
@@ -43,6 +44,9 @@ export function QuickRegisterModal() {
   const [gender, setGender] = useState<'M' | 'F' | 'Other'>('M');
   const [phone, setPhone] = useState('');
   const [bloodGroup, setBloodGroup] = useState('');
+  // A patient with the Vyasa app: their record (opened or made by Health ID) is used, not a new one.
+  const [fromApp, setFromApp] = useState<Patient | null>(null);
+  const [askHid, setAskHid] = useState(false);
 
   // Appointment fields
   const [dateType, setDateType] = useState<'today' | 'scheduled'>('today');
@@ -83,16 +87,32 @@ export function QuickRegisterModal() {
   }
 
   function handleRegister() {
-    if (!name.trim() || !age) return;
+    if (!fromApp && (!name.trim() || !age)) return;
     if (mustChoose && !doctor) { setDoctorError('Choose the doctor this patient will see.'); return; }
     const docName = doctor?.name ?? user?.name ?? '';
     const docId = doctor?.id ?? user?.id;
+    const here = appointmentDate === todayStr;
+
+    if (fromApp) {
+      // Opened by reception: the doctor they're booked with becomes their doctor here.
+      if (!fromApp.attendingDoctorId && docId) upsertPatient({ ...fromApp, attendingDoctor: docName, attendingDoctorId: docId });
+      const apt: AppointmentEntry = {
+        id: `APT-${Date.now()}`, patientId: fromApp.id, patientName: fromApp.name, patientAge: fromApp.age,
+        clinicId: placeId, clinicName: selectedClinic?.name, date: appointmentDate, time: apptTime,
+        reason: reason || 'OPD Visit', doctorId: docId, doctorName: docName,
+        status: here ? 'checked-in' : 'scheduled', createdAt: new Date().toISOString(),
+        consultationFee: fee, amountPaid, paymentMode: payMode,
+      };
+      addAppointment(apt);
+      showToast(here ? `${fromApp.name} checked in` : `${fromApp.name} booked for ${appointmentDate}`, 'success');
+      setRegistered({ patient: fromApp, apt });
+      return;
+    }
 
     const newId = `p-${Date.now()}`;
     const mrn = tempMrn();
     // Registered for today = the patient is here: checked in, and the server
     // issues the token (the same number on every device, never a duplicate).
-    const here = appointmentDate === todayStr;
 
     const patient: Patient = {
       id: newId,
@@ -262,7 +282,21 @@ export function QuickRegisterModal() {
               <User className="w-4 h-4 text-teal-600" />
               <span className="font-semibold text-slate-800 text-sm">Patient Details</span>
             </div>
+            {fromApp ? (
+              <div className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-2.5 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-900">{fromApp.name}</div>
+                  <div className="text-xs text-slate-600">{fromApp.age}y · {fromApp.gender} · {showMrn(fromApp.mrn)}{fromApp.healthId && <> · <span className="whitespace-nowrap">Vyasa ID {fromApp.healthId}</span></>}</div>
+                  <div className="text-[11px] text-teal-800 mt-0.5">From the Vyasa app — their prescriptions here will show in the app.</div>
+                </div>
+                <button type="button" className="btn-ghost btn-sm flex-none" onClick={() => setFromApp(null)}>Change</button>
+              </div>
+            ) : (
             <div className="space-y-3">
+              <button type="button" className="w-full text-left rounded-xl border border-dashed border-teal-300 bg-teal-50/50 px-3 py-2 text-sm text-teal-800 hover:bg-teal-50"
+                onClick={() => setAskHid(true)}>
+                <b>Has the Vyasa app?</b> Use their Vyasa Health ID — no typing, same record everywhere.
+              </button>
               <div>
                 <label className="label">Full Name *</label>
                 <input value={name} onChange={e => setName(e.target.value)}
@@ -302,6 +336,10 @@ export function QuickRegisterModal() {
                 </div>
               </div>
             </div>
+            )}
+            {askHid && (
+              <HealthIdConnect onClose={() => setAskHid(false)} onDone={p => { setAskHid(false); setFromApp(p); }} />
+            )}
           </div>
 
           {(mustChoose || doctors.length > 1) && (
@@ -419,7 +457,7 @@ export function QuickRegisterModal() {
         {/* Sticky footer */}
         <div className="flex-shrink-0 border-t border-slate-200 p-4 flex gap-2 bg-white">
           <button onClick={closeQuickRegister} className="btn-secondary flex-1">Cancel</button>
-          <button onClick={handleRegister} disabled={!name.trim() || !age}
+          <button onClick={handleRegister} disabled={!fromApp && (!name.trim() || !age)}
             className="btn-primary flex-1">
             <CheckCircle2 className="w-4 h-4" />
             Register &amp; Print Slip

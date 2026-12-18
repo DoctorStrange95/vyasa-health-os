@@ -36,6 +36,8 @@ export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
 export interface PatientProfile {
   id: string; relation: Relation; name: string; dob: string | null; age: number | null;
   sex: 'M' | 'F' | 'Other'; bloodGroup: string; allergies: string[]; phone: string;
+  /** Vyasa Health ID: this person's one number across every doctor on Vyasa, e.g. VY-4821-7730. */
+  healthId?: string;
 }
 export interface LabTest { id: string; name: string; price: number; tat?: string }
 export interface PartnerInfo {

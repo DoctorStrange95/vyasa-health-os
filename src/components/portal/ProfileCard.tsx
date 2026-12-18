@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { RELATION_LABEL, SEX_LABEL, type PatientProfile } from '@/lib/portal';
 import { cn } from '@/lib/utils';
+import { HealthIdLine } from './HealthIdLine';
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
-/** One family member's essentials: who they are, allergies, blood group and clinic MRNs. */
+/** One family member's essentials: who they are, allergies, blood group, Vyasa Health ID and clinic MRNs. */
 export function ProfileCard({ member, mrns, actions }: {
   member: PatientProfile; mrns: { patientId: string; clinicName: string; mrn: string }[]; actions?: ReactNode;
 }) {
@@ -26,6 +27,7 @@ export function ProfileCard({ member, mrns, actions }: {
           <div className={cn('text-sm', member.allergies.length ? 'text-red-700 font-semibold' : 'text-slate-500')}>
             {member.allergies.length ? `⚠ Allergic to ${member.allergies.join(', ')}` : 'No known allergies recorded'}
           </div>
+          {member.healthId && <HealthIdLine healthId={member.healthId} name={member.name} />}
           {mrns.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-0.5">
               {mrns.map(c => <span key={c.patientId} className="text-[11px] rounded-full bg-slate-100 text-slate-600 px-2 py-0.5">{c.clinicName} · <b className="font-mono">{c.mrn}</b></span>)}

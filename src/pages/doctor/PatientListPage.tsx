@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, UserPlus, FileSpreadsheet, CheckCircle2 } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Search, UserPlus, FileSpreadsheet, CheckCircle2, IdCard } from 'lucide-react';
 import { ContactButtons } from '@/components/ContactButtons';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { localDate } from '@/lib/utils';
 import type { PatientStatus } from '@/types';
 import { showMrn, mrnMatches } from '@/lib/mrn';
+import { HealthIdConnect, healthIdMatches } from '@/components/patient/HealthIdConnect';
 import { canTreat } from '@/lib/ipd';
 import { useBedLabel } from '@/lib/useClinicLocations';
 
@@ -115,6 +116,11 @@ export default function PatientListPage() {
     return '—';
   };
   const [search, setSearch] = useState('');
+  // Opened from a patient's Health ID QR: /app/connect?hid=VY-…
+  const [params] = useSearchParams();
+  const qrId = params.get('hid') ?? '';
+  const [byHealthId, setByHealthId] = useState(!!qrId);
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<Filter>('all');
   const [clinicFilter, setClinicFilter] = useState<string>('all');
 
@@ -122,6 +128,7 @@ export default function PatientListPage() {
     const matchSearch =
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       mrnMatches(p.mrn, search) ||
+      healthIdMatches(p.healthId, search) ||
       (p.diagnosis || '').toLowerCase().includes(search.toLowerCase()) ||
       (search.replace(/\D/g, '').length >= 4 && (p.phone ?? '').replace(/\D/g, '').includes(search.replace(/\D/g, '')));
     const matchFilter = filter === 'all' || p.status === filter;
@@ -161,6 +168,11 @@ export default function PatientListPage() {
             <FileSpreadsheet className="w-4 h-4" />
             Export
           </button>
+          {/* A patient with the Vyasa app: their Health ID opens (or makes) their record here. */}
+          <button onClick={() => setByHealthId(true)} className="btn-secondary flex items-center gap-2" title="Open a patient by their Vyasa Health ID">
+            <IdCard className="w-4 h-4" />
+            <span className="hidden sm:inline">Vyasa Health ID</span><span className="sm:hidden">Vyasa ID</span>
+          </button>
           {/* Primary: opens unified QuickRegisterModal (with payment + slip) */}
           <button
             onClick={openQuickRegister}
@@ -180,6 +192,10 @@ export default function PatientListPage() {
         </div>
       </div>
 
+      {byHealthId && (
+        <HealthIdConnect initialId={qrId} onClose={() => setByHealthId(false)} onDone={p => { setByHealthId(false); navigate(`/app/patients/${p.id}`); }} />
+      )}
+
       {/* Filters */}
       <div className="card p-4 mb-5">
         <div className="flex flex-col sm:flex-row gap-3">
@@ -189,7 +205,7 @@ export default function PatientListPage() {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search by name, MRN, mobile, diagnosis…"
+              placeholder="Name, MRN, Vyasa ID or mobile…"
               className="input pl-9"
             />
           </div>

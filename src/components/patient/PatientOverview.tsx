@@ -200,6 +200,7 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
   const details = [
     { l: 'Age / sex', v: `${patient.age}y · ${genderText}` },
     { l: 'MRN', v: patient.mrn },
+    { l: 'Vyasa Health ID', v: patient.healthId ?? undefined },
     { l: 'Blood group', v: patient.bloodGroup },
     { l: 'Locality', v: patient.locality },
     { l: 'Insurance', v: patient.insurance },

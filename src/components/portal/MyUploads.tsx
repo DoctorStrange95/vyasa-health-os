@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, ImageIcon, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { FileText, ImageIcon, Loader2, Send, Trash2, Upload, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { FILE_KINDS, FILE_KIND_LABEL, fileSize, fileTitle, openFile, patientFilesApi, type FileKind, type PatientFile } from '@/lib/patientFiles';
+import { Modal } from '@/components/ui/Modal';
+import { bareDoctorName } from '@/lib/portal';
+import { SendReportsSheet } from './SendReportsSheet';
+import { FILE_KINDS, FILE_KIND_LABEL, fileSize, fileTitle, openFile, patientFilesApi, type FileKind, type FileTarget, type PatientFile } from '@/lib/patientFiles';
 
 /**
  * Reports, old prescriptions and scans this person uploaded — kept here to send
  * to any doctor later. Shows who each is shared with (and whether the doctor
  * has opened it); stop sharing or delete at any time.
  */
+const shortDate = (d: string) => {
+  const t = new Date(d.length === 10 ? `${d}T00:00:00` : d);
+  return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+};
+
 export function MyUploads({ profileId, name }: { profileId: string; name: string }) {
   const [files, setFiles] = useState<PatientFile[] | null>(null);
   const [ready, setReady] = useState(true);
@@ -15,6 +23,10 @@ export function MyUploads({ profileId, name }: { profileId: string; name: string
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  // "Send to a doctor": any doctor who has this person's record (a visit, a booking, a referral).
+  const [doctors, setDoctors] = useState<FileTarget[] | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [sendTo, setSendTo] = useState<FileTarget | null>(null);
 
   const load = useCallback(() => patientFilesApi.list()
     .then(r => { setFiles(r.files); setReady(r.ready); })
@@ -34,6 +46,15 @@ export function MyUploads({ profileId, name }: { profileId: string; name: string
     setBusy(key); setError('');
     try { await fn(); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong'); }
     finally { setBusy(''); }
+  }
+  async function chooseDoctor() {
+    setChoosing(true); setDoctors(null); setError('');
+    try {
+      const seen = new Set<number>();
+      setDoctors((await patientFilesApi.targets())
+        .filter(t => !t.profileId || t.profileId === profileId)
+        .filter(t => (seen.has(t.doctorId) ? false : (seen.add(t.doctorId), true))));
+    } catch (e) { setChoosing(false); setError(e instanceof Error ? e.message : 'Could not load your doctors'); }
   }
   async function open(f: PatientFile) {
     try { await openFile(() => patientFilesApi.link(f.id)); } catch (e) { setError(e instanceof Error ? e.message : 'Could not open the file'); }
@@ -55,6 +76,11 @@ export function MyUploads({ profileId, name }: { profileId: string; name: string
           </div>
         )}
       </div>
+      {ready && mine.length > 0 && (
+        <button type="button" className="btn-primary btn-sm w-full sm:w-auto justify-center" onClick={() => { void chooseDoctor(); }}>
+          <Send className="w-4 h-4" /> Send to a doctor
+        </button>
+      )}
       {files === null && <div className="py-3 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>}
       {files && !ready && (
         <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
@@ -62,7 +88,7 @@ export function MyUploads({ profileId, name }: { profileId: string; name: string
         </p>
       )}
       {files && mine.length === 0 && (
-        <p className="text-sm text-slate-500">Keep {name}'s old reports, prescriptions and scans here, and send them to the doctor from an appointment (“Send reports”).</p>
+        <p className="text-sm text-slate-500">Keep {name}'s old reports, prescriptions and scans here, and send them to any doctor who has {name}'s record.</p>
       )}
       <div className="divide-y divide-slate-100">
         {mine.map(f => (
@@ -91,6 +117,33 @@ export function MyUploads({ profileId, name }: { profileId: string; name: string
         ))}
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
+
+      {choosing && (
+        <Modal open onClose={() => setChoosing(false)} title="Send to which doctor?">
+          {doctors === null ? <div className="py-4 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-teal-500" /></div>
+            : doctors.length === 0 ? (
+              <p className="text-sm text-slate-600">
+                No doctor has {name}'s record yet. At the clinic, show {name}'s Vyasa Health ID (on the card above) — the doctor can then open the record, and you can send reports from here.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-sm text-slate-600">Doctors who have {name}'s record. Only the doctor you choose, and their clinic team, will see the files.</p>
+                {doctors.map(d => (
+                  <button key={d.doctorId} type="button" className="w-full text-left rounded-xl border border-slate-200 hover:border-teal-400 hover:bg-teal-50/50 px-3 py-2.5"
+                    onClick={() => { setChoosing(false); setSendTo(d); }}>
+                    <div className="font-semibold text-slate-900">Dr. {bareDoctorName(d.doctorName)}</div>
+                    <div className="text-xs text-slate-500">{[d.clinicName, d.date ? `${d.bookingId ? 'appointment' : 'last visit'} ${shortDate(d.date)}` : ''].filter(Boolean).join(' · ')}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+        </Modal>
+      )}
+      {sendTo && (
+        <SendReportsSheet
+          booking={{ id: sendTo.bookingId, patientId: sendTo.patientId, doctorId: sendTo.doctorId, doctorName: `Dr. ${bareDoctorName(sendTo.doctorName)}`, date: sendTo.date, profileId, patientName: name }}
+          onClose={() => setSendTo(null)} onSent={() => { void load(); }} />
+      )}
     </div>
   );
 }

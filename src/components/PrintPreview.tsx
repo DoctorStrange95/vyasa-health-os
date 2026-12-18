@@ -334,6 +334,7 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
           <strong>Date : ${esc(dateStr)}</strong>
           ${revisedLabel ? `<div style="color:#b45309;font-size:11px;font-weight:700;margin-top:2px;">${esc(revisedLabel)}</div>` : ''}
           ${patient.mrn ? `<div style="color:#94a3b8;font-size:11px;margin-top:2px;">MRN: ${esc(patient.mrn)}</div>` : ''}
+          ${patient.healthId ? `<div style="color:#94a3b8;font-size:11px;margin-top:1px;">Vyasa ID: ${esc(patient.healthId)}</div>` : ''}
         </div>
       </div>
       <div style="border-top:1px solid #e2e8f0;margin:0 20px;"></div>`;
@@ -767,6 +768,7 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
           <strong>Date : {today}</strong>
           {revisedLabel && <div style={{ color: '#b45309', fontSize: 11, fontWeight: 700, marginTop: 2 }}>{revisedLabel}</div>}
           {patient.mrn && <div style={{ color: '#94a3b8', fontSize: 11, marginTop: 2 }}>MRN: {showMrn(patient.mrn)}</div>}
+          {patient.healthId && <div style={{ color: '#94a3b8', fontSize: 11, marginTop: 1 }}>Vyasa ID: {patient.healthId}</div>}
         </div>
       </div>
       <hr style={{ margin: '0 20px', border: 'none', borderTop: '1px solid #e2e8f0' }} />

@@ -12,7 +12,8 @@ export interface PatientFile {
   profileId: string | null; createdAt: string;
   sharedWith: { doctorId: number; doctorName: string; bookingId: number | null; sharedAt: string; seen: boolean }[];
 }
-export interface FileTarget { bookingId: number; date: string; time: string; profileId: string | null; mode: string; doctorName: string; clinicName: string }
+/** A doctor I can send files to: through a confirmed booking, or the doctor of one of my clinic records. */
+export interface FileTarget { bookingId: number | null; patientId: string | null; doctorId: number; date: string; time: string; profileId: string | null; mode: string; doctorName: string; clinicName: string }
 /** A file as the doctor sees it. */
 export interface DoctorFile {
   id: string; kind: FileKind; title: string; docDate: string; mime: string; size: number; fileName: string;
@@ -43,7 +44,8 @@ export const patientFilesApi = {
       method: 'POST', body, headers: { 'Content-Type': body.type || 'application/octet-stream' },
     });
   },
-  share: (fileIds: string[], bookingId: number) => api.post<{ ok: true; shared: number }>('/portal/files/share', { fileIds, bookingId }),
+  share: (fileIds: string[], to: { bookingId?: number | null; patientId?: string | null }) =>
+    api.post<{ ok: true; shared: number }>('/portal/files/share', to.bookingId ? { fileIds, bookingId: to.bookingId } : { fileIds, patientId: to.patientId }),
   unshare: (id: string, doctorId: number) => api.post<{ ok: true }>(`/portal/files/${encodeURIComponent(id)}/unshare`, { doctorId }),
   link: (id: string) => api.get<{ url: string }>(`/portal/files/${encodeURIComponent(id)}/link`),
   remove: (id: string) => api.del<{ ok: true }>(`/portal/files/${encodeURIComponent(id)}`),
