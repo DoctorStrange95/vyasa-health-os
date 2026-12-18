@@ -238,14 +238,14 @@ function Section({ id, title, icon: Icon, filled, children, sectionIdx }: {
 
   return (
     <div ref={setNodeRef} style={style} className="card overflow-hidden" id={id}>
-      <div className="w-full flex items-center gap-3 px-5 py-3.5 hover:bg-slate-50 transition-colors">
-        {/* Drag handle */}
+      <div className="w-full flex items-center gap-3 px-3 sm:px-5 py-3 sm:py-3.5 hover:bg-slate-50 transition-colors">
+        {/* Drag handle (not on phones: a finger scrolling the page would drag sections) */}
         <button
           ref={setActivatorNodeRef}
           type="button"
           {...attributes}
           {...listeners}
-          className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-400 flex-shrink-0 touch-none"
+          className="hidden sm:block cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-400 flex-shrink-0 touch-none"
           title="Drag to reorder"
           aria-label="Drag to reorder section"
         >
@@ -262,7 +262,7 @@ function Section({ id, title, icon: Icon, filled, children, sectionIdx }: {
           {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
         </button>
       </div>
-      {open && <div className="px-5 pb-5 border-t border-slate-100">{children}</div>}
+      {open && <div className="px-3 sm:px-5 pb-4 sm:pb-5 border-t border-slate-100">{children}</div>}
     </div>
   );
 }
@@ -279,7 +279,7 @@ function SortableItem({ id, children, sectionIdx }: { id: string; children: Reac
           type="button"
           {...attributes}
           {...listeners}
-          className="absolute top-3 left-3 z-10 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-400 touch-none"
+          className="hidden sm:block absolute top-3 left-3 z-10 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-400 touch-none"
           aria-label="Drag to reorder"
         >
           <GripVertical className="w-4 h-4" />
@@ -1384,6 +1384,24 @@ export default function ConsultPage() {
               Clinical Calculator
             </button>
 
+            {/* Phones: the specialty shortcuts live in this one row (the second row shows on wider screens) */}
+            <div className="flex sm:hidden items-center gap-1.5">
+              <div className="w-px h-5 bg-slate-200 mx-1 flex-shrink-0" />
+              {ALL_SPECIALTY_MODULES.map(key => {
+                const isOpen = openModules.has(key);
+                const color = SPECIALTY_COLORS[key];
+                return (
+                  <button key={key} type="button" onClick={() => { toggleModule(key); revealAndScroll('s-exam'); }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap"
+                    style={isOpen ? { borderColor: color, background: `${color}15`, color } : { borderColor: '#e2e8f0', color: '#64748b' }}>
+                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: isOpen ? color : '#cbd5e1' }} />
+                    {MODULE_META[key].short}
+                    {isOpen && <span className="ml-0.5 text-[10px] opacity-60">✕</span>}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Scroll to Body Diagram chip */}
             <button
               type="button"
@@ -1396,8 +1414,8 @@ export default function ConsultPage() {
           </div>
         </div>
 
-        {/* ── Specialty modules row (2nd chip bar) ── */}
-        <div className="overflow-x-auto border-t border-slate-100 bg-white">
+        {/* ── Specialty modules row (2nd chip bar; on phones these sit in the row above) ── */}
+        <div className="hidden sm:block overflow-x-auto border-t border-slate-100 bg-white">
           <div className="flex items-center gap-1.5 px-3 py-2 min-w-max">
             <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mr-1 flex-shrink-0">Specialty</span>
             {ALL_SPECIALTY_MODULES.map(key => {
@@ -1433,7 +1451,7 @@ export default function ConsultPage() {
       </div>
 
       {/* ─── Body ──────────────────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto p-4 pb-32 sm:pb-20">
+      <div className="flex-1 overflow-y-auto px-0 py-3 sm:p-4 pb-32 sm:pb-20">
 
         {/* Edit-mode banner */}
         {editVisitId && editingVisit && (
