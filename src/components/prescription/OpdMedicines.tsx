@@ -60,9 +60,10 @@ export function RxStartFrom({ visits, running, onAdd }: {
   );
 }
 
-function RxPicker({ visits, onClose, onUse }: { visits: VisitRecord[]; onClose: () => void; onUse: (d: PickedDrug[]) => void }) {
-  const [open, setOpen] = useState(visits[0].id);
-  const [ticked, setTicked] = useState<Set<number>>(() => new Set(withDrugs(visits[0]).map((_, i) => i)));
+export function RxPicker({ visits, onClose, onUse, startAt }: { visits: VisitRecord[]; onClose: () => void; onUse: (d: PickedDrug[]) => void; startAt?: string }) {
+  const first = visits.find(v => v.id === startAt) ?? visits[0];
+  const [open, setOpen] = useState(first.id);
+  const [ticked, setTicked] = useState<Set<number>>(() => new Set(withDrugs(first).map((_, i) => i)));
   const cur = visits.find(v => v.id === open) ?? visits[0];
   const drugs = withDrugs(cur);
   const choose = (v: VisitRecord) => { setOpen(v.id); setTicked(new Set(withDrugs(v).map((_, i) => i))); };

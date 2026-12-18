@@ -26,7 +26,8 @@ import { ClinicalCalculators } from '@/components/ClinicalCalculators';
 import { PrintPreview, formatReferral, type ShareChoice } from '@/components/PrintPreview';
 import { RxSection, type RxRow, type RxForm } from '@/components/prescription/RxSection';
 import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
-import { RxStartFrom, RxAlsoTaking, fromRunning, type PickedDrug } from '@/components/prescription/OpdMedicines';
+import { RxStartFrom, RxAlsoTaking, RxPicker, fromRunning, type PickedDrug } from '@/components/prescription/OpdMedicines';
+import { AtAGlance } from '@/components/consult/AtAGlance';
 import { drugKey, medLabel, rxFromRow, takingNow, type RoundAct } from '@/lib/rxCourse';
 import { RoundMedicines, roundOrders, roundChangeLines } from '@/components/ipd/RoundMedicines';
 
@@ -119,35 +120,38 @@ const FOLLOW_UPS = ['2 days', '3 days', '1 week', '2 weeks', '1 month', '3 month
 
 // ─── Previous Visits panel ────────────────────────────────────────────────────
 
-function PreviousVisitsPanel({ visits, labs }: { patientId: string; visits: VisitRecord[]; labs: LabOrder[] }) {
-  const [open, setOpen] = useState(false);
+function PreviousVisitsPanel({ visits, labs, openKey = 0, onRepeat }: {
+  patientId: string; visits: VisitRecord[]; labs: LabOrder[];
+  /** Changes when "Visits →" in At a glance is tapped: the panel opens. */
+  openKey?: number;
+  /** Repeat a visit's prescription (choose which medicines). */
+  onRepeat?: (v: VisitRecord) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  useEffect(() => { if (openKey) setOpen(true); }, [openKey]);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const past = visits.filter(v => !v.date.startsWith(today));
-  if (past.length === 0) return null;
+  if (past.length === 0) return <div id="s-prev" className="text-xs text-slate-500">First visit here — no past visits.</div>;
 
+  // Lives inside "At a glance": the patient's past visits, newest first, each one tap to open.
   return (
-    <div className="card overflow-hidden border-l-4 border-l-indigo-400">
-      <button type="button" onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center gap-3 px-5 py-3.5 hover:bg-slate-50 transition-colors">
-        <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center flex-shrink-0">
-          <ClipboardList className="w-3.5 h-3.5" />
-        </div>
-        <span className="font-semibold text-slate-800 text-sm flex-1 text-left">
-          Previous Visits
-          <span className="ml-2 text-xs font-medium text-indigo-600 bg-indigo-50 rounded-full px-2 py-0.5">{past.length}</span>
-        </span>
-        {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+    <div id="s-prev">
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+        className="w-full flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+        <ClipboardList className="w-3.5 h-3.5" /> Past visits ({past.length})
+        <span className="ml-auto text-slate-400">{open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}</span>
       </button>
       {open && (
-        <div className="px-4 pb-4 space-y-2 border-t border-slate-100">
-          {past.slice(0, 6).map(v => {
+        <div className="space-y-1.5 mt-1.5">
+          {past.slice(0, all ? past.length : 6).map(v => {
             const isExp = expanded === v.id;
             const dateLabel = new Date(v.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
             return (
-              <div key={v.id} className="rounded-xl border border-slate-200 overflow-hidden mt-2">
+              <div key={v.id} className="rounded-lg border border-slate-200 overflow-hidden">
                 <button type="button" onClick={() => setExpanded(isExp ? null : v.id)}
-                  className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-slate-50 transition-colors">
+                  className="w-full flex items-start gap-2 px-2.5 py-2 text-left hover:bg-slate-50 transition-colors">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 rounded px-1.5 py-0.5">{dateLabel}</span>
@@ -161,7 +165,7 @@ function PreviousVisitsPanel({ visits, labs }: { patientId: string; visits: Visi
                   const visitDate = v.date.slice(0, 10);
                   const visitLabs = labs.filter(l => (l.orderedAt || '').slice(0, 10) === visitDate);
                   return (
-                    <div className="px-4 pb-3 border-t border-slate-100 text-xs space-y-1.5 text-slate-600">
+                    <div className="px-2.5 pb-2.5 pt-1.5 border-t border-slate-100 text-xs space-y-1.5 text-slate-600">
                       {v.vitalsSnapshot && Object.values(v.vitalsSnapshot).some(Boolean) && (
                         <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-slate-500 bg-slate-50 rounded px-2 py-1.5">
                           {v.vitalsSnapshot.bp && <span>BP: <b>{v.vitalsSnapshot.bp}</b></span>}
@@ -172,6 +176,7 @@ function PreviousVisitsPanel({ visits, labs }: { patientId: string; visits: Visi
                         </div>
                       )}
                       {v.hopi && <p><span className="font-medium text-slate-500">History: </span>{v.hopi}</p>}
+                      {(v.generalExam || v.systemicExam) && <p><span className="font-medium text-slate-500">Examination: </span>{[v.generalExam, v.systemicExam].filter(x => x?.trim()).join('; ')}</p>}
                       {v.investigation && <p><span className="font-medium text-slate-500">Investigations: </span>{v.investigation}</p>}
                       {visitLabs.length > 0 && (
                         <div>
@@ -187,6 +192,22 @@ function PreviousVisitsPanel({ visits, labs }: { patientId: string; visits: Visi
                         </div>
                       )}
                       {v.differentials && <p><span className="font-medium text-slate-500">Differentials: </span>{v.differentials}</p>}
+                      {(v.drugs ?? []).some(d => d.drug?.trim()) && (
+                        <div>
+                          <span className="font-medium text-slate-500 block mb-0.5">Medicines:</span>
+                          <ol className="list-decimal pl-4 space-y-0.5">
+                            {(v.drugs ?? []).filter(d => d.drug?.trim()).map((d, i) => (
+                              <li key={i}><b className="text-slate-700">{d.drug}</b> {[d.dose, d.route, d.frequency, d.duration].filter(Boolean).join(' · ')}{d.instructions ? ` — ${d.instructions}` : ''}</li>
+                            ))}
+                          </ol>
+                          {onRepeat && (
+                            <button type="button" onClick={() => onRepeat(v)}
+                              className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100">
+                              ↻ Repeat this prescription
+                            </button>
+                          )}
+                        </div>
+                      )}
                       {(v.rxChanges?.length ?? 0) > 0 && <p><span className="font-medium text-slate-500">Changed on this round: </span>{v.rxChanges!.join(' · ')}</p>}
                       {v.advice && <p><span className="font-medium text-slate-500">{v.rxChanges !== undefined ? 'Orders: ' : 'Advice: '}</span>{v.advice}</p>}
                       {v.followUp && <p><span className="font-medium text-slate-500">Follow-up: </span>{v.followUp}</p>}
@@ -197,7 +218,9 @@ function PreviousVisitsPanel({ visits, labs }: { patientId: string; visits: Visi
             );
           })}
           {past.length > 6 && (
-            <p className="text-xs text-slate-400 text-center pt-1">Showing last 6 of {past.length} visits</p>
+            <button type="button" onClick={() => setAll(a => !a)} className="w-full text-xs font-semibold text-teal-700 pt-0.5">
+              {all ? 'Show the last 6 only' : `Show all ${past.length} visits`}
+            </button>
           )}
         </div>
       )}
@@ -263,29 +286,6 @@ function Section({ id, title, icon: Icon, filled, children, sectionIdx }: {
         </button>
       </div>
       {open && <div className="px-3 sm:px-5 pb-4 sm:pb-5 border-t border-slate-100">{children}</div>}
-    </div>
-  );
-}
-
-function SortableItem({ id, children, sectionIdx }: { id: string; children: React.ReactNode; sectionIdx?: number }) {
-  const order = useContext(SectionOrderCtx);
-  const idx = order.indexOf(id);
-  const { setNodeRef, transform, transition, isDragging, attributes, listeners, setActivatorNodeRef } = useSortable({ id });
-  return (
-    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1, order: idx >= 0 ? idx : (sectionIdx ?? 0) }}>
-      <div className="relative">
-        <button
-          ref={setActivatorNodeRef}
-          type="button"
-          {...attributes}
-          {...listeners}
-          className="hidden sm:block absolute top-3 left-3 z-10 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-400 touch-none"
-          aria-label="Drag to reorder"
-        >
-          <GripVertical className="w-4 h-4" />
-        </button>
-        {children}
-      </div>
     </div>
   );
 }
@@ -494,6 +494,8 @@ export default function ConsultPage() {
   const [referPick, setReferPick] = useState<{ doctor?: DoctorChoice; invite?: string } | null>(null);
   // OPD: running medicines the doctor chose to stop at this consultation.
   const [stopRx, setStopRx] = useState<Set<string>>(new Set());
+  // "Repeat this prescription" from a past visit: the picker opens at that visit.
+  const [repeatFrom, setRepeatFrom] = useState<string | null>(null);
   // Ward round: what the doctor does with each running order (none = continue).
   const [roundActs, setRoundActs] = useState<Record<string, RoundAct>>({});
   // Vitals boxes start with the last reading; they are recorded as a new reading only if typed in now.
@@ -1452,6 +1454,21 @@ export default function ConsultPage() {
 
       {/* ─── Body ──────────────────────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto px-0 py-3 sm:p-4 pb-32 sm:pb-20">
+       <div className="lg:flex lg:items-start lg:gap-4">
+        {/* The patient's background, read first: beside today's note on a computer, folded above it on a phone */}
+        <aside className="mb-3 lg:mb-0 lg:w-72 lg:flex-shrink-0 lg:sticky lg:top-0 lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">
+          <AtAGlance patient={patient} earlier={earlierVisits} running={isIPD ? roundRx : running} vitals={vitals[patient.id] ?? []}
+            labs={labOrders[patient.id] ?? []} replies={repliesHere} allergyNote={draft.allergiesNote}
+            onGo={w => {
+              if (w === 'files') window.open(`/app/patients/${encodeURIComponent(patient.id)}?tab=docs`, '_blank');
+              else if (w === 'replies') document.getElementById('referral-replies')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              else revealAndScroll(w);
+            }}>
+            <PreviousVisitsPanel patientId={patient.id} visits={visits[patient.id] ?? []} labs={labOrders[patient.id] ?? []}
+              onRepeat={earlierVisits.some(v => (v.drugs ?? []).some(d => d.drug?.trim())) ? v => setRepeatFrom(v.id) : undefined} />
+          </AtAGlance>
+        </aside>
+        <div className="flex-1 min-w-0">
 
         {/* Edit-mode banner */}
         {editVisitId && editingVisit && (
@@ -1493,8 +1510,8 @@ export default function ConsultPage() {
             </div>
           </details>
         ))}
-        {repliesHere.map(r => (
-          <div key={r.id} className="mb-3">
+        {repliesHere.map((r, i) => (
+          <div key={r.id} className="mb-3" id={i === 0 ? 'referral-replies' : undefined}>
             <ReplyView referral={r} reply={r.reply!} onBringIn={isIPD ? undefined : meds => bringIn(meds.map(m => ({ drug: m.drug, dose: m.dose ?? '', route: m.route ?? 'Oral', frequency: m.frequency ?? '', duration: m.duration ?? '', instructions: m.instructions ?? '' })))} />
           </div>
         ))}
@@ -1506,10 +1523,6 @@ export default function ConsultPage() {
             {/* sections rendered in sectionOrder — CSS order drives visual position */}
             <div className="flex flex-col gap-3">
 
-        {/* 0. Previous Visits — sortable wrapper */}
-        <SortableItem id="s-prev">
-          <PreviousVisitsPanel patientId={patientId ?? ''} visits={visits[patientId ?? ''] ?? []} labs={labOrders[patientId ?? ''] ?? []} />
-        </SortableItem>
         {/* 1. Vitals */}
         {/* Readings the patient records at home and shares live (BP, sugar…) */}
         {patient?.id && <HomeReadingsCard patientId={patient.id} />}
@@ -2366,7 +2379,15 @@ export default function ConsultPage() {
             </SectionOrderCtx.Provider>
           </SortableContext>
         </DndContext>
+        </div>
+       </div>
       </div>
+
+      {repeatFrom && (
+        <RxPicker visits={earlierVisits.filter(v => (v.drugs ?? []).some(d => d.drug?.trim()))} startAt={repeatFrom}
+          onClose={() => setRepeatFrom(null)}
+          onUse={d => { bringIn(d); setRepeatFrom(null); trackEvent('rx_repeat_visit', { meds: d.length }); revealAndScroll('s-rx'); }} />
+      )}
 
       {/* ─── Bottom action bar ─────────────────────────────────────────────── */}
       <div className="bg-white border-t border-slate-200 px-4 py-3 space-y-2">
