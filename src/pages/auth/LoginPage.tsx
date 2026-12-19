@@ -9,7 +9,7 @@ import { isPortalRole, portalApi, portalHome, safeNext } from '@/lib/portal';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
-import { api, trackEvent } from '@/lib/api';
+import { api, isNetworkFailure, trackEvent } from '@/lib/api';
 import { clearRef, pendingRef, pendingRefSource } from '@/lib/invites';
 import { INDIAN_MEDICAL_COUNCILS } from '@/lib/medicalCouncils';
 import type { Role } from '@/types';
@@ -257,7 +257,7 @@ export default function LoginPage() {
         result = await loginWithGoogle(accessToken, geoPos ?? undefined);
       } catch (firstErr) {
         // Render cold-start: retry once after a delay
-        if (firstErr instanceof Error && firstErr.message === 'Failed to fetch') {
+        if (isNetworkFailure(firstErr)) {
           await new Promise(r => setTimeout(r, 5000));
           result = await loginWithGoogle(accessToken, geoPos ?? undefined);
         } else { throw firstErr; }

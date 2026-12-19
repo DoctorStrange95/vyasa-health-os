@@ -73,6 +73,12 @@ export function isPermanentFailure(e: unknown): boolean {
   return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 408 && e.status !== 429;
 }
 
+/** The server could not be reached at all (no internet, or the server was restarting or waking up). */
+export const NO_CONNECTION = "Can't reach Vyasa right now. Check the internet and try again.";
+export function isNetworkFailure(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 0;
+}
+
 export function isSessionFailure(e: unknown): boolean {
   return e instanceof ApiError && e.status === 401;
 }
@@ -125,13 +131,38 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
     body: init.body ? (typeof init.body === 'string' || init.body instanceof Blob ? init.body : JSON.stringify(init.body)) : undefined,
   });
 
-  let res = await makeReq(accessToken);
+  // A dropped connection, or the server restarting or waking up (Render answers
+  // 502/503/504 then, without the headers the browser needs, so fetch just fails).
+  // Reading is safe to repeat, so a read tries again a few times before giving up;
+  // a write is sent once (repeating it could book or bill twice: withRetry and the
+  // outbox decide that). Either way the person gets a plain message, never "Failed to fetch".
+  const method = (init.method ?? 'GET').toUpperCase();
+  const canRepeat = method === 'GET' || method === 'HEAD';
+  const waits = canRepeat ? [1000, 3000, 6000] : [];
+  const send = async (token: string): Promise<Response> => {
+    for (let i = 0; ; i++) {
+      let r: Response;
+      try {
+        r = await makeReq(token);
+      } catch (e) {
+        if (init.signal?.aborted) throw e;
+        if (i < waits.length) { await new Promise(ok => setTimeout(ok, waits[i])); continue; }
+        throw new ApiError(NO_CONNECTION, 0, 'no_connection');
+      }
+      if (i < waits.length && (r.status === 502 || r.status === 503 || r.status === 504)) {
+        await new Promise(ok => setTimeout(ok, waits[i])); continue;
+      }
+      return r;
+    }
+  };
+
+  let res = await send(accessToken);
 
   // Token expired — refresh and retry once
   if (res.status === 401 && refreshToken) {
     const refreshed = await refreshAccessToken();
     if (refreshed) {
-      res = await makeReq(accessToken);
+      res = await send(accessToken);
     }
   }
 
@@ -140,7 +171,8 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
   // Raise the flag so the app says so, instead of every screen silently
   // falling back to whatever happens to be cached on this device.
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText })) as { error?: string; code?: string };
+    let ownAnswer = true;
+    const err = await res.json().catch(() => { ownAnswer = false; return { error: res.statusText }; }) as { error?: string; code?: string };
     // Only the auth middleware's own rejections mean the session is gone.
     // Other 401s carry a business meaning (wrong current password on
     // change-password, a bad Google token at sign-in) and must not sign the
@@ -149,6 +181,8 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
       clearTokens();
       onAuthLost?.();
     }
+    // The server was away (restarting or waking) and gave no answer of its own.
+    if (!ownAnswer && (res.status === 502 || res.status === 503 || res.status === 504)) throw new ApiError(NO_CONNECTION, res.status, 'no_connection');
     throw new ApiError(err.error ?? `HTTP ${res.status}`, res.status, err.code);
   }
 
