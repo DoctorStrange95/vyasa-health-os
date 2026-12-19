@@ -1496,7 +1496,7 @@ export default function ConsultPage() {
                 <label className="flex items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-0.5" checked={sendBack} onChange={() => setSendBack(v => !v)} />
                   <span><b>On saving, send my note &amp; prescription back to Dr. {bareDoctorName(r.referringDoctorName)}</b>
-                    {r.repliedAt && <span className="block text-[11px] text-emerald-700">Sent {formatDateTime(r.repliedAt)} — saving again sends the updated note</span>}</span>
+                    {r.repliedAt && <span className="block text-[11px] text-emerald-700">Sent {formatDateTime(r.repliedAt)} — changes you make to it later reach them too</span>}</span>
                 </label>
                 {sendBack && (
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
