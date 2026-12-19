@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { drugKey } from '@/lib/rxCourse';
+import { drugKey, drugWithDose } from '@/lib/rxCourse';
+import { withoutTestName } from '@/lib/labs';
 import { CornerDownLeft, FileText, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { docsApi, type PatientDocument } from '@/lib/visitFiles';
@@ -24,11 +25,11 @@ export function PacketView({ referral, packet }: { referral: Referral; packet: R
           {packet.note.advice && <div><b>Advice:</b> {packet.note.advice}</div>}
         </div>
       )}
-      {!!packet.meds?.length && <div><b>Taking:</b> {packet.meds.map(m => line(`${m.drug} ${m.dose ?? ''}`.trim(), m.frequency)).join(', ')}</div>}
+      {!!packet.meds?.length && <div><b>Taking:</b> {packet.meds.map(m => line(drugWithDose(m.drug, m.dose), m.frequency)).join(', ')}</div>}
       {v && Object.keys(v).length > 0 && (
         <div><b>Vitals{v.at ? ` (${v.at})` : ''}:</b> {line(v.bp && `BP ${v.bp}`, v.pulse && `Pulse ${v.pulse}`, v.temp && `Temp ${v.temp}`, v.spo2 && `SpO₂ ${v.spo2}%`, v.weight && `Wt ${v.weight} kg`, v.sugar && `Sugar ${v.sugar}`)}</div>
       )}
-      {!!packet.labs?.length && <div><b>Lab results:</b> {packet.labs.map(l => line(`${l.test}${l.result ? ` ${l.result}` : ''}`, l.date)).join('; ')}</div>}
+      {!!packet.labs?.length && <div><b>Lab results:</b> {packet.labs.map(l => line([l.test, withoutTestName(l.test, l.result ?? '')].filter(Boolean).join(': '), l.date)).join('; ')}</div>}
       {!!packet.files?.length && (
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {packet.files.map(f => (
@@ -64,7 +65,7 @@ export function ReplyView({ referral, reply, onBringIn }: { referral: Referral; 
       </div>
       {reply.diagnosis && <div><b>Diagnosis:</b> {reply.diagnosis}</div>}
       {reply.summary && <div className="whitespace-pre-line">{reply.summary}</div>}
-      {reply.meds.length > 0 && <div><b>Prescribed:</b> {reply.meds.map(m => line(`${m.drug} ${m.dose ?? ''}`.trim(), m.frequency, m.duration)).join(', ')}</div>}
+      {reply.meds.length > 0 && <div><b>Prescribed:</b> {reply.meds.map(m => line(drugWithDose(m.drug, m.dose), m.frequency, m.duration)).join(', ')}</div>}
       {reply.tests && <div><b>Tests:</b> {reply.tests}</div>}
       {reply.advice && <div><b>Advice:</b> {reply.advice}</div>}
       {!!reply.addenda?.length && (

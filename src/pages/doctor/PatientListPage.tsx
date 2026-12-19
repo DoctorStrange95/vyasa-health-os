@@ -12,6 +12,7 @@ import { showMrn, mrnMatches } from '@/lib/mrn';
 import { HealthIdConnect, healthIdMatches, normHealthId } from '@/components/patient/HealthIdConnect';
 import { canTreat } from '@/lib/ipd';
 import { useBedLabel } from '@/lib/useClinicLocations';
+import { drugWithDose } from '@/lib/rxCourse';
 
 type Filter = 'all' | PatientStatus;
 
@@ -48,7 +49,7 @@ function exportToCSV(
     const lastVisit = pVisits[0]; // newest first
 
     const meds = lastVisit?.drugs?.map(d =>
-      `${d.drug} ${d.dose} ${d.route} ${d.frequency} × ${d.duration}`
+      `${drugWithDose(d.drug, d.dose)} ${d.route} ${d.frequency} × ${d.duration}`
     ).join('; ') ?? '';
 
     const vaccines = lastVisit?.vaccines?.map(v => `${v.name} (${v.givenDate})`).join('; ') ?? '';

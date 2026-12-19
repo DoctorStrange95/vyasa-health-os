@@ -103,6 +103,66 @@ export function isAbnormal(l: LabOrder): boolean {
   return !!l.critical || l.status === 'critical' || abnormalValues(l).length > 0;
 }
 
+// ── A result in one line ─────────────────────────────────────────────────────
+const tkey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+const arrow = (f: 'H' | 'L' | null) => (f === 'H' ? ' ↑' : f === 'L' ? ' ↓' : '');
+const withUnit = (value: string, unit?: string) => {
+  const v = value.trim(); const u = (unit ?? '').trim();
+  return u && !v.toLowerCase().endsWith(u.toLowerCase()) ? `${v} ${u}` : v;
+};
+
+/** A one-value test whose only value carries the test's name (HbA1c → HbA1c 7.1 %): that value. */
+export function soleParam(l: Pick<LabOrder, 'testName' | 'params'>): LabParam | null {
+  const p = l.params ?? [];
+  return p.length === 1 && tkey(p[0].name) === tkey(l.testName) ? p[0] : null;
+}
+
+/**
+ * The values of a result, high ones with ↑ and low ones with ↓:
+ * "7.1 % ↑" for a one-value test; for a panel, "LDL 162 ↑, HDL 38 ↓" (only the
+ * out-of-range values, unless `all`). Empty when there is nothing to show.
+ */
+export function resultValues(l: LabOrder, all = false): string {
+  const sole = soleParam(l);
+  if (sole) return sole.value?.trim() ? withUnit(sole.value, sole.unit) + arrow(flagOf(sole.value, sole.ref)) : '';
+  const params = (l.params ?? []).filter(p => p.value?.trim());
+  if (params.length) {
+    const shown = params.map(p => ({ p, f: flagOf(p.value, p.ref) })).filter(x => all || x.f);
+    const text = shown.slice(0, all ? 60 : 3).map(({ p, f }) => `${p.name} ${withUnit(p.value, p.unit)}${arrow(f)}`);
+    return text.join(', ') + (shown.length > text.length ? ` +${shown.length - text.length} more` : '');
+  }
+  const r = withoutTestName(l.testName, l.result ?? '');
+  if (!r || r.length > 40) return '';
+  return withUnit(r, l.unit) + arrow(flagOf(r, l.refRange));
+}
+
+/** "HbA1c 7.1 %" written for the test "HbA1c" → "7.1 %" (the name is already beside it). */
+export function withoutTestName(test: string, result: string): string {
+  const r = result.trim(); const t = test.trim();
+  if (!t || r.toLowerCase().indexOf(t.toLowerCase()) !== 0) return r;
+  const rest = r.slice(t.length);
+  return /^[\s:–-]/.test(rest) ? rest.replace(/^[\s:–-]+/, '') : r;
+}
+
+/**
+ * Orders still waiting although the same test has a result from after they were
+ * placed — the result came as a record of its own (a report from an outside lab,
+ * or one typed separately). They are done; nothing is awaited from them.
+ */
+export function supersededOrders(labs: LabOrder[]): Set<string> {
+  const out = new Set<string>();
+  const covers = (r: LabOrder, k: string) => tkey(r.testName) === k || r.testName.split(/[,;+]/).some(t => tkey(t) === k)
+    || (r.params ?? []).some(p => p.value?.trim() && tkey(p.name) === k);
+  const results = labs.filter(isResulted);
+  for (const o of labs) {
+    if (o.status !== 'ordered' || isResulted(o)) continue;
+    const k = tkey(o.testName);
+    const placed = new Date(o.orderedAt).getTime();
+    if (k && results.some(r => r.id !== o.id && covers(r, k) && new Date(r.resultTime || r.orderedAt).getTime() >= placed)) out.add(o.id);
+  }
+  return out;
+}
+
 /** Older result of the same test (or same parameter) for a trend hint. */
 export function previousValue(labs: LabOrder[], current: LabOrder, paramName?: string): { value: string; date: string } | null {
   const key = current.testName.trim().toLowerCase();

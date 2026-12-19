@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { LabOrder } from '@/types';
-import { flagOf, panelParts } from '@/lib/labs';
+import { flagOf, panelParts, soleParam, supersededOrders } from '@/lib/labs';
 
 const COMMON = ['CBC', 'KFT', 'LFT', 'Electrolytes', 'Hb', 'TLC', 'Platelets', 'RBS', 'Urea', 'Creatinine', 'Na', 'K', 'CRP', 'SGPT', 'Bilirubin'];
 // Doctors and nurses type bedside values. The lab works in its own work list;
@@ -28,7 +28,12 @@ export function LabChart({ patientId }: { patientId: string }) {
   const role = useAuthStore(s => s.user?.role);
   const name = useAuthStore(s => s.user?.name ?? '');
   const { labOrders, saveLabResult, showToast } = useAppStore();
-  const labs = useMemo(() => labOrders[patientId] ?? [], [labOrders, patientId]);
+  // An order whose result came as a record of its own is done: not shown as still "ordered".
+  const labs = useMemo(() => {
+    const all = labOrders[patientId] ?? [];
+    const done = supersededOrders(all);
+    return done.size ? all.filter(l => !done.has(l.id)) : all;
+  }, [labOrders, patientId]);
   const canEdit = EDITORS.includes(role ?? '');
   const today = iso(new Date());
   const [extra, setExtra] = useState<string[]>([]);
@@ -45,10 +50,13 @@ export function LabChart({ patientId }: { patientId: string }) {
       parts.forEach(p => { const key = `${test}›${p.name}`.toLowerCase(); if (!out.has(key)) out.set(key, { key, test, param: p.name, unit: p.unit, ref: p.ref }); });
     for (const l of [...labs].sort((a, b) => a.orderedAt.localeCompare(b.orderedAt))) {
       // A panel (CBC, LFT, KFT…) is its values, one row each — never one box for the whole test.
-      const parts = l.params?.length ? l.params : panelParts(l.testName);
+      // A one-value test sent as its single value (HbA1c → HbA1c 7.1 %) stays in the test's own row.
+      const sole = soleParam(l);
+      const parts = sole ? null : l.params?.length ? l.params : panelParts(l.testName);
       if (parts?.length) addParts(l.testName, parts);
       // An older single value typed for a panel stays visible in its own row.
-      if (!l.params?.length && (!parts?.length || l.result?.trim())) out.set(l.testName.toLowerCase(), { key: l.testName.toLowerCase(), test: l.testName, unit: l.unit || out.get(l.testName.toLowerCase())?.unit, ref: l.refRange || out.get(l.testName.toLowerCase())?.ref });
+      const k = l.testName.toLowerCase();
+      if ((!l.params?.length || sole) && (!parts?.length || l.result?.trim())) out.set(k, { key: k, test: l.testName, unit: sole?.unit || l.unit || out.get(k)?.unit, ref: sole?.ref || l.refRange || out.get(k)?.ref });
     }
     for (const t of extra) {
       const parts = panelParts(t);
@@ -61,13 +69,13 @@ export function LabChart({ patientId }: { patientId: string }) {
   /** The lab order behind a cell: a result that day, else an order waiting for its value. */
   function cellLab(r: Row, d: string): LabOrder | undefined {
     const same = labs.filter(l => l.testName.toLowerCase() === r.test.toLowerCase() && dayOf(l) === d
-      && (r.param ? (l.params?.length ? l.params.some(p => p.name === r.param) : !!panelParts(l.testName)?.some(p => p.name === r.param)) : !l.params?.length));
+      && (r.param ? (l.params?.length ? l.params.some(p => p.name === r.param) : !!panelParts(l.testName)?.some(p => p.name === r.param)) : !l.params?.length || !!soleParam(l)));
     return same.find(l => l.status === 'resulted' || l.status === 'critical') ?? same[0];
   }
   function cellValue(r: Row, d: string): string {
     const l = cellLab(r, d);
     if (!l) return '';
-    return r.param ? l.params?.find(p => p.name === r.param)?.value ?? '' : l.result ?? '';
+    return r.param ? l.params?.find(p => p.name === r.param)?.value ?? '' : soleParam(l)?.value ?? l.result ?? '';
   }
 
   function commit(r: Row, d: string, value: string) {
@@ -88,6 +96,11 @@ export function LabChart({ patientId }: { patientId: string }) {
       if (existing) saveLabResult(existing, { params, result, status: 'resulted', resultTime: existing.resultTime ?? when });
       else if (v) saveLabResult({ id: uid(), patientId, testName: r.test, panel: 'Ward chart', orderedBy: name, orderedAt: when, status: 'ordered', urgency: 'routine' }, { params, result, status: 'resulted', resultTime: when });
       else return;
+    } else if (existing && soleParam(existing)) {
+      // The test's one value, kept where it came: in its value list, and the summary beside it.
+      const params = (existing.params ?? []).map(p => ({ ...p, value: v }));
+      const p = params[0];
+      saveLabResult(existing, { params, result: v ? `${p.name} ${v}${p.unit ? ` ${p.unit}` : ''}` : '', status: 'resulted', resultTime: existing.resultTime ?? when });
     } else if (existing) {
       saveLabResult(existing, { result: v, status: 'resulted', resultTime: existing.resultTime ?? when });
     } else if (v) {

@@ -4,11 +4,11 @@ import { cn } from '@/lib/utils';
 import { isApiEnabled } from '@/lib/api';
 import { readingsApi, type Reading } from '@/lib/readings';
 import { patientFilesApi, type DoctorFile } from '@/lib/patientFiles';
-import { flagOf, isResulted } from '@/lib/labs';
+import { isAbnormal, isResulted, resultValues } from '@/lib/labs';
 import type { LabOrder, Medication, Patient, VisitRecord, Vitals } from '@/types';
 import type { Referral } from '@/lib/referrals';
 import type { GlanceShared } from '@/lib/referralCare';
-import { drugKey } from '@/lib/rxCourse';
+import { drugKey, medLabel } from '@/lib/rxCourse';
 
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
 const SUGAR: Record<string, string> = { fasting: 'F', pp: 'PP', random: 'R' };
@@ -70,7 +70,7 @@ export function AtAGlance({ patient, earlier, running, vitals, labs, replies, al
   const results = [
     ...labs.filter(isResulted).map(l => ({
       key: l.id, name: l.testName, date: l.resultTime ?? l.orderedAt, by: '',
-      bad: l.critical || (!!l.result && !!flagOf(l.result, l.refRange)) || (l.params ?? []).some(p => p.value && flagOf(p.value, p.ref)),
+      values: resultValues(l), critical: !!l.critical || l.status === 'critical', bad: isAbnormal(l),
     })),
     ...(shared?.labs ?? []),
   ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
@@ -123,7 +123,7 @@ export function AtAGlance({ patient, earlier, running, vitals, labs, replies, al
           {taking === 0 && <div className="text-xs text-slate-400">Nothing running</div>}
           {running.slice(0, 6).map(m => (
             <div key={m.id} className={cn('text-xs truncate', m.status === 'held' ? 'text-amber-700' : 'text-slate-700')}>
-              {[m.drug, m.dose, m.frequency].filter(Boolean).join(' ')}{m.status === 'held' ? ' · held' : ''}
+              {medLabel(m)}{m.status === 'held' ? ' · held' : ''}
             </div>
           ))}
           {running.length > 6 && <button type="button" onClick={() => onGo('s-rx')} className="text-xs text-teal-700">+{running.length - 6} more</button>}
@@ -153,7 +153,7 @@ export function AtAGlance({ patient, earlier, running, vitals, labs, replies, al
             <div className="text-[11px] font-semibold text-slate-500 mb-0.5">Recent results</div>
             {results.map(l => (
               <div key={l.key} className={cn('text-xs truncate', l.bad ? 'text-red-700' : 'text-slate-700')}>
-                {l.name} · {day(l.date)}{l.bad ? ' · abnormal' : ''}{l.by && <span className="text-indigo-600"> · {l.by}</span>}
+                {l.name}{l.values ? `: ${l.values}` : ''} · {day(l.date)}{l.critical ? ' · critical' : ''}{l.by && <span className="text-indigo-600"> · {l.by}</span>}
               </div>
             ))}
           </div>

@@ -8,6 +8,7 @@ import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
 import { whatsAppWithLink } from '@/lib/patientLink';
 import { healthIdMatches } from '@/components/patient/HealthIdConnect';
+import { drugWithDose } from '@/lib/rxCourse';
 
 // ─── WhatsApp text formatter ──────────────────────────────────────────────────
 
@@ -32,7 +33,7 @@ function buildRxText(
     lines.push('');
     lines.push('*💊 Medications:*');
     visit.drugs.forEach((d, i) => {
-      lines.push(`${i + 1}. ${d.drug} ${d.dose} — ${d.frequency}, ${d.duration}`);
+      lines.push(`${i + 1}. ${drugWithDose(d.drug, d.dose)} — ${d.frequency}, ${d.duration}`);
       if (d.instructions) lines.push(`   _(${d.instructions})_`);
     });
   }

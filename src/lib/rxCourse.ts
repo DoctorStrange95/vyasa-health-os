@@ -27,9 +27,24 @@ export function drugKey(drug: unknown): string {
     .replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+// Medicine names often carry their strength ("Tab. Metformin 500mg") and the dose box
+// repeats it ("500mg"): print it once.
+const AMOUNT = /(\d+(?:\.\d+)?)\s*(mg|mcg|µg|g|ml|iu|units?|%)(?![a-z])/gi;
+const amounts = (s: string) => [...s.matchAll(AMOUNT)].map(m => `${m[1]}${m[2].toLowerCase().replace(/^units?$/, 'iu')}`);
+/** The dose to print beside a medicine's name: none when it only repeats the strength in the name. */
+export function doseBeside(drug: unknown, dose: unknown): string {
+  const d = String(dose ?? '').trim();
+  const inName = amounts(String(drug ?? ''));
+  const own = amounts(d);
+  return own.length && !d.replace(AMOUNT, '').replace(/[\s+,/&]+/g, '') && own.every(a => inName.includes(a)) ? '' : d;
+}
+/** "Tab. Metformin 500mg" + "500mg" → "Tab. Metformin 500mg"; "Tab. Metformin 500mg" + "1 tab" → both. */
+export const drugWithDose = (drug: unknown, dose: unknown) =>
+  [String(drug ?? '').trim(), doseBeside(drug, dose)].filter(Boolean).join(' ');
+
 /** "Metformin 500 mg BD" — how a running medicine is named on the pad and in lists. */
 export const medLabel = (m: { drug: string; dose?: string; frequency?: string }) =>
-  [m.drug, m.dose, m.frequency].map(x => String(x ?? '').trim()).filter(Boolean).join(' ');
+  [drugWithDose(m.drug, m.dose), String(m.frequency ?? '').trim()].filter(Boolean).join(' ');
 
 /** A prescription row from the server, whichever shape it comes in (the patient list sends raw rows). */
 export function rxFromRow(r: Record<string, unknown>): Medication {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, isApiEnabled } from '@/lib/api';
-import { flagOf, isResulted, normalizeLab } from '@/lib/labs';
-import { drugKey, rxFromRow, takingNow } from '@/lib/rxCourse';
+import { isAbnormal, isResulted, normalizeLab, resultValues, withoutTestName } from '@/lib/labs';
+import { drugKey, medLabel, rxFromRow, takingNow } from '@/lib/rxCourse';
 import { useAuthStore } from '@/store/useAuthStore';
 import { bareDoctorName, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
 import type { Referral, ReferralReply } from '@/lib/referrals';
@@ -80,8 +80,8 @@ export interface GlanceShared {
   rx: { key: string; drug: string; text: string; held: boolean; by: string }[];
   /** Readings taken at their clinic. */
   vitals: { v: Vitals; by: string }[];
-  /** Their test results. */
-  labs: { key: string; name: string; date: string; bad: boolean; by: string }[];
+  /** Their test results: the values with ↑ / ↓ for high / low. */
+  labs: { key: string; name: string; values: string; date: string; bad: boolean; critical: boolean; by: string }[];
 }
 
 const isoOr = (s: string | undefined, fallback: string) => {
@@ -96,17 +96,17 @@ const num = (x?: string) => (x && !Number.isNaN(+x) ? +x : undefined);
  * and, for a referral sent without past visits, its note and medicines as they were sent.
  */
 export function glanceShared(care: ReferralCare, received: Referral[], patientId: string): GlanceShared {
-  const isBad = (l: LabOrder) => !!l.critical || (!!l.result && !!flagOf(l.result, l.refRange)) || (l.params ?? []).some(p => p.value && flagOf(p.value, p.ref));
   const visits: GlanceShared['visits'] = care.visits.map(v => ({
     ...v, sharedBy: `${careBy(v.fromReferral)} · ${v.fromReferral.side === 'referrer' ? 'before referral' : 'via referral'}`,
   }));
   const rx: GlanceShared['rx'] = takingNow(care.rx).map(m => ({
-    key: `rx-${m.id}`, drug: m.drug, text: [m.drug, m.dose, m.frequency].filter(Boolean).join(' '),
+    key: `rx-${m.id}`, drug: m.drug, text: medLabel(m),
     held: m.status === 'held', by: careBy((m as CareRx).fromReferral),
   }));
   const vitals: GlanceShared['vitals'] = care.vitals.map(v => ({ v, by: careBy(v.fromReferral) }));
   const labs: GlanceShared['labs'] = care.labs.filter(l => isResulted(l)).map(l => ({
-    key: `lab-${l.id}`, name: l.testName, date: l.resultTime ?? l.orderedAt, bad: isBad(l), by: careBy(l.fromReferral),
+    key: `lab-${l.id}`, name: l.testName, values: resultValues(l), date: l.resultTime ?? l.orderedAt, bad: isAbnormal(l),
+    critical: !!l.critical || l.status === 'critical', by: careBy(l.fromReferral),
   }));
 
   // A referral that came with its own note (no past visits chosen): that note is the past record.
@@ -126,7 +126,7 @@ export function glanceShared(care: ReferralCare, received: Referral[], patientId
     }
     if (!care.rx.some(m => (m as CareRx).fromReferral.referralId === Number(r.id))) {
       (p.meds ?? []).forEach((m, i) => rx.push({
-        key: `pk-${r.id}-${i}`, drug: m.drug, text: [m.drug, m.dose, m.frequency].filter(Boolean).join(' '), held: false,
+        key: `pk-${r.id}-${i}`, drug: m.drug, text: medLabel({ drug: m.drug, dose: m.dose, frequency: m.frequency }), held: false,
         by: m.by ? `Dr. ${bareDoctorName(m.by)}` : by,
       }));
     }
@@ -137,9 +137,11 @@ export function glanceShared(care: ReferralCare, received: Referral[], patientId
         weight: num(p.vitals.weight), sugar: num(p.vitals.sugar),
       } });
     }
-    (p.labs ?? []).forEach((l, i) => labs.push({
-      key: `pk-lab-${r.id}-${i}`, name: l.result ? `${l.test}: ${l.result}` : l.test, date: isoOr(l.date, r.createdAt), bad: false, by,
-    }));
+    (p.labs ?? []).forEach((l, i) => {
+      // As the referral sent it; older notes wrote the test's name again inside the result.
+      const values = withoutTestName(l.test, l.result ?? '');
+      labs.push({ key: `pk-lab-${r.id}-${i}`, name: l.test, values, date: isoOr(l.date, r.createdAt), bad: /[↑↓]/.test(values), critical: false, by });
+    });
   }
   // Their medicines once each (the newest).
   const seen = new Set<string>();

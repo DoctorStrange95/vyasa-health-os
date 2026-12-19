@@ -4,6 +4,7 @@ import { AlertTriangle, Ambulance, Loader2, Phone, Pill, ShieldAlert } from 'luc
 import { HealthCardFace } from '@/components/portal/HealthCardFace';
 import { healthCardApi, type CardFace, type CardMed } from '@/lib/portal';
 import { useAuthStore } from '@/store/useAuthStore';
+import { doseBeside } from '@/lib/rxCourse';
 
 const CLINIC_ROLES = ['doctor', 'clinic_admin', 'clinic_manager', 'receptionist', 'admin', 'nurse'];
 
@@ -82,7 +83,7 @@ export default function EmergencyCardPage() {
                   <ul className="divide-y divide-slate-100">
                     {card.meds.map(m => (
                       <li key={m.drug} className="py-1.5 text-sm">
-                        <b className="text-slate-900">{m.drug}</b> {[m.dose, m.frequency, m.route].filter(Boolean).join(' · ')}
+                        <b className="text-slate-900">{m.drug}</b> {[doseBeside(m.drug, m.dose), m.frequency, m.route].filter(Boolean).join(' · ')}
                         {m.by && <span className="text-xs text-slate-500"> — {m.by}</span>}
                       </li>
                     ))}

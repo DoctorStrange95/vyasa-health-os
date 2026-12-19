@@ -1,7 +1,7 @@
 import { api } from '@/lib/api';
 import { useAppStore } from '@/store/useAppStore';
 import { takingNow } from '@/lib/rxCourse';
-import { isResulted } from '@/lib/labs';
+import { isResulted, resultValues, withoutTestName } from '@/lib/labs';
 
 /** What the referring doctor sent along (only what they ticked, with the patient's agreement). */
 export interface ReferralPacket {
@@ -150,8 +150,9 @@ export function packetSources(patientId: string) {
       spo2: vit.spo2 ? String(vit.spo2) : '', weight: vit.weight ? String(vit.weight) : '', sugar: vit.sugar ? String(vit.sugar) : '',
     } : null,
     labs: labs.map(l => {
-      const values = (l.params ?? []).filter(p => p.value?.trim()).map(p => `${p.name} ${p.value}${p.unit ? ` ${p.unit}` : ''}`).join('; ');
-      const result = l.result?.trim() ? [l.result, l.unit].filter(Boolean).join(' ') : values || (l.hasReport || l.reportDataUrl ? 'report attached' : 'done');
+      // Every value, high ones with ↑ and low ones with ↓ (the test's name is beside it already).
+      const values = resultValues(l, true) || withoutTestName(l.testName, l.result ?? '');
+      const result = values || (l.hasReport || l.reportDataUrl ? 'report attached' : 'done');
       return { test: l.testName, result, date: day(l.resultTime ?? l.orderedAt) };
     }),
   };

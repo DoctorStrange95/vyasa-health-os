@@ -29,7 +29,7 @@ import { RxSection, type RxRow, type RxForm } from '@/components/prescription/Rx
 import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
 import { RxStartFrom, RxAlsoTaking, RxPicker, fromRunning, type PickedDrug } from '@/components/prescription/OpdMedicines';
 import { AtAGlance } from '@/components/consult/AtAGlance';
-import { drugKey, medLabel, rxFromRow, takingNow, type RoundAct } from '@/lib/rxCourse';
+import { drugKey, drugWithDose, medLabel, rxFromRow, takingNow, type RoundAct } from '@/lib/rxCourse';
 import { RoundMedicines, roundOrders, roundChangeLines } from '@/components/ipd/RoundMedicines';
 
 // Ward round one-tap shortcuts: they write the same text a doctor would type.
@@ -438,7 +438,9 @@ export default function ConsultPage() {
       .catch(() => {});
   }, [patientId, setPrescriptions]);
   const prevLabs = labOrders[patientId ?? ''] ?? [];
-  const prevVitals = (vitals[patientId ?? ''] ?? []).slice(-1)[0];
+  // The latest reading by its time (the list is newest-first, but never rely on its order).
+  const prevVitals = (vitals[patientId ?? ''] ?? []).reduce<Vitals | undefined>(
+    (a, v) => (!a || new Date(v.time).getTime() > new Date(a.time).getTime() ? v : a), undefined);
 
   // Live vitals auto-fill: when nurse records vitals while doctor has consult open,
   // update the vitals section in the draft so doctor sees latest values immediately.
@@ -760,7 +762,7 @@ export default function ConsultPage() {
     if (drugs.length) {
       msg += `\n*℞ Prescription:*\n`;
       drugs.forEach((r, i) => {
-        msg += `${i + 1}. ${r.drug} ${r.dose} — ${r.route}, ${r.frequency}, ${r.duration}`;
+        msg += `${i + 1}. ${drugWithDose(r.drug, r.dose)} — ${r.route}, ${r.frequency}, ${r.duration}`;
         if (r.instructions) msg += ` (${r.instructions})`;
         msg += '\n';
       });
@@ -1187,7 +1189,7 @@ export default function ConsultPage() {
     ...roundChangeLines(prevRx, roundActs),
     ...newRows.flatMap(r => {
       const was = roundRx.find(o => drugKey(o.drug) === drugKey(r.drug) && !roundActs[o.id]);
-      if (!was) return [`Start: ${[r.drug, r.dose, r.route, r.frequency].filter(Boolean).join(' ')}`];
+      if (!was) return [`Start: ${[drugWithDose(r.drug, r.dose), r.route, r.frequency].filter(Boolean).join(' ')}`];
       const same = (was.dose ?? '').toLowerCase() === r.dose.toLowerCase() && (was.frequency ?? '').toLowerCase() === r.frequency.toLowerCase();
       return same ? [] : [`Change: ${was.drug} → ${[r.dose, r.frequency].filter(Boolean).join(' ')}`];
     }),
