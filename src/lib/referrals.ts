@@ -1,5 +1,4 @@
 import { api } from '@/lib/api';
-import type { VisitRecord } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { takingNow } from '@/lib/rxCourse';
 import { isResulted } from '@/lib/labs';
@@ -64,8 +63,6 @@ export const referralsApi = {
   forPatient: (patientId: string) => api.get<Referral[]>(`/referrals/for-patient/${encodeURIComponent(patientId)}`),
   fileLink: (id: number, fileId: string) => api.get<{ url: string }>(`/referrals/${id}/files/${encodeURIComponent(fileId)}/link`),
   reply: (id: number, body: ReferralReply) => api.post<{ ok: true }>(`/referrals/${id}/reply`, body),
-  /** The patient's past visits the referring doctor sent along (for the specialist, after accepting). */
-  history: (id: number) => api.get<VisitRecord[]>(`/referrals/${id}/history`),
   doctors: (q: string) => api.get<DoctorChoice[]>(`/referrals/doctors?q=${encodeURIComponent(q)}`),
   invites: () => api.get<ReferralInvite[]>('/referrals/invites'),
   cancelInvite: (token: string) => api.post<{ ok: true }>(`/referrals/invites/${encodeURIComponent(token)}/cancel`, {}),

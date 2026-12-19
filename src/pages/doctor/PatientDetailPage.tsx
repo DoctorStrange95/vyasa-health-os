@@ -39,7 +39,10 @@ import { draftToVitals, emptyVitals, type VitalsDraft } from '@/lib/vitals';
 import { VitalsTable } from '@/components/vitals/VitalsTable';
 import { bareDoctorName } from '@/lib/portal';
 import { referralsApi, type Referral, type ReferralReply } from '@/lib/referrals';
-import { ReplyView } from '@/components/referrals/ReferralParts';
+import { FOLLOW_UP_BY, ReplyView } from '@/components/referrals/ReferralParts';
+import { IssuedPrescription } from '@/components/portal/PatientActivity';
+import { useReferralCare, type ReferralCare } from '@/lib/referralCare';
+import { ReferralLabsList, ReferralRxList } from '@/components/referrals/CareLists';
 import { HealthIdConnect } from '@/components/patient/HealthIdConnect';
 
 type Tab = 'overview' | 'vitals' | 'prescriptions' | 'labs' | 'files' | 'notes' | 'chat' | 'history' | 'appointments' | 'docs';
@@ -69,6 +72,8 @@ export default function PatientDetailPage() {
   const { settings: padTop } = usePadStore();
 
   const patient = patients.find(p => p.id === id);
+  // What the other doctor did for this patient through a referral: shown in each tab, read-only.
+  const care = useReferralCare(id);
 
   // Fetch patient-specific clinical data from backend on mount (vitals/rx/labs are not part of syncFromBackend)
   useEffect(() => {
@@ -202,6 +207,9 @@ export default function PatientDetailPage() {
     .filter(l => !rawLabIds.has(l.id));
   const ptLabs = [...rawLabs, ...visitLabs]
     .sort((a: any, b: any) => new Date(b.orderedAt).getTime() - new Date(a.orderedAt).getTime());
+  // With the other doctor's (referral) items, for the overview and the vitals list.
+  const allVisits = [...ptVisits, ...care.visits.filter(v => !ptVisits.some(o => o.id === v.id))];
+  const allVitals = [...ptVitals, ...care.vitals].sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
   const ptNotes = nursingNotes[id!] || [];
   const ptChat = chatMessages[id!] || [];
 
@@ -402,10 +410,10 @@ export default function PatientDetailPage() {
       {shownTab === 'overview' && !desk && (
         <PatientOverview
           patient={patient}
-          rx={prescriptions[id!] ?? []}
-          visits={ptVisits}
-          vitals={ptVitals}
-          labs={ptLabs as LabOrder[]}
+          rx={[...(prescriptions[id!] ?? []), ...care.rx]}
+          visits={allVisits}
+          vitals={allVitals}
+          labs={[...(ptLabs as LabOrder[]), ...care.labs]}
           appointments={appointments.filter(a => a.patientId === id)}
           canConsult={treats}
           onOpenTab={t => setTab(t)}
@@ -413,8 +421,8 @@ export default function PatientDetailPage() {
         />
       )}
       {shownTab === 'docs' && <PatientDocsTab patient={patient} canBill={!isNurse} openBill={billNow} />}
-      {shownTab === 'history' && <VisitsTab visits={visits[id!] ?? []} duplicates={voidedVisits[id!] ?? []} patient={patient} />}
-      {shownTab === 'vitals' && <VitalsTab vitals={ptVitals} patientId={id!} onAdd={addVitals} showToast={showToast} admitted={isIPD} />}
+      {shownTab === 'history' && <VisitsTab visits={visits[id!] ?? []} duplicates={voidedVisits[id!] ?? []} patient={patient} care={care} />}
+      {shownTab === 'vitals' && <VitalsTab vitals={allVitals} patientId={id!} onAdd={addVitals} showToast={showToast} admitted={isIPD} />}
       {shownTab === 'prescriptions' && <div className="card p-4 space-y-4"><MedicationChart patientId={id!} />
         {consultRx.length > 0 && (
           <div>
@@ -426,8 +434,10 @@ export default function PatientDetailPage() {
             </ul>
           </div>
         )}
+        <ReferralRxList rx={care.rx} />
       </div>}
       {shownTab === 'labs' && <div className="card p-4 mb-4"><LabChart patientId={id!} /></div>}
+      {shownTab === 'labs' && <ReferralLabsList labs={care.labs} patientId={id!} />}
       {shownTab === 'labs' && <LabsPanel labs={ptLabs as LabOrder[]} patientId={id!} doctorName={user?.name || ''} readOnly={isNurse} />}
       {shownTab === 'files' && <PatientDocuments patientId={id!} />}
       {shownTab === 'appointments' && (
@@ -580,10 +590,11 @@ function DuplicateVisits({ list }: { list: VisitRecord[] }) {
 /** A specialist's visit for a patient this doctor referred: their note, sent back through the referral. */
 interface SpecialistVisit { kind: 'specialist'; id: string; date: string; diagnosis?: string; drugs: ReferralReply['meds']; referral: Referral; reply: ReferralReply }
 
-function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates: VisitRecord[]; patient: any }) {
+function VisitsTab({ visits, duplicates, patient, care }: { visits: any[]; duplicates: VisitRecord[]; patient: any; care: ReferralCare }) {
   // Patients this doctor referred: each visit the specialist sent back sits in the history too,
   // in date order, marked as theirs. (Same hospital: their visits are already on this record.)
-  const me = useAuthStore(s => s.user?.id);
+  const user = useAuthStore(s => s.user);
+  const me = user?.id;
   const [refs, setRefs] = useState<Referral[]>([]);
   useEffect(() => {
     if (!isApiEnabled() || !patient?.id) return;
@@ -591,31 +602,24 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
     referralsApi.forPatient(patient.id).then(list => { if (alive) setRefs(list); }).catch(() => { /* history still shows our own visits */ });
     return () => { alive = false; };
   }, [patient?.id]);
-  // Patients referred TO this doctor: the past visits the referring doctor sent along (with the
-  // patient's agreement) sit in the history too, read-only and marked as theirs.
-  const [referrerVisits, setReferrerVisits] = useState<(VisitRecord & { fromReferral: Referral })[]>([]);
-  useEffect(() => {
-    const sentToMe = refs.filter(r => r.receivingDoctorId === me && r.status === 'accepted' && r.sentAlong?.history);
-    if (!sentToMe.length) { setReferrerVisits([]); return; }
-    let alive = true;
-    Promise.all(sentToMe.map(r => referralsApi.history(r.id).then(list => list.map(v => ({ ...v, fromReferral: r }))).catch(() => [])))
-      .then(all => { if (alive) setReferrerVisits(all.flat()); });
-    return () => { alive = false; };
-  }, [refs, me]);
+  // The other doctor's visits through a referral (the specialist's, sent back; or the referring
+  // doctor's, sent along): read-only, marked, with their own printable prescription.
   const ownIds = new Set(visits.map(v => v.id));
-  const fromReferrer = referrerVisits.filter((v, i, all) => !ownIds.has(v.id) && all.findIndex(x => x.id === v.id) === i);
+  const careIds = new Set(care.visits.map(v => v.id));
+  const fromOthers = care.visits.filter(v => !ownIds.has(v.id));
   const specialistVisits: SpecialistVisit[] = refs
     .filter(r => r.referringDoctorId === me && r.status === 'accepted')
     .flatMap(r => (r.replies?.length ? r.replies : r.reply ? [{ ...r.reply, at: r.repliedAt ?? undefined }] : [])
-      .filter(x => !x.visitId || !ownIds.has(x.visitId))
+      .filter(x => !x.visitId || (!ownIds.has(x.visitId) && !careIds.has(x.visitId)))
       .map((x, i) => ({ kind: 'specialist' as const, id: `sp-${r.id}-${i}`, date: x.at ?? r.repliedAt ?? r.acceptedAt ?? r.createdAt, diagnosis: x.diagnosis, drugs: x.meds ?? [], referral: r, reply: x })));
-  const sorted: any[] = [...visits, ...specialistVisits, ...fromReferrer].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const sorted: any[] = [...visits, ...specialistVisits, ...fromOthers].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   const [selected, setSelected] = useState<string>(sorted[0]?.id ?? '');
   const picked = sorted.find(v => v.id === selected) ?? sorted[0];
   const visit = picked?.kind === 'specialist' ? undefined : picked;
   const specialist: SpecialistVisit | undefined = picked?.kind === 'specialist' ? picked : undefined;
   const { settings: pad, clinics } = usePadStore();
   const [showPrint, setShowPrint] = useState(false);
+  const [showIssued, setShowIssued] = useState(false);
   // Reprints use the clinic the visit happened at (organisations with several clinics).
   const places = useClinicLocations();
   const visitClinic = places.find(c => c.id === visit?.atClinicId) ?? (places.length === 1 ? places[0] : undefined) ?? clinics[0];
@@ -671,7 +675,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
                 )}>
                 <div className={cn('text-xs font-bold', isSelected ? 'text-white' : 'text-slate-800')}>{vDate(v)}</div>
                 {v.kind === 'specialist' && <div className={cn('text-[10px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.referral.receivingDoctorName)}</div>}
-                {v.fromReferral && <div className={cn('text-[10px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.doctorName)} · before referral</div>}
+                {v.fromReferral && <div className={cn('text-[10px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.doctorName)} · {v.fromReferral.side === 'specialist' ? 'via referral' : 'before referral'}</div>}
                 <div className={cn('text-[10px] mt-0.5 truncate', isSelected ? 'text-teal-100' : 'text-slate-400')}>
                   {v.diagnosis || v.chiefComplaint || 'Consultation'}
                 </div>
@@ -708,7 +712,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
               )}>
               <div className={cn('text-xs font-bold', isSelected ? 'text-white' : 'text-slate-800')}>{vDate(v)}</div>
               {v.kind === 'specialist' && <div className={cn('text-[11px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.referral.receivingDoctorName)} · via referral</div>}
-              {v.fromReferral && <div className={cn('text-[11px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.doctorName)} · before referral</div>}
+              {v.fromReferral && <div className={cn('text-[11px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.doctorName)} · {v.fromReferral.side === 'specialist' ? 'via referral' : 'before referral'}</div>}
               <div className={cn('text-[11px] mt-0.5 truncate', isSelected ? 'text-teal-100' : 'text-slate-400')}>
                 {v.diagnosis || v.chiefComplaint || 'Consultation'}
               </div>
@@ -738,12 +742,20 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[10px] font-bold uppercase tracking-widest text-teal-200/80 mb-1">
-                  {visit.fromReferral ? `Sent with the referral by Dr. ${bareDoctorName(visit.fromReferral.referringDoctorName)}` : 'Consultation Sheet'}
+                  {!visit.fromReferral ? 'Consultation Sheet'
+                    : visit.fromReferral.side === 'specialist' ? `Seen by the doctor you referred to${visit.fromReferral.specialty ? ` · ${visit.fromReferral.specialty}` : ''}`
+                    : 'Sent with the referral'}
                 </div>
                 <div className="text-base font-bold leading-tight">{vDate(visit)}</div>
                 <div className="text-xs text-teal-200 mt-0.5">{vTime(visit)} &nbsp;·&nbsp; {/^dr\.?\s/i.test(visit.doctorName ?? '') ? visit.doctorName : `Dr. ${visit.doctorName}`}</div>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
+                {visit.fromReferral && (
+                  <button onClick={() => setShowIssued(true)}
+                    className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 border border-white/20 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer">
+                    <Printer className="w-3.5 h-3.5" /> Prescription
+                  </button>
+                )}
                 {visit.drugs?.length > 0 && !visit.fromReferral && (
                   <button onClick={() => setShowPrint(true)}
                     className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 border border-white/20 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer">
@@ -756,7 +768,14 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
               </div>
             </div>
             {visit.fromReferral
-              ? <div className="mt-2 text-[11px] text-indigo-100">Their record, read-only · written before they referred the patient to you</div>
+              ? <div className="mt-2 text-[11px] text-indigo-100">
+                  {visit.fromReferral.side === 'specialist'
+                    ? <>Their record, read-only · referred for {visit.fromReferral.reason || 'consultation'} · changes they make show here</>
+                    : <>Their record, read-only · written before they referred the patient to you</>}
+                  {visit.fromReferral.followUpBy && (
+                    <div className="mt-1 font-semibold text-white">Next: {FOLLOW_UP_BY[visit.fromReferral.followUpBy as ReferralReply['followUpBy']](`Dr. ${bareDoctorName(user?.name ?? '')}`, `Dr. ${bareDoctorName(visit.doctorName)}`)}{visit.followUp && visit.followUp !== 'No follow-up' ? ` · in ${visit.followUp}` : ''}</div>
+                  )}
+                </div>
               : <div className="mt-3"><VisitEditBar visit={visit} /></div>}
           </div>
 
@@ -973,6 +992,12 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
             <p className="text-[11px] text-slate-500">Written by Dr. {bareDoctorName(specialist.referral.receivingDoctorName)} on their own record and sent back to you through the referral. If they change it, you see the change here.</p>
           </div>
         </div>
+      )}
+
+      {/* The other doctor's prescription, on their own letterhead (as the patient has it). */}
+      {showIssued && visit?.fromReferral && (
+        <IssuedPrescription visit={visit.record} issuer={visit.doctorId != null ? care.issuers[String(visit.doctorId)] : undefined} onClose={() => setShowIssued(false)}
+          fallbackPatient={{ name: patient.name, age: patient.age ?? null, gender: patient.gender ?? '', mrn: '', allergies: patient.allergies ?? [] }} />
       )}
 
       {/* Customised PAD print preview for this visit */}

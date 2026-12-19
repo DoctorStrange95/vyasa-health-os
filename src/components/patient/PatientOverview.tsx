@@ -248,7 +248,7 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
                     )}
                   </div>
                   <div className="text-xs text-slate-500 text-right">
-                    {safeDate(last.date)} · {ago(last.date)}<br />{last.doctorName}
+                    {safeDate(last.date)} · {ago(last.date)}<br />{last.doctorName}{'fromReferral' in last ? <span className="text-indigo-600 font-semibold"> · via referral</span> : null}
                   </div>
                 </div>
                 {last.chiefComplaint?.trim() && (
@@ -337,7 +337,7 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
               <ol className="relative border-l-2 border-slate-100 ml-1.5 space-y-3">
                 {sorted.slice(0, 6).map(v => (
                   <li key={v.id} className="pl-4 relative">
-                    <span className="absolute -left-[7px] top-1.5 w-3 h-3 rounded-full bg-white border-2 border-teal-500" />
+                    <span className={cn('absolute -left-[7px] top-1.5 w-3 h-3 rounded-full bg-white border-2', 'fromReferral' in v ? 'border-indigo-500' : 'border-teal-500')} />
                     <button type="button" onClick={() => onOpenTab('history')} className="text-left w-full">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                         <span className="text-sm font-semibold text-slate-800">{v.diagnosis?.trim() || v.chiefComplaint?.trim() || 'Consultation'}</span>
@@ -346,7 +346,7 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
                       <div className="text-xs text-slate-500 truncate">
                         {[v.chiefComplaint?.trim() && v.diagnosis?.trim() ? v.chiefComplaint : '',
                           v.drugs?.filter(d => d.drug?.trim()).length ? `${v.drugs.filter(d => d.drug?.trim()).length} medicine${v.drugs.filter(d => d.drug?.trim()).length === 1 ? '' : 's'}` : '',
-                          v.doctorName].filter(Boolean).join(' · ')}
+                          v.doctorName, 'fromReferral' in v ? 'via referral' : ''].filter(Boolean).join(' · ')}
                       </div>
                     </button>
                   </li>
