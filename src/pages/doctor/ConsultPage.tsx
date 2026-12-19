@@ -47,6 +47,7 @@ import { cn, formatDateTime, localDate, tempUnit } from '@/lib/utils';
 import { api, isApiEnabled, trackEvent } from '@/lib/api';
 import { connectSocket, joinPatientRoom, leavePatientRoom } from '@/lib/socket';
 import type { VaccineEntry, ProcedureEntry, AttachmentEntry, VisitRecord, LabOrder, Vitals, Medication } from '@/types';
+import { glanceShared, useReferralCare } from '@/lib/referralCare';
 import { tempMrn, showMrn } from '@/lib/mrn';
 import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
 import { whatsAppWithLink } from '@/lib/patientLink';
@@ -133,7 +134,8 @@ function PreviousVisitsPanel({ visits, labs, openKey = 0, onRepeat }: {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
-  const past = visits.filter(v => !v.date.startsWith(today));
+  const sharedBy = (v: VisitRecord) => (v as VisitRecord & { sharedBy?: string }).sharedBy;
+  const past = visits.filter(v => sharedBy(v) || !v.date.startsWith(today)).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   if (past.length === 0) return <div id="s-prev" className="text-xs text-slate-500">First visit here — no past visits.</div>;
 
   // Lives inside "At a glance": the patient's past visits, newest first, each one tap to open.
@@ -159,12 +161,14 @@ function PreviousVisitsPanel({ visits, labs, openKey = 0, onRepeat }: {
                       {v.diagnosis && <span className="text-xs font-medium text-slate-700 truncate">{v.diagnosis}</span>}
                     </div>
                     {v.chiefComplaint && <p className="text-xs text-slate-500 mt-0.5 truncate">{v.chiefComplaint}</p>}
+                    {sharedBy(v) && <p className="text-[11px] font-semibold text-indigo-600 mt-0.5 truncate">{sharedBy(v)}</p>}
                   </div>
                   {isExp ? <ChevronUp className="w-3.5 h-3.5 text-slate-400 flex-shrink-0 mt-0.5" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400 flex-shrink-0 mt-0.5" />}
                 </button>
                 {isExp && (() => {
                   const visitDate = v.date.slice(0, 10);
-                  const visitLabs = labs.filter(l => (l.orderedAt || '').slice(0, 10) === visitDate);
+                  // Another doctor's visit: only the tests ordered in it; one's own: that day's tests.
+                  const visitLabs = labs.filter(l => (sharedBy(v) ? l.visitId === v.id : !('fromReferral' in l) && (l.orderedAt || '').slice(0, 10) === visitDate));
                   return (
                     <div className="px-2.5 pb-2.5 pt-1.5 border-t border-slate-100 text-xs space-y-1.5 text-slate-600">
                       {v.vitalsSnapshot && Object.values(v.vitalsSnapshot).some(Boolean) && (
@@ -296,6 +300,8 @@ function Section({ id, title, icon: Icon, filled, children, sectionIdx }: {
 export default function ConsultPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
+  // What the other doctor of a referral did for this patient (both ways): shown in "At a glance".
+  const care = useReferralCare(patientId);
   const { patients, appointments, queue, prescriptions, labOrders, vitals, visits, setPrescriptions, saveConsultMedicines, saveRoundMedicines, addVitals, upsertPatient, addVisit, updateVisit, updateAppointment, showToast, setVitals } = useAppStore();
   const { user } = useAuthStore();
   const { settings: pad, recordPrescriptionUsage, consultLayout, setConsultLayout, org } = usePadStore();
@@ -1164,6 +1170,9 @@ export default function ConsultPage() {
     .filter(v => v.id !== thisVisitId)
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   const running = takingNow(prevRx, thisVisitId);
+  // "At a glance" also reads what was shared through referrals, each item marked with whose it is.
+  const shared = glanceShared(care, referredHere, patientId ?? '');
+  const glanceEarlier = [...earlierVisits, ...shared.visits].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   const inRx = new Set(draft.rxRows.map(r => drugKey(r.drug)).filter(Boolean));
   function bringIn(drugs: PickedDrug[]) {
     const have = new Set(inRx);
@@ -1460,15 +1469,16 @@ export default function ConsultPage() {
        <div className="lg:flex lg:items-start lg:gap-4">
         {/* The patient's background, read first: beside today's note on a computer, folded above it on a phone */}
         <aside className="mb-3 lg:mb-0 lg:w-72 lg:flex-shrink-0 lg:sticky lg:top-0 lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">
-          <AtAGlance patient={patient} earlier={earlierVisits} running={isIPD ? roundRx : running} vitals={vitals[patient.id] ?? []}
-            labs={labOrders[patient.id] ?? []} replies={repliesHere} allergyNote={draft.allergiesNote}
+          <AtAGlance patient={patient} earlier={glanceEarlier} running={isIPD ? roundRx : running} vitals={vitals[patient.id] ?? []}
+            labs={labOrders[patient.id] ?? []} replies={repliesHere} allergyNote={draft.allergiesNote} shared={shared}
             onGo={w => {
               if (w === 'files') setShowFiles(true);
               else if (w === 'replies') document.getElementById('referral-replies')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               else revealAndScroll(w);
             }}>
-            <PreviousVisitsPanel patientId={patient.id} visits={visits[patient.id] ?? []} labs={labOrders[patient.id] ?? []}
-              onRepeat={earlierVisits.some(v => (v.drugs ?? []).some(d => d.drug?.trim())) ? v => setRepeatFrom(v.id) : undefined} />
+            <PreviousVisitsPanel patientId={patient.id} visits={[...(visits[patient.id] ?? []), ...shared.visits]}
+              labs={[...(labOrders[patient.id] ?? []), ...care.labs]}
+              onRepeat={glanceEarlier.some(v => (v.drugs ?? []).some(d => d.drug?.trim())) ? v => setRepeatFrom(v.id) : undefined} />
           </AtAGlance>
         </aside>
         <div className="flex-1 min-w-0">
@@ -2395,7 +2405,7 @@ export default function ConsultPage() {
       {showFiles && <PatientFilesModal patientId={patient.id} name={patient.name} onClose={() => setShowFiles(false)} />}
 
       {repeatFrom && (
-        <RxPicker visits={earlierVisits.filter(v => (v.drugs ?? []).some(d => d.drug?.trim()))} startAt={repeatFrom}
+        <RxPicker visits={glanceEarlier.filter(v => (v.drugs ?? []).some(d => d.drug?.trim()))} startAt={repeatFrom}
           onClose={() => setRepeatFrom(null)}
           onUse={d => { bringIn(d); setRepeatFrom(null); trackEvent('rx_repeat_visit', { meds: d.length }); revealAndScroll('s-rx'); }} />
       )}

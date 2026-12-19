@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api, isApiEnabled } from '@/lib/api';
-import { normalizeLab } from '@/lib/labs';
-import { rxFromRow } from '@/lib/rxCourse';
+import { flagOf, isResulted, normalizeLab } from '@/lib/labs';
+import { drugKey, rxFromRow, takingNow } from '@/lib/rxCourse';
 import { useAuthStore } from '@/store/useAuthStore';
 import { bareDoctorName, type PrescriptionIssuer, type RecordVisit } from '@/lib/portal';
-import type { ReferralReply } from '@/lib/referrals';
+import type { Referral, ReferralReply } from '@/lib/referrals';
 import type { LabOrder, Medication, VisitRecord, Vitals } from '@/types';
 
 /** Who, on the other side of a referral, wrote it: the specialist (sent back) or the referring doctor (sent along). */
@@ -70,3 +70,79 @@ export function useReferralCare(patientId?: string): ReferralCare {
 /** The report file of a test from the other side of a referral. */
 export const careLabReport = (patientId: string, labId: string) =>
   api.get<{ reportDataUrl: string }>(`/referrals/care/${encodeURIComponent(patientId)}/labs/${encodeURIComponent(labId)}/report`);
+
+// ─── "At a glance" on the consult page ───────────────────────────────────────
+/** What the other doctor shared, in the shape "At a glance" reads it; each item says whose it is. */
+export interface GlanceShared {
+  /** Their consultations (and a referral note sent without visits), read as past records. */
+  visits: (VisitRecord & { sharedBy: string })[];
+  /** What they have the patient taking now. */
+  rx: { key: string; drug: string; text: string; held: boolean; by: string }[];
+  /** Readings taken at their clinic. */
+  vitals: { v: Vitals; by: string }[];
+  /** Their test results. */
+  labs: { key: string; name: string; date: string; bad: boolean; by: string }[];
+}
+
+const isoOr = (s: string | undefined, fallback: string) => {
+  const t = s ? new Date(s) : null;
+  return t && !Number.isNaN(t.getTime()) ? t.toISOString() : fallback;
+};
+const num = (x?: string) => (x && !Number.isNaN(+x) ? +x : undefined);
+
+/**
+ * Everything shared through referrals, for the doctor writing today's consultation:
+ * the other doctor's visits (both ways), what they prescribed and still runs, their readings and results,
+ * and, for a referral sent without past visits, its note and medicines as they were sent.
+ */
+export function glanceShared(care: ReferralCare, received: Referral[], patientId: string): GlanceShared {
+  const isBad = (l: LabOrder) => !!l.critical || (!!l.result && !!flagOf(l.result, l.refRange)) || (l.params ?? []).some(p => p.value && flagOf(p.value, p.ref));
+  const visits: GlanceShared['visits'] = care.visits.map(v => ({
+    ...v, sharedBy: `${careBy(v.fromReferral)} · ${v.fromReferral.side === 'referrer' ? 'before referral' : 'via referral'}`,
+  }));
+  const rx: GlanceShared['rx'] = takingNow(care.rx).map(m => ({
+    key: `rx-${m.id}`, drug: m.drug, text: [m.drug, m.dose, m.frequency].filter(Boolean).join(' '),
+    held: m.status === 'held', by: careBy((m as CareRx).fromReferral),
+  }));
+  const vitals: GlanceShared['vitals'] = care.vitals.map(v => ({ v, by: careBy(v.fromReferral) }));
+  const labs: GlanceShared['labs'] = care.labs.filter(l => isResulted(l)).map(l => ({
+    key: `lab-${l.id}`, name: l.testName, date: l.resultTime ?? l.orderedAt, bad: isBad(l), by: careBy(l.fromReferral),
+  }));
+
+  // A referral that came with its own note (no past visits chosen): that note is the past record.
+  for (const r of received) {
+    const p = r.packet;
+    if (!p) continue;
+    const by = `Dr. ${bareDoctorName(r.referringDoctorName)}`;
+    const sentVisits = care.visits.some(v => v.fromReferral.referralId === Number(r.id) && v.fromReferral.side === 'referrer');
+    if (p.note && !sentVisits && Object.values(p.note).some(x => x && String(x).trim() && x !== p.note!.date)) {
+      visits.push({
+        id: `ref-note-${r.id}`, patientId, date: isoOr(p.note.date, r.createdAt), doctorName: r.referringDoctorName,
+        chiefComplaint: p.note.complaint ?? '', hopi: p.note.history ?? '', generalExam: p.note.exam ?? '',
+        diagnosis: p.note.diagnosis ?? '', advice: p.note.advice ?? '', followUp: '',
+        drugs: (p.meds ?? []).map(m => ({ drug: m.drug, dose: m.dose ?? '', route: '', frequency: m.frequency ?? '', duration: m.duration ?? '' })),
+        sharedBy: `${by} · referral note`,
+      } as VisitRecord & { sharedBy: string });
+    }
+    if (!care.rx.some(m => (m as CareRx).fromReferral.referralId === Number(r.id))) {
+      (p.meds ?? []).forEach((m, i) => rx.push({
+        key: `pk-${r.id}-${i}`, drug: m.drug, text: [m.drug, m.dose, m.frequency].filter(Boolean).join(' '), held: false,
+        by: m.by ? `Dr. ${bareDoctorName(m.by)}` : by,
+      }));
+    }
+    if (p.vitals && [p.vitals.bp, p.vitals.pulse, p.vitals.temp, p.vitals.spo2, p.vitals.weight, p.vitals.sugar].some(Boolean)) {
+      vitals.push({ by, v: {
+        id: `pk-vitals-${r.id}`, patientId, time: isoOr(p.vitals.at, r.createdAt), recordedBy: by,
+        bp: p.vitals.bp || undefined, pulse: num(p.vitals.pulse), temp: num(p.vitals.temp), spo2: num(p.vitals.spo2),
+        weight: num(p.vitals.weight), sugar: num(p.vitals.sugar),
+      } });
+    }
+    (p.labs ?? []).forEach((l, i) => labs.push({
+      key: `pk-lab-${r.id}-${i}`, name: l.result ? `${l.test}: ${l.result}` : l.test, date: isoOr(l.date, r.createdAt), bad: false, by,
+    }));
+  }
+  // Their medicines once each (the newest).
+  const seen = new Set<string>();
+  const rxOnce = rx.filter(m => { const k = drugKey(m.drug); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  return { visits, rx: rxOnce, vitals, labs };
+}
