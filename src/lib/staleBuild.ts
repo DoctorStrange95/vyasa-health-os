@@ -91,9 +91,20 @@ export function openInLatestVersion(): boolean {
     try {
       const reg = await navigator.serviceWorker?.getRegistration?.();
       if (reg) {
-        // A new version takes over at once (skipWaiting): wait for that, at most a few seconds.
-        const switched = new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
-        await Promise.race([reg.update().then(() => (reg.installing || reg.waiting ? switched : undefined)), new Promise(r => setTimeout(r, 6000))]);
+        await Promise.race([reg.update().catch(() => {}), new Promise(r => setTimeout(r, 5000))]);
+        // A new version is still downloading (all its files, which can take a minute on a phone):
+        // wait until it has taken over (skipWaiting), at most a minute, then open the address in it.
+        const next = reg.installing || reg.waiting;
+        if (next) {
+          await Promise.race([
+            new Promise<void>(done => {
+              const check = () => { if (next.state === 'activated' || next.state === 'redundant') done(); };
+              next.addEventListener('statechange', check);
+              check();
+            }),
+            new Promise(r => setTimeout(r, 60_000)),
+          ]);
+        }
       }
     } catch { /* no offline copy, or it can't update: a plain reload still fetches the page */ }
     window.location.reload();
