@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Loader2, Phone, Pill, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Ambulance, Loader2, Phone, Pill, ShieldAlert } from 'lucide-react';
 import { HealthCardFace } from '@/components/portal/HealthCardFace';
 import { healthCardApi, type CardFace, type CardMed } from '@/lib/portal';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -41,11 +41,40 @@ export default function EmergencyCardPage() {
         ) : (
           <>
             <div className="flex justify-center"><HealthCardFace face={card} /></div>
+            {/* What a helper must know first, large enough to read at a glance (the card's print is small). */}
+            {card.allergies.length > 0 && (
+              <div className="rounded-xl bg-rose-50 border-2 border-rose-300 px-4 py-3 flex items-start gap-2.5">
+                <AlertTriangle className="w-6 h-6 text-rose-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wide text-rose-700">Allergic to</div>
+                  <div className="text-lg font-bold text-rose-900 leading-snug">{card.allergies.join(', ')}</div>
+                </div>
+              </div>
+            )}
+            {(card.bloodGroup || card.conditions.length > 0) && (
+              <section className="card divide-y divide-slate-100">
+                {card.bloodGroup && (
+                  <div className="px-4 py-2.5 flex items-baseline justify-between gap-3">
+                    <span className="text-sm text-slate-500">Blood group</span>
+                    <span className="text-lg font-bold text-slate-900">{card.bloodGroup}</span>
+                  </div>
+                )}
+                {card.conditions.length > 0 && (
+                  <div className="px-4 py-2.5 flex items-baseline justify-between gap-3">
+                    <span className="text-sm text-slate-500 flex-shrink-0">Conditions</span>
+                    <span className="text-base font-semibold text-slate-900 text-right">{card.conditions.join(', ')}</span>
+                  </div>
+                )}
+              </section>
+            )}
             {tel && (
               <a href={tel} className="btn-primary w-full justify-center !py-3 text-base">
                 <Phone className="w-5 h-5" /> Call {card.emergencyName || 'emergency contact'}
               </a>
             )}
+            <a href="tel:108" className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-rose-300 bg-white py-2.5 text-base font-semibold text-rose-700">
+              <Ambulance className="w-5 h-5" /> Call ambulance · 108
+            </a>
             {card.meds && (
               <section className="card p-4">
                 <h2 className="font-bold text-slate-900 flex items-center gap-2 mb-2"><Pill className="w-4 h-4 text-teal-600" /> Medicines taken now</h2>

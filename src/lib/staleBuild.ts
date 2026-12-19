@@ -75,3 +75,28 @@ export function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ def
     throw err;
   }));
 }
+
+/**
+ * Get the newest version of the app and open the same address again — once per address
+ * every two minutes. A phone running a saved older copy doesn't know pages added since
+ * (e.g. a health card's QR opened from the camera): it gets them this way.
+ * Returns false when it was tried just now, so the page says "not found" instead of looping.
+ */
+export function openInLatestVersion(): boolean {
+  const key = `vyasa-latest:${window.location.pathname}`;
+  const last = Number(sessionStorage.getItem(key) || 0);
+  if (Date.now() - last < 2 * 60_000) return false;
+  sessionStorage.setItem(key, String(Date.now()));
+  void (async () => {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration?.();
+      if (reg) {
+        // A new version takes over at once (skipWaiting): wait for that, at most a few seconds.
+        const switched = new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+        await Promise.race([reg.update().then(() => (reg.installing || reg.waiting ? switched : undefined)), new Promise(r => setTimeout(r, 6000))]);
+      }
+    } catch { /* no offline copy, or it can't update: a plain reload still fetches the page */ }
+    window.location.reload();
+  })();
+  return true;
+}

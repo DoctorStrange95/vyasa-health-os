@@ -83,6 +83,7 @@ const BookingRequestsPage = lazyPage(() => import('@/pages/doctor/BookingRequest
 const OrgRegisterPage = lazyPage(() => import('@/pages/public/OrgRegisterPage'));
 const PatientLinkPage = lazyPage(() => import('@/pages/public/PatientLinkPage'));
 const EmergencyCardPage = lazyPage(() => import('@/pages/public/EmergencyCardPage'));
+const NotFoundPage = lazyPage(() => import('@/pages/public/NotFoundPage'));
 const SharedRecordsPage = lazyPage(() => import('@/pages/public/SharedRecordsPage'));
 const RxLinkPage = lazyPage(() => import('@/pages/public/RxLinkPage'));
 const ReadingsSummaryPage = lazyPage(() => import('@/pages/public/ReadingsSummaryPage'));
@@ -444,6 +445,8 @@ export default function App() {
             <Route path="patient-rx" element={<Suspense fallback={<Spinner />}><PlaceholderPage title="My Prescriptions" /></Suspense>} />
             <Route path="patient-discharge" element={<Suspense fallback={<Spinner />}><PlaceholderPage title="Discharge Summary" /></Suspense>} />
           </Route>
+          {/* Any other address: get the newest version (it may be a newer page), else say it isn't here. */}
+          <Route path="*" element={<Suspense fallback={<Spinner />}><NotFoundPage /></Suspense>} />
         </Routes>
       </Suspense>
     </BrowserRouter>
