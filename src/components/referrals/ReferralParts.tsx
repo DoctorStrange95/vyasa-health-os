@@ -17,7 +17,7 @@ export function PacketView({ referral, packet }: { referral: Referral; packet: R
   const [viewing, setViewing] = useState<NonNullable<ReferralPacket['files']>[number] | null>(null);
   return (
     <div className="space-y-1.5 text-xs text-slate-700">
-      {packet.history && <div><b>Past visits:</b> in the patient's History, marked “from Dr. {bareDoctorName(referral.referringDoctorName)}”</div>}
+      {!!packet.visitIds?.length && <div><b>Past visits ({packet.visitIds.length}):</b> in the patient's History, marked “Dr. {bareDoctorName(referral.referringDoctorName)} · before referral”</div>}
       {packet.note && (
         <div><b>Note{packet.note.date ? ` (${packet.note.date})` : ''}:</b> {line(packet.note.complaint, packet.note.history, packet.note.exam)}
           {packet.note.diagnosis && <div><b>Diagnosis:</b> {packet.note.diagnosis}</div>}
@@ -109,7 +109,11 @@ export function SendAlong({ patientId, note, today, onChange }: {
   const [docs, setDocs] = useState<PatientDocument[]>([]);
   // Files the patient shared with this clinic (reports, old prescriptions, scans) can go along too.
   const [shared, setShared] = useState<DoctorFile[]>([]);
-  const [on, setOn] = useState({ history: src.visitCount > 0, note: !!theNote, meds: src.meds.length > 0, vitals: !!src.vitals, labs: src.labs.length > 0 });
+  // Past consultations: each one chosen (all to begin with).
+  const [visitIds, setVisitIds] = useState<Set<string>>(() => new Set(src.pastVisits.map(v => v.id)));
+  const [moreVisits, setMoreVisits] = useState(false);
+  const toggleVisit = (id: string) => setVisitIds(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const [on, setOn] = useState({ note: !!theNote, meds: src.meds.length > 0, vitals: !!src.vitals, labs: src.labs.length > 0 });
   const [files, setFiles] = useState<Set<string>>(new Set());
   const [consent, setConsent] = useState(false);
   useEffect(() => {
@@ -119,24 +123,47 @@ export function SendAlong({ patientId, note, today, onChange }: {
   const toggle = (id: string) => setFiles(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   useEffect(() => {
     const packet: ReferralPacket = {};
-    if (on.history && src.visitCount > 0) packet.history = true;
+    if (visitIds.size) packet.visitIds = src.pastVisits.filter(v => visitIds.has(v.id)).map(v => v.id);
     if (on.note && theNote) packet.note = theNote;
     if (on.meds && src.meds.length) packet.meds = src.meds;
     if (on.vitals && src.vitals) packet.vitals = src.vitals;
     if (on.labs && src.labs.length) packet.labs = src.labs;
     const picked = Object.keys(packet).length > 0 || files.size > 0;
     onChange({ packet: Object.keys(packet).length ? packet : null, fileIds: [...files], consent, picked });
-  }, [on, files, consent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on, files, consent, visitIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const row = (k: keyof typeof on, label: string, enabled: boolean) => (
     <label key={k} className={cn('flex items-center gap-2 text-sm py-0.5', !enabled && 'text-slate-400')}>
       <input type="checkbox" disabled={!enabled} checked={enabled && on[k]} onChange={() => setOn(x => ({ ...x, [k]: !x[k] }))} /> {label}
     </label>
   );
-  const picked = (on.history && src.visitCount > 0) || (on.note && !!theNote) || (on.meds && src.meds.length > 0) || (on.vitals && !!src.vitals) || (on.labs && src.labs.length > 0) || files.size > 0;
+  const picked = visitIds.size > 0 || (on.note && !!theNote) || (on.meds && src.meds.length > 0) || (on.vitals && !!src.vitals) || (on.labs && src.labs.length > 0) || files.size > 0;
   return (
     <div className="rounded-xl border border-slate-200 p-3 space-y-1">
       <div className="text-xs font-bold text-slate-600 mb-1">Send along — the other doctor sees only what you tick</div>
-      {row('history', src.visitCount > 0 ? `Past visits (${src.visitCount}) — the other doctor reads them in the patient's history` : 'Past visits (none yet)', src.visitCount > 0)}
+      {src.pastVisits.length === 0 ? (
+        <div className="text-sm text-slate-400 py-0.5 pl-6">Past visits (none yet)</div>
+      ) : (
+        <div className="pb-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            <span className="text-sm text-slate-700">Past visits — {visitIds.size} of {src.pastVisits.length} chosen</span>
+            <button type="button" className="text-xs font-semibold text-teal-700" onClick={() => setVisitIds(new Set(src.pastVisits.map(v => v.id)))}>All</button>
+            <button type="button" className="text-xs font-semibold text-teal-700" onClick={() => setVisitIds(new Set())}>None</button>
+          </div>
+          <p className="text-[11px] text-slate-500 pl-0.5">The other doctor reads the ones you tick in the patient's history, with their prescriptions and tests.</p>
+          {(moreVisits ? src.pastVisits : src.pastVisits.slice(0, 6)).map(v => (
+            <label key={v.id} className="flex items-center gap-2 text-sm py-0.5 pl-3 min-w-0">
+              <input type="checkbox" checked={visitIds.has(v.id)} onChange={() => toggleVisit(v.id)} />
+              <span className="truncate">
+                {new Date(v.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} — {v.what}
+                {v.doctorName ? <span className="text-slate-400"> · {v.doctorName}</span> : null}
+              </span>
+            </label>
+          ))}
+          {!moreVisits && src.pastVisits.length > 6 && (
+            <button type="button" className="text-xs font-semibold text-teal-700 pl-3" onClick={() => setMoreVisits(true)}>Show {src.pastVisits.length - 6} older</button>
+          )}
+        </div>
+      )}
       {row('note', theNote ? `Consultation note${theNote.date ? ` (${theNote.date})` : ''}${theNote.diagnosis ? ` — ${theNote.diagnosis}` : ''}` : 'Consultation note (none yet)', !!theNote)}
       {row('meds', `Medicines — today's and running (${src.meds.length})`, src.meds.length > 0)}
       {row('vitals', src.vitals ? `Latest vitals (${src.vitals.at})` : 'Latest vitals (none)', !!src.vitals)}

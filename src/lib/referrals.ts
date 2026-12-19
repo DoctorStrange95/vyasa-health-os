@@ -10,8 +10,8 @@ export interface ReferralPacket {
   vitals?: { at?: string; bp?: string; pulse?: string; temp?: string; spo2?: string; weight?: string; sugar?: string };
   labs?: { test: string; result?: string; date?: string }[];
   files?: { id: string; title: string; kind?: string; mime: string; date?: string; fromPatient?: boolean }[];
-  /** The patient's past visits on the referring record (up to the referral): opened by the specialist after accepting. */
-  history?: boolean;
+  /** The past visits the referring doctor chose to send: the specialist reads them after accepting. */
+  visitIds?: string[];
 }
 
 /** The specialist's reply: what they found and changed, and who follows the patient up next. */
@@ -41,7 +41,7 @@ export interface Referral {
   createdAt: string; acceptedAt: string | null; declinedAt: string | null;
   consent?: boolean;
   packet?: ReferralPacket | null;
-  sentAlong?: { note: boolean; meds: number; vitals: boolean; labs: number; files: number; history?: boolean } | null;
+  sentAlong?: { note: boolean; meds: number; vitals: boolean; labs: number; files: number; visits?: number } | null;
   reply?: ReferralReply | null; repliedAt?: string | null;
   /** Every visit the specialist sent back, oldest first. */
   replies?: ReferralReply[];
@@ -99,7 +99,7 @@ export const referralLink = (id: number) => `https://app.vyasaa.com/app/referral
 /** What went along, in words, for the message ("notes, 2 medicines, vitals"). */
 export function sentAlongWords(s?: Referral['sentAlong']): string[] {
   if (!s) return [];
-  return [s.history && 'past visits', s.note && 'consultation note', s.meds && `${s.meds} medicine${s.meds === 1 ? '' : 's'}`, s.vitals && 'vitals', s.labs && `${s.labs} lab result${s.labs === 1 ? '' : 's'}`, s.files && `${s.files} document${s.files === 1 ? '' : 's'}`].filter(Boolean) as string[];
+  return [s.visits && `${s.visits} past visit${s.visits === 1 ? '' : 's'}`, s.note && 'consultation note', s.meds && `${s.meds} medicine${s.meds === 1 ? '' : 's'}`, s.vitals && 'vitals', s.labs && `${s.labs} lab result${s.labs === 1 ? '' : 's'}`, s.files && `${s.files} document${s.files === 1 ? '' : 's'}`].filter(Boolean) as string[];
 }
 
 /** The WhatsApp message for a referral: who, why, and the link to see the patient (and join, if new). */
@@ -127,7 +127,10 @@ export function packetSources(patientId: string) {
   const s = useAppStore.getState();
   const visits = [...(s.visits[patientId] ?? [])].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   const last = visits[0];
-  const visitCount = visits.filter(v => !v.voidedAt).length;
+  // The consultations that can go with a referral (newest first); the doctor picks which.
+  const pastVisits = visits.filter(v => !v.voidedAt).map(v => ({
+    id: v.id, date: v.date, doctorName: v.doctorName ?? '', what: [v.diagnosis, v.chiefComplaint].map(x => x?.trim()).find(Boolean) ?? 'Consultation',
+  }));
   const meds = takingNow(s.prescriptions[patientId] ?? []);
   const vit = [...(s.vitals[patientId] ?? [])].sort((a, b) => (b.time ?? '').localeCompare(a.time ?? ''))[0];
   // Any test with a result: typed as one line, value by value (CBC, LFT…), or approved by the lab with its report.
@@ -135,7 +138,7 @@ export function packetSources(patientId: string) {
     .sort((a, b) => (b.resultTime ?? b.orderedAt).localeCompare(a.resultTime ?? a.orderedAt)).slice(0, 15);
   const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
   return {
-    visitCount,
+    pastVisits,
     note: last ? {
       date: day(last.date), complaint: last.chiefComplaint ?? '', history: last.hopi ?? '',
       exam: [last.generalExam, last.systemicExam].filter(x => x?.trim()).join('\n'), diagnosis: [last.diagnosis, last.secondaryDx].filter(x => x?.trim()).join('; '),
