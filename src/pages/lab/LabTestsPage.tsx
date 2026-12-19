@@ -7,6 +7,8 @@ import { showMrn } from '@/lib/mrn';
 import { ClinicShopOrders } from '@/components/partners/ClinicShopOrders';
 import { ResultEntry } from '@/components/lab/ResultEntry';
 import { LabReportSettings } from '@/components/lab/LabReportSettings';
+import { healthIdMatches } from '@/components/patient/HealthIdConnect';
+import { ScanCardButton } from '@/components/patient/ScanHealthCard';
 import {
   benchApi, formatChanged, formatKey, printReportFrom, rowsFor, withFlags,
   type Bench, type BenchOrder, type LabRow,
@@ -80,7 +82,7 @@ export default function LabTestsPage() {
     const map = new Map<string, BenchOrder[]>();
     for (const o of orders) {
       if (!inTab(o, tab)) continue;
-      if (t && ![o.patient.name, o.patient.mrn, o.testName, o.sampleId, o.reportNo].some(x => String(x ?? '').toLowerCase().includes(t))) continue;
+      if (t && ![o.patient.name, o.patient.mrn, o.testName, o.sampleId, o.reportNo].some(x => String(x ?? '').toLowerCase().includes(t)) && !healthIdMatches(o.patient.healthId, t)) continue;
       map.set(o.patientId, [...(map.get(o.patientId) ?? []), o]);
     }
     return [...map.values()].sort((a, b) =>
@@ -180,7 +182,9 @@ export default function LabTestsPage() {
         </div>
         <label className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input className="input !pl-9 !py-2 text-sm" placeholder="Patient, MRN, test, sample or report no." value={q} onChange={e => setQ(e.target.value)} />
+          <input className="input !pl-9 !pr-10 !py-2 text-sm" placeholder="Patient, MRN, Vyasa ID, test, sample or report no." value={q} onChange={e => setQ(e.target.value)} />
+          <ScanCardButton label="" className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-teal-600 hover:bg-teal-50"
+            onHealthId={setQ} onError={m => showToast(m, 'error')} />
         </label>
         {tab === 'done' && (
           <select className="input !w-auto !py-2 text-sm" value={days} onChange={e => setDays(Number(e.target.value))} aria-label="Approved in the last">

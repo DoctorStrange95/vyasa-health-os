@@ -17,6 +17,7 @@ export function PacketView({ referral, packet }: { referral: Referral; packet: R
   const [viewing, setViewing] = useState<NonNullable<ReferralPacket['files']>[number] | null>(null);
   return (
     <div className="space-y-1.5 text-xs text-slate-700">
+      {packet.history && <div><b>Past visits:</b> in the patient's History, marked “from Dr. {bareDoctorName(referral.referringDoctorName)}”</div>}
       {packet.note && (
         <div><b>Note{packet.note.date ? ` (${packet.note.date})` : ''}:</b> {line(packet.note.complaint, packet.note.history, packet.note.exam)}
           {packet.note.diagnosis && <div><b>Diagnosis:</b> {packet.note.diagnosis}</div>}
@@ -57,12 +58,20 @@ export function ReplyView({ referral, reply, onBringIn }: { referral: Referral; 
     <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-xs text-slate-700 space-y-1">
       <div className="font-semibold text-indigo-900 flex items-center gap-1.5"><CornerDownLeft className="w-3.5 h-3.5" /> Reply from {specialist}
         {referral.repliedAt && <span className="font-normal text-indigo-700/70">· {new Date(referral.repliedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}
+        {reply.updatedAt && reply.at && new Date(reply.updatedAt).getTime() > new Date(reply.at).getTime() + 60_000 && (
+          <span className="font-normal text-indigo-700/70">· updated {new Date(reply.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+        )}
       </div>
       {reply.diagnosis && <div><b>Diagnosis:</b> {reply.diagnosis}</div>}
       {reply.summary && <div className="whitespace-pre-line">{reply.summary}</div>}
       {reply.meds.length > 0 && <div><b>Prescribed:</b> {reply.meds.map(m => line(`${m.drug} ${m.dose ?? ''}`.trim(), m.frequency, m.duration)).join(', ')}</div>}
       {reply.tests && <div><b>Tests:</b> {reply.tests}</div>}
       {reply.advice && <div><b>Advice:</b> {reply.advice}</div>}
+      {!!reply.addenda?.length && (
+        <div><b>Added later:</b>
+          {reply.addenda.map((a, i) => <div key={i} className="whitespace-pre-line">{a.text}{a.at ? <span className="text-slate-400"> · {new Date(a.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span> : null}</div>)}
+        </div>
+      )}
       <div><b>Next:</b> {FOLLOW_UP_BY[reply.followUpBy](referrer, specialist)}{reply.followUp ? ` · in ${reply.followUp}` : ''}</div>
       {onBringIn && reply.meds.length > 0 && (
         <button type="button" onClick={() => onBringIn(reply.meds)} className="btn-secondary btn-sm mt-1">Bring these into today's prescription</button>
@@ -100,7 +109,7 @@ export function SendAlong({ patientId, note, today, onChange }: {
   const [docs, setDocs] = useState<PatientDocument[]>([]);
   // Files the patient shared with this clinic (reports, old prescriptions, scans) can go along too.
   const [shared, setShared] = useState<DoctorFile[]>([]);
-  const [on, setOn] = useState({ note: !!theNote, meds: src.meds.length > 0, vitals: !!src.vitals, labs: src.labs.length > 0 });
+  const [on, setOn] = useState({ history: src.visitCount > 0, note: !!theNote, meds: src.meds.length > 0, vitals: !!src.vitals, labs: src.labs.length > 0 });
   const [files, setFiles] = useState<Set<string>>(new Set());
   const [consent, setConsent] = useState(false);
   useEffect(() => {
@@ -110,6 +119,7 @@ export function SendAlong({ patientId, note, today, onChange }: {
   const toggle = (id: string) => setFiles(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   useEffect(() => {
     const packet: ReferralPacket = {};
+    if (on.history && src.visitCount > 0) packet.history = true;
     if (on.note && theNote) packet.note = theNote;
     if (on.meds && src.meds.length) packet.meds = src.meds;
     if (on.vitals && src.vitals) packet.vitals = src.vitals;
@@ -122,10 +132,11 @@ export function SendAlong({ patientId, note, today, onChange }: {
       <input type="checkbox" disabled={!enabled} checked={enabled && on[k]} onChange={() => setOn(x => ({ ...x, [k]: !x[k] }))} /> {label}
     </label>
   );
-  const picked = (on.note && !!theNote) || (on.meds && src.meds.length > 0) || (on.vitals && !!src.vitals) || (on.labs && src.labs.length > 0) || files.size > 0;
+  const picked = (on.history && src.visitCount > 0) || (on.note && !!theNote) || (on.meds && src.meds.length > 0) || (on.vitals && !!src.vitals) || (on.labs && src.labs.length > 0) || files.size > 0;
   return (
     <div className="rounded-xl border border-slate-200 p-3 space-y-1">
       <div className="text-xs font-bold text-slate-600 mb-1">Send along — the other doctor sees only what you tick</div>
+      {row('history', src.visitCount > 0 ? `Past visits (${src.visitCount}) — the other doctor reads them in the patient's history` : 'Past visits (none yet)', src.visitCount > 0)}
       {row('note', theNote ? `Consultation note${theNote.date ? ` (${theNote.date})` : ''}${theNote.diagnosis ? ` — ${theNote.diagnosis}` : ''}` : 'Consultation note (none yet)', !!theNote)}
       {row('meds', `Medicines — today's and running (${src.meds.length})`, src.meds.length > 0)}
       {row('vitals', src.vitals ? `Latest vitals (${src.vitals.at})` : 'Latest vitals (none)', !!src.vitals)}

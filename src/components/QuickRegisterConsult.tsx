@@ -4,6 +4,7 @@ import { UserPlus, Search, X } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { tempMrn, showMrn } from '@/lib/mrn';
+import { healthIdMatches } from '@/components/patient/HealthIdConnect';
 
 interface Props {
   onClose: () => void;
@@ -23,7 +24,8 @@ export function QuickRegisterConsult({ onClose }: Props) {
     ? patients.filter(p =>
         p.name.toLowerCase().includes(search.toLowerCase()) ||
         p.phone?.includes(search) ||
-        p.mrn.toLowerCase().includes(search.toLowerCase())
+        p.mrn.toLowerCase().includes(search.toLowerCase()) ||
+        healthIdMatches(p.healthId, search)
       ).slice(0, 8)
     : [];
 
@@ -100,7 +102,7 @@ export function QuickRegisterConsult({ onClose }: Props) {
                 <input
                   className="input"
                   style={{ paddingLeft: 32 }}
-                  placeholder="Name, phone, or MRN…"
+                  placeholder="Name, phone, MRN or Vyasa ID…"
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   autoFocus

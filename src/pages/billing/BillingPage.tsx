@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils';
 import type { Patient } from '@/types';
 import { showMrn } from '@/lib/mrn';
 import { useBedLabel } from '@/lib/useClinicLocations';
+import { healthIdMatches } from '@/components/patient/HealthIdConnect';
+import { ScanCardButton } from '@/components/patient/ScanHealthCard';
 
 type Tab = 'bills' | 'prices' | 'fees';
 const TABS: [Tab, string][] = [['bills', 'Patient bills'], ['prices', 'Price list'], ['fees', 'Registration fees']];
@@ -73,7 +75,7 @@ export default function BillingPage() {
 
   const ql = q.trim().toLowerCase();
   const matches = useMemo(() => ql.length < 2 ? [] : patients.filter(p =>
-    p.mrn?.toLowerCase().includes(ql) || p.name.toLowerCase().includes(ql) || p.phone?.replace(/\D/g, '').includes(ql.replace(/\D/g, '') || '~'),
+    p.mrn?.toLowerCase().includes(ql) || healthIdMatches(p.healthId, ql) || p.name.toLowerCase().includes(ql) || p.phone?.replace(/\D/g, '').includes(ql.replace(/\D/g, '') || '~'),
   ).slice(0, 8), [patients, ql]);
 
   const shown = bills.filter(b => status === 'all' ? true : status === 'due' ? (b.status === 'open' || b.status === 'partial') : b.status === 'paid');
@@ -138,8 +140,10 @@ export default function BillingPage() {
         <div className="card p-4 space-y-3">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input className="input !pl-9" placeholder="Search by MRN, patient name, phone or bill no." value={q} autoFocus
+            <input className="input !pl-9 !pr-11" placeholder="Search by MRN, Vyasa ID, patient name, phone or bill no." value={q} autoFocus
               onChange={e => { setLoading(true); setQ(e.target.value); }} aria-label="Search patient or bill" />
+            <ScanCardButton label="" className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-teal-600 hover:bg-teal-50"
+              onHealthId={id => { setLoading(true); setQ(id); }} onError={m => showToast(m, 'error')} />
           </div>
           {matches.length > 0 && (
             <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">

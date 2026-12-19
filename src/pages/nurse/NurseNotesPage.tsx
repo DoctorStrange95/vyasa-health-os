@@ -7,6 +7,7 @@ import { api, isApiEnabled } from '@/lib/api';
 import { cn, formatDateTime } from '@/lib/utils';
 import type { NursingNote, Patient } from '@/types';
 import { useBedLabel } from '@/lib/useClinicLocations';
+import { healthIdMatches } from '@/components/patient/HealthIdConnect';
 
 /** One tap adds a common line; the nurse edits or adds to it. */
 const QUICK = [
@@ -30,7 +31,7 @@ export default function NurseNotesPage() {
   const admitted = useMemo(() => patients.filter(isAdmitted)
     .sort((a, b) => Number(b.status === 'Critical') - Number(a.status === 'Critical') || `${a.ward ?? ''}${a.bed ?? ''}`.localeCompare(`${b.ward ?? ''}${b.bed ?? ''}`, undefined, { numeric: true })), [patients]);
   const ql = q.trim().toLowerCase();
-  const shown = ql ? admitted.filter(p => [p.name, p.mrn, p.ward, p.bed].some(x => x?.toLowerCase().includes(ql))) : admitted;
+  const shown = ql ? admitted.filter(p => [p.name, p.mrn, p.ward, p.bed].some(x => x?.toLowerCase().includes(ql)) || healthIdMatches(p.healthId, q)) : admitted;
   const picked = admitted.find(p => p.id === patientId);
   const notes = (nursingNotes[patientId] ?? []).filter(n => n.type === 'note' || !n.type).slice().sort((a, b) => b.time.localeCompare(a.time)).slice(0, 8);
 

@@ -9,7 +9,9 @@ type DetectorCtor = new (o: { formats: string[] }) => Detector;
  * reader where there is one (Chrome, Android) and a bundled one elsewhere
  * (iPhone Safari). A USB/Bluetooth scanner or typing the number also works.
  */
-export function BarcodeScanner({ onCode, onClose, title = 'Scan barcode' }: { onCode: (code: string) => void; onClose: () => void; title?: string }) {
+export function BarcodeScanner({ onCode, onClose, title = 'Scan barcode', placeholder = 'Or type / scan the number', hint = "Hold the barcode inside the box, about a hand's length from the camera." }: {
+  onCode: (code: string) => void; onClose: () => void; title?: string; placeholder?: string; hint?: string;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<'starting' | 'scanning' | 'error'>('starting');
   const [message, setMessage] = useState('');
@@ -87,14 +89,15 @@ export function BarcodeScanner({ onCode, onClose, title = 'Scan barcode' }: { on
           {status === 'starting' && <div className="absolute inset-0 flex items-center justify-center text-white text-sm gap-2"><Loader2 className="w-5 h-5 animate-spin" /> Opening camera…</div>}
           {status === 'error' && <div className="absolute inset-0 flex items-center justify-center text-white text-sm text-center px-6">{message}</div>}
         </div>
-        <form className="p-4 flex gap-2" onSubmit={e => { e.preventDefault(); if (typed.trim()) onCode(typed.trim()); }}>
+        {/* Its own form only: the scanner can open inside another form, which must not submit too. */}
+        <form className="p-4 flex gap-2" onSubmit={e => { e.preventDefault(); e.stopPropagation(); if (typed.trim()) onCode(typed.trim()); }}>
           <div className="relative flex-1">
             <Keyboard className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input className="input !pl-9" inputMode="numeric" placeholder="Or type / scan the number" value={typed} onChange={e => setTyped(e.target.value)} aria-label="Barcode number" />
+            <input className="input !pl-9" inputMode="numeric" placeholder={placeholder} value={typed} onChange={e => setTyped(e.target.value)} aria-label="Barcode number" />
           </div>
           <button type="submit" className="btn-primary" disabled={!typed.trim()}>Use</button>
         </form>
-        <p className="px-4 pb-4 -mt-2 text-xs text-slate-500">Hold the barcode inside the box, about a hand's length from the camera.</p>
+        <p className="px-4 pb-4 -mt-2 text-xs text-slate-500">{hint}</p>
       </div>
     </div>
   );

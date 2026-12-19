@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, UserPlus, FileSpreadsheet, CheckCircle2, IdCard } from 'lucide-react';
 import { ContactButtons } from '@/components/ContactButtons';
@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { localDate } from '@/lib/utils';
 import type { PatientStatus } from '@/types';
 import { showMrn, mrnMatches } from '@/lib/mrn';
-import { HealthIdConnect, healthIdMatches } from '@/components/patient/HealthIdConnect';
+import { HealthIdConnect, healthIdMatches, normHealthId } from '@/components/patient/HealthIdConnect';
 import { canTreat } from '@/lib/ipd';
 import { useBedLabel } from '@/lib/useClinicLocations';
 
@@ -116,11 +116,14 @@ export default function PatientListPage() {
     return '—';
   };
   const [search, setSearch] = useState('');
-  // Opened from a patient's Health ID QR: /app/connect?hid=VY-…
+  // Opened with a Health ID (the card's emergency page, a scan, or the top search): /app/connect?hid=VY-…
   const [params] = useSearchParams();
   const qrId = params.get('hid') ?? '';
   const [byHealthId, setByHealthId] = useState(!!qrId);
   const navigate = useNavigate();
+  // Already a patient here: straight to their record (no need to ask for their mobile number).
+  const known = qrId ? patients.find(p => p.healthId && p.healthId === normHealthId(qrId)) : undefined;
+  useEffect(() => { if (known) navigate(`/app/patients/${known.id}`, { replace: true }); }, [known, navigate]);
   const [filter, setFilter] = useState<Filter>('all');
   const [clinicFilter, setClinicFilter] = useState<string>('all');
 
@@ -192,7 +195,7 @@ export default function PatientListPage() {
         </div>
       </div>
 
-      {byHealthId && (
+      {byHealthId && !known && (
         <HealthIdConnect initialId={qrId} onClose={() => setByHealthId(false)} onDone={p => { setByHealthId(false); navigate(`/app/patients/${p.id}`); }} />
       )}
 

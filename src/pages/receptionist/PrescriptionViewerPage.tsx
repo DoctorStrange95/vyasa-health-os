@@ -7,6 +7,7 @@ import { PrintPreview } from '@/components/PrintPreview';
 import { showMrn } from '@/lib/mrn';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
 import { whatsAppWithLink } from '@/lib/patientLink';
+import { healthIdMatches } from '@/components/patient/HealthIdConnect';
 
 // ─── WhatsApp text formatter ──────────────────────────────────────────────────
 
@@ -278,7 +279,8 @@ export default function PrescriptionViewerPage() {
 
   const filtered = consultedPatients.filter(p =>
     p.name.toLowerCase().includes(search.toLowerCase()) ||
-    p.mrn.toLowerCase().includes(search.toLowerCase())
+    p.mrn.toLowerCase().includes(search.toLowerCase()) ||
+    healthIdMatches(p.healthId, search)
   );
 
   // Get today's appointments for payment marking

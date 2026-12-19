@@ -377,7 +377,7 @@ export default function App() {
             {/* Doctor / shared */}
             <Route path="dashboard" element={<Suspense fallback={<Spinner />}><DoctorOnly><DashboardPage /></DoctorOnly></Suspense>} />
             <Route path="patients" element={<Suspense fallback={<Spinner />}><PatientListPage /></Suspense>} />
-            {/* A patient's Health ID QR (Vyasa app → My family → Show QR) opens here, ready to open their record. */}
+            {/* Opening by Vyasa Health ID (card scan, the card's emergency page, the top search) lands here. */}
             <Route path="connect" element={<Suspense fallback={<Spinner />}><PatientListPage /></Suspense>} />
             <Route path="patients/:id" element={<Suspense fallback={<Spinner />}><PatientDetailPage /></Suspense>} />
             <Route path="queue" element={<Suspense fallback={<Spinner />}><OPDQueuePage /></Suspense>} />

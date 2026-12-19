@@ -591,13 +591,25 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
     referralsApi.forPatient(patient.id).then(list => { if (alive) setRefs(list); }).catch(() => { /* history still shows our own visits */ });
     return () => { alive = false; };
   }, [patient?.id]);
+  // Patients referred TO this doctor: the past visits the referring doctor sent along (with the
+  // patient's agreement) sit in the history too, read-only and marked as theirs.
+  const [referrerVisits, setReferrerVisits] = useState<(VisitRecord & { fromReferral: Referral })[]>([]);
+  useEffect(() => {
+    const sentToMe = refs.filter(r => r.receivingDoctorId === me && r.status === 'accepted' && r.sentAlong?.history);
+    if (!sentToMe.length) { setReferrerVisits([]); return; }
+    let alive = true;
+    Promise.all(sentToMe.map(r => referralsApi.history(r.id).then(list => list.map(v => ({ ...v, fromReferral: r }))).catch(() => [])))
+      .then(all => { if (alive) setReferrerVisits(all.flat()); });
+    return () => { alive = false; };
+  }, [refs, me]);
   const ownIds = new Set(visits.map(v => v.id));
+  const fromReferrer = referrerVisits.filter((v, i, all) => !ownIds.has(v.id) && all.findIndex(x => x.id === v.id) === i);
   const specialistVisits: SpecialistVisit[] = refs
     .filter(r => r.referringDoctorId === me && r.status === 'accepted')
     .flatMap(r => (r.replies?.length ? r.replies : r.reply ? [{ ...r.reply, at: r.repliedAt ?? undefined }] : [])
       .filter(x => !x.visitId || !ownIds.has(x.visitId))
       .map((x, i) => ({ kind: 'specialist' as const, id: `sp-${r.id}-${i}`, date: x.at ?? r.repliedAt ?? r.acceptedAt ?? r.createdAt, diagnosis: x.diagnosis, drugs: x.meds ?? [], referral: r, reply: x })));
-  const sorted: any[] = [...visits, ...specialistVisits].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const sorted: any[] = [...visits, ...specialistVisits, ...fromReferrer].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   const [selected, setSelected] = useState<string>(sorted[0]?.id ?? '');
   const picked = sorted.find(v => v.id === selected) ?? sorted[0];
   const visit = picked?.kind === 'specialist' ? undefined : picked;
@@ -655,10 +667,11 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
                   'flex-shrink-0 rounded-2xl px-4 py-2.5 transition-all border text-left min-w-[130px] cursor-pointer',
                   isSelected
                     ? 'bg-teal-500 border-teal-500 shadow-md shadow-teal-100'
-                    : v.kind === 'specialist' ? 'bg-indigo-50 border-indigo-200 hover:border-indigo-300' : 'bg-white border-slate-200 hover:border-teal-300'
+                    : v.kind === 'specialist' || v.fromReferral ? 'bg-indigo-50 border-indigo-200 hover:border-indigo-300' : 'bg-white border-slate-200 hover:border-teal-300'
                 )}>
                 <div className={cn('text-xs font-bold', isSelected ? 'text-white' : 'text-slate-800')}>{vDate(v)}</div>
                 {v.kind === 'specialist' && <div className={cn('text-[10px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.referral.receivingDoctorName)}</div>}
+                {v.fromReferral && <div className={cn('text-[10px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.doctorName)} · before referral</div>}
                 <div className={cn('text-[10px] mt-0.5 truncate', isSelected ? 'text-teal-100' : 'text-slate-400')}>
                   {v.diagnosis || v.chiefComplaint || 'Consultation'}
                 </div>
@@ -691,10 +704,11 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
               className={cn('w-full text-left rounded-xl px-3 py-2.5 transition-all border cursor-pointer',
                 isSelected
                   ? 'bg-teal-500 text-white border-teal-500 shadow-sm shadow-teal-100'
-                  : v.kind === 'specialist' ? 'bg-indigo-50 border-indigo-200 hover:border-indigo-300' : 'bg-white border-slate-200 hover:border-teal-300 hover:bg-teal-50'
+                  : v.kind === 'specialist' || v.fromReferral ? 'bg-indigo-50 border-indigo-200 hover:border-indigo-300' : 'bg-white border-slate-200 hover:border-teal-300 hover:bg-teal-50'
               )}>
               <div className={cn('text-xs font-bold', isSelected ? 'text-white' : 'text-slate-800')}>{vDate(v)}</div>
               {v.kind === 'specialist' && <div className={cn('text-[11px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.referral.receivingDoctorName)} · via referral</div>}
+              {v.fromReferral && <div className={cn('text-[11px] font-bold truncate', isSelected ? 'text-white' : 'text-indigo-700')}>Dr. {bareDoctorName(v.doctorName)} · before referral</div>}
               <div className={cn('text-[11px] mt-0.5 truncate', isSelected ? 'text-teal-100' : 'text-slate-400')}>
                 {v.diagnosis || v.chiefComplaint || 'Consultation'}
               </div>
@@ -720,15 +734,17 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
         <div className="flex-1 min-w-0 rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
 
           {/* Header */}
-          <div className="bg-gradient-to-br from-[#0a7b6e] to-[#0d9488] px-5 py-4 text-white">
+          <div className={cn('px-5 py-4 text-white', visit.fromReferral ? 'bg-gradient-to-br from-indigo-600 to-indigo-500' : 'bg-gradient-to-br from-[#0a7b6e] to-[#0d9488]')}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-teal-200/80 mb-1">Consultation Sheet</div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-teal-200/80 mb-1">
+                  {visit.fromReferral ? `Sent with the referral by Dr. ${bareDoctorName(visit.fromReferral.referringDoctorName)}` : 'Consultation Sheet'}
+                </div>
                 <div className="text-base font-bold leading-tight">{vDate(visit)}</div>
                 <div className="text-xs text-teal-200 mt-0.5">{vTime(visit)} &nbsp;·&nbsp; {/^dr\.?\s/i.test(visit.doctorName ?? '') ? visit.doctorName : `Dr. ${visit.doctorName}`}</div>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
-                {visit.drugs?.length > 0 && (
+                {visit.drugs?.length > 0 && !visit.fromReferral && (
                   <button onClick={() => setShowPrint(true)}
                     className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 border border-white/20 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer">
                     <Printer className="w-3.5 h-3.5" /> Print Rx
@@ -739,7 +755,9 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
                 )}
               </div>
             </div>
-            <div className="mt-3"><VisitEditBar visit={visit} /></div>
+            {visit.fromReferral
+              ? <div className="mt-2 text-[11px] text-indigo-100">Their record, read-only · written before they referred the patient to you</div>
+              : <div className="mt-3"><VisitEditBar visit={visit} /></div>}
           </div>
 
           <div className="p-4 space-y-4 bg-white">
@@ -935,7 +953,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
               </div>
             )}
 
-            <VisitAddenda visit={visit} />
+            <VisitAddenda visit={visit} readOnly={!!visit.fromReferral} />
           </div>
         </div>
       )}
@@ -952,7 +970,7 @@ function VisitsTab({ visits, duplicates, patient }: { visits: any[]; duplicates:
           </div>
           <div className="p-4 space-y-2">
             <ReplyView referral={{ ...specialist.referral, repliedAt: specialist.date }} reply={specialist.reply} />
-            <p className="text-[11px] text-slate-500">Written by Dr. {bareDoctorName(specialist.referral.receivingDoctorName)} on their own record and sent back to you through the referral.</p>
+            <p className="text-[11px] text-slate-500">Written by Dr. {bareDoctorName(specialist.referral.receivingDoctorName)} on their own record and sent back to you through the referral. If they change it, you see the change here.</p>
           </div>
         </div>
       )}

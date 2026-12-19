@@ -4,6 +4,7 @@ import { Modal } from '@/components/ui/Modal';
 import { api, ApiError } from '@/lib/api';
 import { useAppStore } from '@/store/useAppStore';
 import { showMrn } from '@/lib/mrn';
+import { ScanCardButton } from '@/components/patient/ScanHealthCard';
 import type { Patient } from '@/types';
 
 /** "vy 1234 5678", "VY12345678" → "VY-1234-5678"; '' when it isn't one. */
@@ -63,12 +64,15 @@ export function HealthIdConnect({ patient, initialId = '', onClose, onDone }: {
         <p className="text-sm text-slate-600">
           {patient
             ? <>Connect <b>{patient.name}</b> ({showMrn(patient.mrn)}) to their Vyasa app. Their prescriptions here then show in the app, and they can send you their reports.</>
-            : <>For a patient who has the Vyasa app. Their Health ID is on the first screen of their app. Their record opens here — or is made from their profile — and stays connected to the app.</>}
+            : <>For a patient who has the Vyasa app. Their Health ID is on their Vyasa health card and the first screen of their app — or scan the card. Their record opens here — or is made from their profile — and stays connected to the app.</>}
         </p>
         <div>
           <label className="label" htmlFor="hid">Vyasa Health ID</label>
-          <input id="hid" className="input font-mono tracking-wide" placeholder="VY-1234-5678" autoComplete="off" autoCapitalize="characters"
-            value={hid} onChange={e => setHid(e.target.value)} autoFocus={!initialId} />
+          <div className="flex gap-2">
+            <input id="hid" className="input font-mono tracking-wide flex-1 min-w-0" placeholder="VY-1234-5678" autoComplete="off" autoCapitalize="characters"
+              value={hid} onChange={e => setHid(e.target.value)} autoFocus={!initialId} />
+            <ScanCardButton className="btn-secondary flex-none" onHealthId={id => { setHid(id); setError(''); document.getElementById('hid-phone')?.focus(); }} onError={setError} />
+          </div>
         </div>
         <div>
           <label className="label" htmlFor="hid-phone">Patient's mobile number</label>

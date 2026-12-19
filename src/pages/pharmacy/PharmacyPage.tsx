@@ -6,6 +6,8 @@ import { cn, formatDateTime } from '@/lib/utils';
 import { showMrn } from '@/lib/mrn';
 import { ClinicShopOrders } from '@/components/partners/ClinicShopOrders';
 import { WardSupplyQueue } from '@/components/ipd/WardSupplies';
+import { healthIdMatches } from '@/components/patient/HealthIdConnect';
+import { ScanCardButton } from '@/components/patient/ScanHealthCard';
 
 type Rx = { id: string; drug: string; dose?: string; route?: string; frequency?: string; duration?: string; instructions?: string; prescribedBy?: string; time: string; status: string };
 
@@ -14,7 +16,7 @@ type Rx = { id: string; drug: string; dose?: string; route?: string; frequency?:
  * patient with their medicines — find a patient by name, MRN, phone or medicine.
  */
 export default function PharmacyPage() {
-  const { patients, prescriptions } = useAppStore();
+  const { patients, prescriptions, showToast } = useAppStore();
   const [q, setQ] = useState('');
   const [when, setWhen] = useState<'today' | 'week' | 'all'>('today');
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -31,7 +33,7 @@ export default function PharmacyPage() {
       return { p, meds, latest: meds[0]?.time ?? '' };
     })
       .filter(r => r.meds.length > 0)
-      .filter(r => !t || [r.p.name, r.p.mrn, r.p.phone, ...r.meds.map(m => m.drug)].some(x => String(x ?? '').toLowerCase().includes(t)))
+      .filter(r => !t || [r.p.name, r.p.mrn, r.p.phone, ...r.meds.map(m => m.drug)].some(x => String(x ?? '').toLowerCase().includes(t)) || healthIdMatches(r.p.healthId, t))
       .sort((a, b) => b.latest.localeCompare(a.latest));
   }, [patients, prescriptions, q, when, now]);
   const total = rows.reduce((n, r) => n + r.meds.length, 0);
@@ -55,7 +57,9 @@ export default function PharmacyPage() {
       <div className="rounded-2xl bg-white border border-slate-200 p-3 flex flex-wrap items-center gap-2">
         <label className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input className="input !pl-9 !py-2 text-sm" placeholder="Patient name, MRN, phone or medicine" value={q} onChange={e => setQ(e.target.value)} />
+          <input className="input !pl-9 !pr-10 !py-2 text-sm" placeholder="Patient name, MRN, Vyasa ID, phone or medicine" value={q} onChange={e => setQ(e.target.value)} />
+          <ScanCardButton label="" className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-teal-600 hover:bg-teal-50"
+            onHealthId={setQ} onError={m => showToast(m, 'error')} />
         </label>
         <div className="flex rounded-xl bg-slate-100 p-1">
           {([['today', 'Today'], ['week', '7 days'], ['all', 'All']] as const).map(([k, l]) => (

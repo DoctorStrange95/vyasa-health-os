@@ -10,7 +10,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useSyncNow } from '@/lib/useSyncNow';
 import { showMrn, mrnMatches } from '@/lib/mrn';
-import { healthIdMatches } from '@/components/patient/HealthIdConnect';
+import { healthIdMatches, normHealthId } from '@/components/patient/HealthIdConnect';
+import { ScanCardButton } from '@/components/patient/ScanHealthCard';
 
 interface BookingRequest {
   id: number;
@@ -64,6 +65,12 @@ export function Topbar({ title, subtitle }: TopbarProps) {
         (search.replace(/\D/g, '').length >= 4 && (p.phone ?? '').replace(/\D/g, '').includes(search.replace(/\D/g, '')))
       ).slice(0, 7)
     : [];
+
+  // A Health ID typed or scanned that is not on this clinic's list yet: staff who register patients
+  // can open the record from the patient's Vyasa profile (asks the patient's mobile number).
+  const searchedId = normHealthId(search);
+  const canConnect = ['doctor', 'clinic_admin', 'clinic_manager', 'receptionist', 'admin', 'nurse'].includes(user?.role ?? '');
+  const [scanNote, setScanNote] = useState('');
 
   function selectPatient(id: string) {
     navigate(`/app/patients/${id}`);
@@ -231,7 +238,7 @@ export function Topbar({ title, subtitle }: TopbarProps) {
               ref={searchInputRef}
               type="text"
               value={search}
-              onChange={e => { setSearch(e.target.value); setSearchOpen(true); }}
+              onChange={e => { setSearch(e.target.value); setSearchOpen(true); setScanNote(''); }}
               onFocus={() => setSearchOpen(true)}
               onKeyDown={e => {
                 if (e.key === 'Escape') { setSearch(''); setSearchOpen(false); }
@@ -241,6 +248,14 @@ export function Topbar({ title, subtitle }: TopbarProps) {
               aria-label="Search patients, appointments, and prescriptions"
               className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500 transition"
             />
+            {!search && (
+              <ScanCardButton label="" className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-teal-600 hover:bg-teal-50 cursor-pointer"
+                onHealthId={id => { setScanNote(''); setSearch(id); setSearchOpen(true); }}
+                onError={m => { setScanNote(m); setSearchOpen(true); }} />
+            )}
+            {searchOpen && !search && scanNote && (
+              <div className="absolute left-0 top-full mt-1.5 w-72 bg-white rounded-xl shadow-xl border border-slate-200 z-[9999] px-4 py-3 text-sm text-red-600">{scanNote}</div>
+            )}
             {search && (
               <button
                 onClick={() => { setSearch(''); setSearchOpen(false); searchInputRef.current?.focus(); }}
@@ -254,7 +269,15 @@ export function Topbar({ title, subtitle }: TopbarProps) {
             {searchOpen && search.trim().length > 0 && (
               <div className="absolute left-0 top-full mt-1.5 w-72 bg-white rounded-xl shadow-xl border border-slate-200 z-[9999] overflow-hidden">
                 {searchResults.length === 0 ? (
-                  <div className="px-4 py-3 text-sm text-slate-400">No patients found</div>
+                  <div className="px-4 py-3 text-sm text-slate-400">
+                    No patients found
+                    {searchedId && canConnect && (
+                      <button type="button" className="mt-2 w-full btn-primary btn-sm"
+                        onClick={() => { navigate(`/app/connect?hid=${encodeURIComponent(searchedId)}`); setSearch(''); setSearchOpen(false); }}>
+                        Open with Vyasa ID {searchedId}
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   searchResults.map(p => (
                     <button

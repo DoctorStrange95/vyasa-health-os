@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { StatusBadge } from '@/components/ui/Badge';
 import type { Patient } from '@/types';
 import { tempMrn, showMrn } from '@/lib/mrn';
+import { healthIdMatches } from '@/components/patient/HealthIdConnect';
 
 export function QuickRxModal() {
   const { patients, upsertPatient, showToast, closeQuickRxModal } = useAppStore();
@@ -33,6 +34,7 @@ export function QuickRxModal() {
     const localHits = patients.filter(p =>
       p.name.toLowerCase().includes(q.toLowerCase()) ||
       (p.mrn ?? '').toLowerCase().includes(q.toLowerCase()) ||
+      healthIdMatches(p.healthId, q) ||
       (p.phone ?? '').includes(q)
     );
     if (localHits.length > 0) { setBackendResults([]); return; }
@@ -47,6 +49,7 @@ export function QuickRxModal() {
       const hits = data.filter((p: Patient) =>
         p.name.toLowerCase().includes(q.toLowerCase()) ||
         (p.mrn ?? '').toLowerCase().includes(q.toLowerCase()) ||
+        healthIdMatches(p.healthId, q) ||
         (p.phone ?? '').includes(q)
       );
       setBackendResults(hits.slice(0, 6));
@@ -61,6 +64,7 @@ export function QuickRxModal() {
         ...patients.filter(p =>
           p.name.toLowerCase().includes(query.toLowerCase()) ||
           (p.mrn ?? '').toLowerCase().includes(query.toLowerCase()) ||
+          healthIdMatches(p.healthId, query) ||
           (p.phone ?? '').includes(query)
         ),
         ...backendResults.filter(b => !patients.some(p => p.id === b.id)),
@@ -143,7 +147,7 @@ export function QuickRxModal() {
                 autoFocus
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                placeholder="Search by name, MRN or phone…"
+                placeholder="Search by name, MRN, Vyasa ID or phone…"
                 className="input pl-9 w-full"
               />
               {searching && (

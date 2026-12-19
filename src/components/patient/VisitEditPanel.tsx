@@ -140,13 +140,13 @@ function VersionHistory({ visit, onClose }: { visit: VisitRecord; onClose: () =>
 }
 
 /** Dated notes added after the consultation, by the author or a colleague. */
-export function VisitAddenda({ visit }: { visit: VisitRecord }) {
+export function VisitAddenda({ visit, readOnly = false }: { visit: VisitRecord; readOnly?: boolean }) {
   const { user } = useAuthStore();
   const { addVisitAddendum } = useAppStore();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const list = visit.addenda ?? [];
-  const canAdd = !!user && user.role !== 'nurse';
+  const canAdd = !readOnly && !!user && user.role !== 'nurse';
   if (!list.length && !canAdd) return null;
 
   return (
