@@ -29,7 +29,7 @@ import { RxSection, type RxRow, type RxForm } from '@/components/prescription/Rx
 import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
 import { RxStartFrom, RxAlsoTaking, RxPicker, fromRunning, type PickedDrug } from '@/components/prescription/OpdMedicines';
 import { AtAGlance } from '@/components/consult/AtAGlance';
-import { drugKey, drugWithDose, medLabel, rxFromRow, takingNow, type RoundAct } from '@/lib/rxCourse';
+import { drugKey, drugWithDose, medLabel, notedElsewhere, rxFromRow, takingNow, type RoundAct } from '@/lib/rxCourse';
 import { RoundMedicines, roundOrders, roundChangeLines } from '@/components/ipd/RoundMedicines';
 
 // Ward round one-tap shortcuts: they write the same text a doctor would type.
@@ -598,6 +598,12 @@ export default function ConsultPage() {
     const isIPDPatient = p?.status === 'IPD' || p?.status === 'Critical';
     if (!todayVisit) {
       setEditVisitId(null);
+      // Medicines from elsewhere noted at the last consultation carry on into this one's box
+      // (the doctor clears what has stopped); otherwise they would drop out of the record.
+      if (!isIPDPatient) {
+        const noted = notedElsewhere(list, useAppStore.getState().prescriptions[patientId ?? ''] ?? []);
+        if (noted) setDraft(d => (d.currentMeds.trim() ? d : { ...d, currentMeds: noted.meds.join(', ') }));
+      }
       // A ward round carries on from the last one: the diagnosis, the differentials still
       // being considered and the standing orders for the nurses, until the doctor changes them.
       const last = isIPDPatient ? [...list].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] : undefined;
@@ -687,7 +693,7 @@ export default function ConsultPage() {
     if (todayVisit.procedures?.length) setProcedures(todayVisit.procedures);
     // Photos and reports already attached: saving again must keep them.
     setAttachments(todayVisit.attachments ?? []);
-  }, [patientId, editParam, patientVisitCount]);
+  }, [patientId, editParam, patientVisitCount, prevRx.length]);
 
   const set = useCallback(<K extends keyof ConsultDraft>(key: K, val: ConsultDraft[K]) => {
     typedRef.current = true;
@@ -1172,6 +1178,8 @@ export default function ConsultPage() {
     .filter(v => v.id !== thisVisitId)
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   const running = takingNow(prevRx, thisVisitId);
+  // From elsewhere, as the last consultation noted it (the box below starts from it).
+  const notedBefore = isIPD ? null : notedElsewhere(earlierVisits, prevRx);
   // "At a glance" also reads what was shared through referrals, each item marked with whose it is.
   const shared = glanceShared(care, referredHere, patientId ?? '');
   const glanceEarlier = [...earlierVisits, ...shared.visits].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
@@ -1471,7 +1479,7 @@ export default function ConsultPage() {
        <div className="lg:flex lg:items-start lg:gap-4">
         {/* The patient's background, read first: beside today's note on a computer, folded above it on a phone */}
         <aside className="mb-3 lg:mb-0 lg:w-72 lg:flex-shrink-0 lg:sticky lg:top-0 lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">
-          <AtAGlance patient={patient} earlier={glanceEarlier} running={isIPD ? roundRx : running} vitals={vitals[patient.id] ?? []}
+          <AtAGlance patient={patient} earlier={glanceEarlier} running={isIPD ? roundRx : running} elsewhere={notedBefore} vitals={vitals[patient.id] ?? []}
             labs={labOrders[patient.id] ?? []} replies={repliesHere} allergyNote={draft.allergiesNote} shared={shared}
             onGo={w => {
               if (w === 'files') setShowFiles(true);
@@ -1955,7 +1963,8 @@ export default function ConsultPage() {
               <RxAlsoTaking running={running} inRx={inRx} stopped={stopRx}
                 onStop={(id, stop) => { typedRef.current = true; setStopRx(x => { const n = new Set(x); if (stop) n.add(id); else n.delete(id); return n; }); }}
                 onAddToRx={r => bringIn([fromRunning(r, earlierVisits)])}
-                outside={draft.currentMeds} onOutside={v => set('currentMeds', v)} />
+                outside={draft.currentMeds} onOutside={v => set('currentMeds', v)}
+                notedOn={!editVisitId && notedBefore ? notedBefore.date : undefined} />
             )}
           </div>
         </Section>

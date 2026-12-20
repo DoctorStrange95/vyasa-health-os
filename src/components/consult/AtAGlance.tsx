@@ -21,11 +21,13 @@ const noAllergy = (s: string) => /^(none|nil|nkda|no known)/i.test(s.trim());
  * and what the other doctor of a referral shared (their medicines, readings and results), marked as theirs.
  * Nothing here is edited; each line leads to where it is.
  */
-export function AtAGlance({ patient, earlier, running, vitals, labs, replies, allergyNote, shared, onGo, children }: {
+export function AtAGlance({ patient, earlier, running, elsewhere, vitals, labs, replies, allergyNote, shared, onGo, children }: {
   patient: Patient;
   /** Earlier consultations, newest first (not the one being written). */
   earlier: VisitRecord[];
   running: Medication[];
+  /** Medicines from elsewhere, as the last consultation noted them. */
+  elsewhere?: { meds: string[]; date: string } | null;
   vitals: Vitals[];
   labs: LabOrder[];
   replies: Referral[];
@@ -64,7 +66,8 @@ export function AtAGlance({ patient, earlier, running, vitals, labs, replies, al
   const theirRx = (shared?.rx ?? []).filter(m => !ownDrugs.has(drugKey(m.drug)));
   const theirLast = [...(shared?.vitals ?? [])].sort((a, b) => b.v.time.localeCompare(a.v.time))[0];
   const theirVitals = theirLast && (!clinic || theirLast.v.time > clinic.time) ? theirLast : undefined;
-  const taking = running.length + theirRx.length;
+  const outside = (elsewhere?.meds ?? []).filter(m => !ownDrugs.has(drugKey(m)) && !theirRx.some(t => drugKey(t.drug) === drugKey(m)));
+  const taking = running.length + theirRx.length + outside.length;
   const homeBp = home.filter(r => r.kind === 'bp').sort((a, b) => b.takenAt.localeCompare(a.takenAt))[0];
   const homeSugar = home.filter(r => r.kind === 'sugar').sort((a, b) => b.takenAt.localeCompare(a.takenAt))[0];
   const results = [
@@ -132,6 +135,12 @@ export function AtAGlance({ patient, earlier, running, vitals, labs, replies, al
               {m.text}{m.held ? ' · held' : ''} <span className="text-indigo-600">· {m.by}</span>
             </div>
           ))}
+          {outside.length > 0 && (
+            <div className="mt-1">
+              <div className="text-[10px] text-slate-400">From elsewhere · noted {day(elsewhere!.date)}</div>
+              {outside.map(m => <div key={m} className="text-xs truncate text-slate-700">{m}</div>)}
+            </div>
+          )}
         </div>
 
         {(clinic || theirVitals || homeBp || homeSugar) && (

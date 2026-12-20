@@ -1,6 +1,7 @@
 // Patient billing: types, server calls and suggested charges built from the
 // patient's record (appointments, bed stay, tests, medicines, procedures).
 import { api } from '@/lib/api';
+import { formAndDrug } from '@/lib/rxCourse';
 import type { AppointmentEntry, Clinic, LabOrder, MAREntry, Patient, VisitRecord } from '@/types';
 
 export type ChargeCategory = 'consultation' | 'bed' | 'investigation' | 'medicine' | 'consumable' | 'procedure' | 'service' | 'other';
@@ -183,7 +184,7 @@ export function suggestCharges(args: {
     const lastRx = [...visits].filter(x => x.patientId === patient.id && x.drugs?.some(d => d.drug?.trim()))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
     lastRx?.drugs.filter(d => d.drug?.trim()).forEach((d, i) => {
-      const name = [d.form, d.drug, d.strength].filter(Boolean).join(' ');
+      const name = [formAndDrug(d.form, d.drug), d.strength].filter(Boolean).join(' ');
       add({ key: `rx:${lastRx.id}:${i}`, why: `Prescribed ${new Date(lastRx.date).toLocaleDateString('en-IN')}`,
         item: item('medicine', name, 1, lastRx.date?.slice(0, 10), `rx:${lastRx.id}:${i}`, d.drug) });
     });

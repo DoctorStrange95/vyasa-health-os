@@ -3,6 +3,7 @@ import { api } from '@/lib/api';
 import type { Role } from '@/types';
 import type { OrgInfo } from '@/store/usePadStore';
 import { clearRef, pendingRef, pendingRefSource } from './invites';
+import { formAndDrug } from './rxCourse';
 
 export const PORTAL_ROLES: Role[] = ['patient', 'pharmacy', 'lab'];
 export const isPortalRole = (r?: string | null) => !!r && (PORTAL_ROLES as string[]).includes(r);
@@ -375,7 +376,7 @@ export function quoteCoverage(o: PartnerOrder): { have: number; of: number; miss
 }
 /** One line per medicine, as a pharmacist reads it. */
 export const medicineLine = (i: OrderItem) =>
-  [i.form, i.drug, i.strength, i.dose, i.route, i.frequency, i.duration && `× ${i.duration}`].filter(Boolean).join(' ');
+  [formAndDrug(i.form, i.drug), i.strength, i.dose, i.route, i.frequency, i.duration && `× ${i.duration}`].filter(Boolean).join(' ');
 
 /** Let the "My orders" card know an order was placed or changed elsewhere on the page. */
 export const ORDERS_CHANGED = 'vyasa:orders-changed';

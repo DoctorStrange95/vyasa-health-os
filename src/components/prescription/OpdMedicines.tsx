@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { History, Pill, Plus, Repeat, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { drugKey, medLabel } from '@/lib/rxCourse';
+import { drugKey, formAndDrug, medLabel } from '@/lib/rxCourse';
 import type { Medication, VisitRecord } from '@/types';
 
 /** A medicine brought into today's prescription (the page turns it into a row). */
@@ -90,7 +90,7 @@ export function RxPicker({ visits, onClose, onUse, startAt }: { visits: VisitRec
             {drugs.map((d, i) => (
               <label key={i} className="flex items-start gap-2 py-1.5 border-b border-slate-50 text-sm cursor-pointer">
                 <input type="checkbox" className="mt-0.5" checked={ticked.has(i)} onChange={() => setTicked(t => { const n = new Set(t); if (n.has(i)) n.delete(i); else n.add(i); return n; })} />
-                <span><span className="font-semibold">{d.form ? `${d.form}. ` : ''}{d.drug}</span> <span className="text-slate-500">{[d.dose || d.strength, d.frequency, d.duration].filter(Boolean).join(' · ')}</span></span>
+                <span><span className="font-semibold">{formAndDrug(d.form, d.drug)}</span> <span className="text-slate-500">{[d.dose || d.strength, d.frequency, d.duration].filter(Boolean).join(' · ')}</span></span>
               </label>
             ))}
             <button type="button" className="btn-primary w-full mt-4" disabled={!ticked.size} onClick={() => onUse(drugs.filter((_, i) => ticked.has(i)))}>
@@ -108,7 +108,7 @@ export function RxPicker({ visits, onClose, onUse, startAt }: { visits: VisitRec
  * keeps running (printed under "Ongoing Medication") unless the doctor taps
  * Stop. Below, medicines from elsewhere (other doctors, bought by themselves).
  */
-export function RxAlsoTaking({ running, inRx, stopped, onStop, onAddToRx, outside, onOutside }: {
+export function RxAlsoTaking({ running, inRx, stopped, onStop, onAddToRx, outside, onOutside, notedOn }: {
   running: Medication[];
   inRx: Set<string>;
   stopped: Set<string>;
@@ -116,6 +116,8 @@ export function RxAlsoTaking({ running, inRx, stopped, onStop, onAddToRx, outsid
   onAddToRx: (r: Medication) => void;
   outside: string;
   onOutside: (v: string) => void;
+  /** When the box was filled from the last consultation's note: that consultation's date. */
+  notedOn?: string;
 }) {
   const rest = running.filter(r => !inRx.has(drugKey(r.drug)));
   return (
@@ -150,6 +152,9 @@ export function RxAlsoTaking({ running, inRx, stopped, onStop, onAddToRx, outsid
             className="text-[10px] font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded px-1.5 py-1">None</button>
         )}
       </div>
+      {notedOn && outside.trim() && !/^none$/i.test(outside.trim()) && (
+        <div className="text-[11px] text-slate-500">From elsewhere, as noted on {short(notedOn)} — remove any the patient has stopped.</div>
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { api, isApiEnabled } from '@/lib/api';
 import { cn, formatDateTime } from '@/lib/utils';
 import { editTimeLeft, formatTimeLeft, isAuthor } from '@/lib/visitEdit';
 import type { VisitRecord } from '@/types';
+import { formAndDrug } from '@/lib/rxCourse';
 
 type Version = { savedAt?: string; savedBy?: string; data: Partial<VisitRecord> };
 
@@ -79,7 +80,7 @@ const FIELDS: [keyof VisitRecord, string][] = [
 function show(field: keyof VisitRecord, v: Partial<VisitRecord>): string {
   if (field === 'drugs') {
     return (v.drugs ?? []).filter(d => d.drug?.trim())
-      .map(d => [d.form, d.drug, d.strength, d.frequency, d.duration].filter(Boolean).join(' ')).join('\n') || '—';
+      .map(d => [formAndDrug(d.form, d.drug), d.strength, d.frequency, d.duration].filter(Boolean).join(' ')).join('\n') || '—';
   }
   const x = v[field];
   return typeof x === 'string' && x.trim() ? x : '—';

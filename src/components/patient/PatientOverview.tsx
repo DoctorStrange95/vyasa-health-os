@@ -10,7 +10,7 @@ import { PatientFilesCard } from './PatientFilesCard';
 import { cn, formatDate } from '@/lib/utils';
 import { isAbnormal, isResulted, resultValues, supersededOrders } from '@/lib/labs';
 import type { AppointmentEntry, LabOrder, Medication, Patient, VisitRecord } from '@/types';
-import { drugKey } from '@/lib/rxCourse';
+import { drugKey, formAndDrug } from '@/lib/rxCourse';
 
 type TabId = 'history' | 'vitals' | 'prescriptions' | 'labs' | 'appointments';
 
@@ -33,6 +33,8 @@ interface Props {
   onSchedule: () => void;
   /** The medicine chart: what is really running, stopped, held or finished (the visit only says what was written). */
   rx?: Medication[];
+  /** Medicines from elsewhere, as the last consultation noted them (not on the chart). */
+  elsewhere?: { meds: string[]; date: string; by: string } | null;
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -114,7 +116,7 @@ function Card({ title, icon: Icon, action, children, className }: {
 const linkBtn = 'inline-flex items-center gap-0.5 text-xs font-semibold text-teal-700 hover:text-teal-800 min-h-[32px]';
 
 // ── component ────────────────────────────────────────────────────────────────
-export function PatientOverview({ patient, visits, vitals, labs, appointments, canConsult, onOpenTab, onSchedule, rx = [] }: Props) {
+export function PatientOverview({ patient, visits, vitals, labs, appointments, canConsult, onOpenTab, onSchedule, rx = [], elsewhere }: Props) {
   const { staff, assignNurse, showToast } = useAppStore();
   const [nurseOpen, setNurseOpen] = useState(false);
   const nurses = staff.filter(s => s.role === 'nurse' && s.status === 'active');
@@ -279,7 +281,7 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
                       {meds.map((d, i) => (
                         <li key={i} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3 py-2">
                           <span className="text-sm font-semibold text-slate-800">
-                            {d.form ? `${d.form} ` : ''}{d.drug}{d.strength ? ` ${d.strength}` : ''}
+                            {formAndDrug(d.form, d.drug)}{d.strength ? ` ${d.strength}` : ''}
                           </span>
                           <span className="flex items-center gap-2 text-xs text-slate-500">
                             {[d.dose, d.frequency, d.duration].filter(Boolean).join(' · ')}
@@ -292,6 +294,17 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
                         </li>
                       ))}
                     </ul>
+                  </div>
+                )}
+                {elsewhere && elsewhere.meds.length > 0 && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Also taking, from elsewhere · noted {safeDate(elsewhere.date)}</span>
+                      {meds.length === 0 && <button type="button" className={linkBtn} onClick={() => onOpenTab('prescriptions')}>All Rx <ChevronRight className="w-3.5 h-3.5" /></button>}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {elsewhere.meds.map(m => <span key={m} className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-medium text-slate-800">{m}</span>)}
+                    </div>
                   </div>
                 )}
                 {last.advice?.trim() && (

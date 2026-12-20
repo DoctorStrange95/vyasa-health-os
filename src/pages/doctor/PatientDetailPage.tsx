@@ -30,7 +30,7 @@ import { useBedLabel } from '@/lib/useClinicLocations';
 import { WardSuppliesCard } from '@/components/ipd/WardSupplies';
 import { canTreat } from '@/lib/ipd';
 import { MedicationChart } from '@/components/ipd/MedicationChart';
-import { rxFromRow } from '@/lib/rxCourse';
+import { formAndDrug, notedElsewhere, rxFromRow } from '@/lib/rxCourse';
 import { LabChart } from '@/components/ipd/LabChart';
 import { PatientContactLine } from '@/components/patient/PatientProfileEditor';
 import { HomeReadingsCard } from '@/components/readings/HomeReadingsCard';
@@ -208,6 +208,8 @@ export default function PatientDetailPage() {
   const ptLabs = [...rawLabs, ...visitLabs]
     .sort((a: any, b: any) => new Date(b.orderedAt).getTime() - new Date(a.orderedAt).getTime());
   // With the other doctor's (referral) items, for the overview and the vitals list.
+  // Medicines from elsewhere noted at this clinic's last consultation (not on the chart).
+  const noted = notedElsewhere(ptVisits, prescriptions[id!] ?? []);
   const allVisits = [...ptVisits, ...care.visits.filter(v => !ptVisits.some(o => o.id === v.id))];
   const allVitals = [...ptVitals, ...care.vitals].sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
   const ptNotes = nursingNotes[id!] || [];
@@ -411,6 +413,7 @@ export default function PatientDetailPage() {
         <PatientOverview
           patient={patient}
           rx={[...(prescriptions[id!] ?? []), ...care.rx]}
+          elsewhere={noted}
           visits={allVisits}
           vitals={allVitals}
           labs={[...(ptLabs as LabOrder[]), ...care.labs]}
@@ -423,13 +426,13 @@ export default function PatientDetailPage() {
       {shownTab === 'docs' && <PatientDocsTab patient={patient} canBill={!isNurse} openBill={billNow} />}
       {shownTab === 'history' && <VisitsTab visits={visits[id!] ?? []} duplicates={voidedVisits[id!] ?? []} patient={patient} care={care} />}
       {shownTab === 'vitals' && <VitalsTab vitals={allVitals} patientId={id!} onAdd={addVitals} showToast={showToast} admitted={isIPD} />}
-      {shownTab === 'prescriptions' && <div className="card p-4 space-y-4"><MedicationChart patientId={id!} />
+      {shownTab === 'prescriptions' && <div className="card p-4 space-y-4"><MedicationChart patientId={id!} elsewhere={noted} />
         {consultRx.length > 0 && (
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">Prescribed in consultations</h3>
             <ul className="divide-y divide-slate-100 text-sm">
               {consultRx.map((d: any) => (
-                <li key={d.id} className="py-1.5 flex flex-wrap gap-x-2"><b className="text-slate-800">{d.form ? `${d.form}. ` : ''}{d.drug}</b><span className="text-slate-600">{[d.dose, d.route, d.frequency, d.duration].filter(Boolean).join(' · ')}</span><span className="text-xs text-slate-400 ml-auto">{new Date(d.time).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} · {d.prescribedBy}</span></li>
+                <li key={d.id} className="py-1.5 flex flex-wrap gap-x-2"><b className="text-slate-800">{formAndDrug(d.form, d.drug)}</b><span className="text-slate-600">{[d.dose, d.route, d.frequency, d.duration].filter(Boolean).join(' · ')}</span><span className="text-xs text-slate-400 ml-auto">{new Date(d.time).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} · {d.prescribedBy}</span></li>
               ))}
             </ul>
           </div>
@@ -841,7 +844,7 @@ function VisitsTab({ visits, duplicates, patient, care }: { visits: any[]; dupli
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="font-semibold text-slate-900 text-sm leading-snug">
-                          {d.form === '' ? '' : d.form && d.form !== 'Tab' ? `${d.form}. ` : 'Tab. '}{d.drug}
+                          {formAndDrug(d.form ?? 'Tab', d.drug)}
                           {d.dose && <span className="font-normal text-slate-600"> · {d.dose}</span>}
                           {(d as any).strength && <span className="text-xs text-slate-400"> ({(d as any).strength})</span>}
                         </div>

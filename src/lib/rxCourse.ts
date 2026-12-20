@@ -20,11 +20,52 @@ export interface RoundMedicines {
   orders: string; ordersChanged: boolean;
 }
 
+// A medicine form written at the start of its name: "Tab. ", "Inj ", "Syrup ".
+const FORM_WORD = /^\s*(tab|tabs|tablet|cap|caps|capsule|syr|syrup|susp|inj|injection|drops?|oint|ointment|cream|gel|mdi|inhaler|sachet|lotion)\b\.?\s*/i;
+
 /** One medicine, whatever way its name was typed: "Tab. Metformin" = "metformin" (same rule as the server). */
 export function drugKey(drug: unknown): string {
   return String(drug ?? '').toLowerCase()
-    .replace(/^\s*(tab|tabs|tablet|cap|caps|capsule|syr|syrup|susp|inj|injection|drops?|oint|ointment|cream|gel|mdi|inhaler|sachet|lotion)\b\.?\s*/, '')
+    .replace(FORM_WORD, '')
     .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+const AYUR_FORMS = ['Vati', 'Churna', 'Kashaya', 'Arishta', 'Taila', 'Ghrita', 'Avaleha', 'Bhasma'];
+/**
+ * The form and the medicine, written once: "Tab" + "Tab. Metformin 500mg" → "Tab. Metformin 500mg".
+ * The chosen form wins over one already in the name (as on the printed pad); Ayurveda forms are
+ * left out when the name already says them ("Chandraprabha Vati").
+ */
+export function formAndDrug(form: unknown, drug: unknown): string {
+  const name = String(drug ?? '').trim();
+  const f = String(form ?? '').trim().replace(/\.$/, '');
+  if (!f) return name;
+  if (AYUR_FORMS.includes(f)) return new RegExp(f.slice(0, 4), 'i').test(name) ? name : `${f} ${name}`;
+  return `${f}. ${name.replace(FORM_WORD, '')}`;
+}
+
+/**
+ * Medicines the patient takes from elsewhere (other doctors, bought themselves), as noted at the
+ * last consultation that noted any: not on this clinic's medicine chart, so they never run out.
+ * A consultation that says "None" clears them. Ones now on the chart are left out (shown there).
+ */
+export function notedElsewhere(visits: { id: string; date: string; doctorName?: string; currentMeds?: string }[], rx: Medication[]):
+  { meds: string[]; date: string; by: string } | null {
+  const v = [...visits].filter(x => x.currentMeds?.trim()).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
+  if (!v || /^(none|nil|no|-)$/i.test(v.currentMeds!.trim())) return null;
+  // The saved line also lists the chart's medicines that were running then, and some may run now:
+  // those are the chart's to show.
+  const day = v.date.slice(0, 10);
+  const runningThen = (r: Medication) => (r.time ?? '') <= `${day}T23:59:59` && (
+    r.status === 'active' || r.status === 'held' || (r.endsOn ?? '') >= day || (r.statusAt ?? '').slice(0, 10) >= day);
+  const onChart = rx.filter(r => r.status === 'active' || r.status === 'held' || runningThen(r)).map(r => drugKey(r.drug)).filter(Boolean);
+  const seen = new Set<string>();
+  const meds = v.currentMeds!.split(/[,;\n]+/).map(x => x.trim()).filter(x => {
+    const k = drugKey(x);
+    if (!k || /^(none|nil)$/.test(k) || seen.has(k) || onChart.some(c => k.startsWith(c) || c.startsWith(k))) return false;
+    seen.add(k); return true;
+  });
+  return meds.length ? { meds, date: v.date, by: v.doctorName ?? '' } : null;
 }
 
 // Medicine names often carry their strength ("Tab. Metformin 500mg") and the dose box

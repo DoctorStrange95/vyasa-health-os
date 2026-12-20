@@ -24,7 +24,11 @@ const blank = { drug: '', dose: '', route: 'Oral', frequency: 'OD', duration: ''
  * changes the dose (the old order stops, a new one starts, history kept), holds,
  * resumes or stops it. Nurses see the current orders (their MAR gives doses).
  */
-export function MedicationChart({ patientId }: { patientId: string }) {
+export function MedicationChart({ patientId, elsewhere }: {
+  patientId: string;
+  /** Medicines from elsewhere noted at the last consultation (not on this chart). */
+  elsewhere?: { meds: string[]; date: string; by: string } | null;
+}) {
   const user = useAuthStore(s => s.user);
   const { prescriptions, addPrescription, setPrescriptions, showToast } = useAppStore();
   const doctor = canTreat(user?.role);
@@ -88,7 +92,7 @@ export function MedicationChart({ patientId }: { patientId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-bold text-slate-900">Medicine chart</h2>
-          <p className="text-xs text-slate-500">{current.filter(r => r.status === 'active').length} running{current.some(r => r.status === 'held') ? ` · ${current.filter(r => r.status === 'held').length} held` : ''}{doctor ? ' · change dose, hold or stop from here' : ''}</p>
+          <p className="text-xs text-slate-500">{current.filter(r => r.status === 'active').length} running{current.some(r => r.status === 'held') ? ` · ${current.filter(r => r.status === 'held').length} held` : ''}{elsewhere?.meds.length ? ` · ${elsewhere.meds.length} from elsewhere` : ''}{doctor ? ' · change dose, hold or stop from here' : ''}</p>
         </div>
         <div className="flex gap-2">
           {doctor && current.length > 0 && !stoppingAll && <button type="button" className="btn-secondary btn-sm !text-red-700" onClick={() => setStoppingAll(true)}><Square className="w-3.5 h-3.5" /> Stop all</button>}
@@ -145,6 +149,21 @@ export function MedicationChart({ patientId }: { patientId: string }) {
           </tbody>
         </table>
       </div>
+
+      {elsewhere && elsewhere.meds.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2.5">
+          <div className="text-sm font-semibold text-amber-900">Also taking, from elsewhere</div>
+          <div className="text-[11px] text-amber-800/80 mb-1.5">Noted at the consultation on {new Date(elsewhere.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}{elsewhere.by ? ` by ${elsewhere.by}` : ''} · not on this chart{doctor ? ', put one on it to follow it here' : ''}</div>
+          <ul className="divide-y divide-amber-100">
+            {elsewhere.meds.map(m => (
+              <li key={m} className="flex items-center gap-2 py-1 text-sm">
+                <span className="flex-1 min-w-0 text-slate-800">{m}</span>
+                {doctor && !form && <button type="button" className="text-xs font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center flex-shrink-0" onClick={() => setForm({ ...blank, drug: m, dose: m.match(/\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu)\b/i)?.[0] ?? '' })}><Plus className="w-3 h-3" /> Put on chart</button>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {past.length > 0 && (
         <div>
