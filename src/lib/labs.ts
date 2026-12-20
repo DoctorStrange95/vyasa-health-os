@@ -196,6 +196,11 @@ export function normalizeLab(r: Record<string, any>): LabOrder {
     hasReport: r.hasReport ?? !!(r.reportDataUrl ?? r.report_data_url),
     params: r.params ?? undefined, notes: r.notes ?? undefined, labName: r.labName ?? r.lab_name ?? undefined,
     reportDate: r.reportDate ?? r.report_date ?? undefined,
+    // Approved by a lab on Vyasa (locks the values), and the consultation the test was written in
+    // (its written tests are then not listed a second time).
+    releasedAt: r.releasedAt ?? r.released_at ?? undefined, reportNo: r.reportNo ?? r.report_no ?? undefined,
+    sampleId: r.sampleId ?? r.sample_id ?? undefined, collectedAt: r.collectedAt ?? r.collected_at ?? undefined,
+    visitId: r.visitId ?? r.visit_id ?? undefined, sentAt: r.sentAt ?? r.sent_at ?? undefined,
   };
 }
 
