@@ -129,10 +129,11 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
 
   // Allergies: the patient record plus anything written at a consultation.
   const allergyNote = latestText(v => v.allergiesNote);
+  // The consultation starts its note from the record's list, so the same allergy is often in both: list it once.
   const allergies = [
     ...(patient.allergies ?? []),
-    ...(allergyNote && !/^(nil|none|nkda|no known)/i.test(allergyNote) ? [allergyNote] : []),
-  ];
+    ...(allergyNote && !/^(nil|none|nkda|no known)/i.test(allergyNote) ? allergyNote.split(/[,;\n]+/) : []),
+  ].map(a => a.trim()).filter((a, i, all) => a && all.findIndex(b => b.toLowerCase().replace(/\s+/g, ' ') === a.toLowerCase().replace(/\s+/g, ' ')) === i);
   const noKnownAllergy = !allergies.length && /^(nil|none|nkda|no known)/i.test(allergyNote);
 
   const conditions = Array.from(new Set(sorted.flatMap(v => v.comorbidities ?? [])));
