@@ -8,7 +8,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { PartnerOrdersCard } from './PartnerOrdersCard';
 import { PatientFilesCard } from './PatientFilesCard';
 import { cn, formatDate } from '@/lib/utils';
-import { abnormalValues, isAbnormal, isResulted } from '@/lib/labs';
+import { isAbnormal, isResulted, resultValues, supersededOrders } from '@/lib/labs';
 import type { AppointmentEntry, LabOrder, Medication, Patient, VisitRecord } from '@/types';
 import { drugKey } from '@/lib/rxCourse';
 
@@ -17,7 +17,10 @@ type TabId = 'history' | 'vitals' | 'prescriptions' | 'labs' | 'appointments';
 interface VitalRow {
   id: string; time: string; recordedBy?: string;
   bp?: string; pulse?: number; temp?: number; spo2?: number; rr?: number; weight?: number; height?: number; sugar?: number;
+  sugarWhen?: 'fasting' | 'pp' | 'random'; notes?: string;
 }
+
+const SUGAR_WHEN: Record<string, string> = { fasting: 'Fasting', pp: 'PP', random: 'Random' };
 
 interface Props {
   patient: Patient;
@@ -66,22 +69,29 @@ function ago(iso: string) {
 
 const safeDate = (iso?: string) => (iso && !isNaN(new Date(iso).getTime()) ? formatDate(iso) : '—');
 
-/** Which vitals are outside the usual adult range. */
-function vitalFlags(v: VitalRow): Record<string, string> {
-  const f: Record<string, string> = {};
+/**
+ * Which vitals are outside the usual adult range: an arrow (↑ high, ↓ low, doubled
+ * when very far off) shown beside the value, and the words for hover and screen readers.
+ */
+type Flag = { sign: string; words: string };
+const UP: Flag = { sign: '↑', words: 'High' }, DOWN: Flag = { sign: '↓', words: 'Low' };
+function vitalFlags(v: VitalRow): Record<string, Flag> {
+  const f: Record<string, Flag> = {};
   const [sys, dia] = (v.bp ?? '').split('/').map(x => parseInt(x));
-  if (sys >= 180 || dia >= 120) f.bp = 'Very high';
-  else if (sys >= 140 || dia >= 90) f.bp = 'High';
-  else if (sys && sys < 90) f.bp = 'Low';
-  if (v.pulse && v.pulse > 100) f.pulse = 'High';
-  if (v.pulse && v.pulse < 50) f.pulse = 'Low';
+  if (sys >= 180 || dia >= 120) f.bp = { sign: '↑↑', words: 'Very high' };
+  else if (sys >= 140 || dia >= 90) f.bp = UP;
+  else if (sys && sys < 90) f.bp = DOWN;
+  if (v.pulse && v.pulse > 100) f.pulse = UP;
+  if (v.pulse && v.pulse < 50) f.pulse = DOWN;
   if (v.temp) {
     const fever = v.temp > 50 ? v.temp >= 99.5 : v.temp >= 37.5;
-    if (fever) f.temp = 'Fever';
+    if (fever) f.temp = { sign: '↑', words: 'Fever' };
   }
-  if (v.spo2 && v.spo2 < 94) f.spo2 = 'Low';
-  if (v.rr && v.rr > 24) f.rr = 'High';
-  if (v.sugar && v.sugar > 200) f.sugar = 'High';
+  if (v.spo2 && v.spo2 < 94) f.spo2 = DOWN;
+  if (v.rr && v.rr > 24) f.rr = UP;
+  // Fasting sugar has its own limit (126); after food or random, 200.
+  if (v.sugar && v.sugar < 70) f.sugar = DOWN;
+  else if (v.sugar && v.sugar >= (v.sugarWhen === 'fasting' ? 126 : 200)) f.sugar = UP;
   return f;
 }
 
@@ -170,7 +180,9 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
   const hasValue = (v: VitalRow) => [v.bp, v.pulse, v.temp, v.spo2, v.rr, v.weight, v.sugar].some(x => x !== undefined && x !== null && x !== '' && !Number.isNaN(x));
   const readings = vitals.filter(hasValue);
   const latestV = readings[0];
-  const prevOf = (key: keyof VitalRow) => readings.slice(1).find(v => v[key] !== undefined && v[key] !== '')?.[key];
+  // The reading before, to show the change; a sugar only against one taken the same way (fasting with fasting).
+  const prevOf = (key: keyof VitalRow) => readings.slice(1).find(v => v[key] !== undefined && v[key] !== ''
+    && (key !== 'sugar' || (v.sugarWhen ?? 'random') === (latestV.sugarWhen ?? 'random')))?.[key];
   const flags = latestV ? vitalFlags(latestV) : {};
   const height = vitals.find(v => v.height)?.height;
   const bmi = latestV?.weight && height ? latestV.weight / ((height / 100) ** 2) : undefined;
@@ -180,12 +192,14 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
     { k: 'temp', l: 'Temp', v: latestV.temp, unit: latestV.temp && latestV.temp > 50 ? '°F' : '°C' },
     { k: 'spo2', l: 'SpO₂', v: latestV.spo2, unit: '%' },
     { k: 'rr', l: 'Resp. rate', v: latestV.rr, unit: '/min' },
-    { k: 'sugar', l: 'Sugar', v: latestV.sugar, unit: 'mg/dL', prev: prevOf('sugar') as number | undefined },
+    { k: 'sugar', l: `Sugar · ${SUGAR_WHEN[latestV.sugarWhen ?? 'random']}`, v: latestV.sugar, unit: 'mg/dL', prev: prevOf('sugar') as number | undefined },
     { k: 'weight', l: 'Weight', v: latestV.weight, unit: 'kg', prev: prevOf('weight') as number | undefined },
     ...(bmi ? [{ k: 'bmi', l: 'BMI', v: Math.round(bmi * 10) / 10, unit: '' }] : []),
   ].filter(t => t.v !== undefined && t.v !== '' && t.v !== null) : [];
 
-  const pendingLabs = labs.filter(l => !isResulted(l));
+  // An order whose test already has a result (it came back as a record of its own) is not awaited.
+  const done = supersededOrders(labs);
+  const pendingLabs = labs.filter(l => !isResulted(l) && !done.has(l.id));
   const resultLabs = labs.filter(isResulted).slice(0, 4);
   const criticalLabs = labs.filter(l => isResulted(l) && (l.critical || l.status === 'critical'));
 
@@ -194,7 +208,8 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
   if (allergies.length) alerts.push({ tone: 'red', text: `Allergy: ${allergies.join(', ')}` });
   if (criticalLabs.length) alerts.push({ tone: 'red', text: `Critical result: ${criticalLabs.map(l => l.testName).join(', ')}`, onClick: () => onOpenTab('labs') });
   if (followDays !== null && followDays < 0 && !nextApt) alerts.push({ tone: 'amber', text: `Follow-up overdue by ${-followDays} day${followDays === -1 ? '' : 's'}` });
-  if (Object.keys(flags).length) alerts.push({ tone: 'amber', text: `Abnormal vitals: ${Object.keys(flags).map(k => k === 'bp' ? 'BP' : k === 'spo2' ? 'SpO₂' : k).join(', ')}`, onClick: () => onOpenTab('vitals') });
+  const FLAG_NAME: Record<string, string> = { bp: 'BP', pulse: 'Pulse', temp: 'Temp', spo2: 'SpO₂', rr: 'Resp. rate', sugar: 'Sugar' };
+  if (Object.keys(flags).length) alerts.push({ tone: 'amber', text: `Vitals: ${Object.entries(flags).map(([k, f]) => `${FLAG_NAME[k] ?? k} ${f.sign}`).join(', ')}`, onClick: () => onOpenTab('vitals') });
 
   const genderText = patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : 'Other';
   const details = [
@@ -313,10 +328,10 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
                         <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{t.l}</div>
                         <div className={cn('text-lg font-black leading-tight', flag ? 'text-red-700' : 'text-slate-900')}>
                           {t.v}<span className="text-[11px] font-semibold text-slate-500 ml-0.5">{t.unit}</span>
+                          {flag && <span className="ml-1 text-red-600" title={flag.words} aria-label={flag.words} role="img">{flag.sign}</span>}
                         </div>
                         <div className="text-[11px] font-semibold min-h-[14px]">
-                          {flag && <span className="text-red-600">{flag}</span>}
-                          {!flag && delta !== null && (
+                          {delta !== null && (
                             <span className="text-slate-500">{delta > 0 ? '↑' : '↓'} {Math.abs(Math.round(delta * 10) / 10)} since last</span>
                           )}
                         </div>
@@ -324,6 +339,7 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
                     );
                   })}
                 </div>
+                {latestV!.notes?.trim() && <p className="text-sm text-slate-700 mt-2.5"><span className="font-semibold text-slate-500">Note:</span> {latestV!.notes.trim()}</p>}
                 <p className="text-[11px] text-slate-500 mt-2">Recorded {safeDate(latestV!.time)} · {ago(latestV!.time)}{latestV!.recordedBy ? ` · ${latestV!.recordedBy}` : ''}</p>
               </>
             ) : (
@@ -431,9 +447,8 @@ export function PatientOverview({ patient, visits, vitals, labs, appointments, c
                   <div key={l.id} className="flex items-baseline justify-between gap-2 text-sm">
                     <span className="text-slate-700 truncate">{l.testName}</span>
                     <span className={cn('font-semibold text-right', isAbnormal(l) ? 'text-red-700' : 'text-slate-900')}>
-                      {abnormalValues(l).length ? abnormalValues(l).slice(0, 2).join(', ')
-                        : l.params?.some(p => p.value?.trim()) ? 'Within range'
-                        : l.result?.trim() ? `${l.result}${l.unit ? ` ${l.unit}` : ''}` : 'Report attached'}
+                      {resultValues(l) || (l.params?.some(p => p.value?.trim()) ? 'Within range'
+                        : l.result?.trim() ? `${l.result}${l.unit ? ` ${l.unit}` : ''}` : 'Report attached')}
                     </span>
                   </div>
                 ))}

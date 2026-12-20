@@ -7,7 +7,7 @@ import { isResulted, resultValues, withoutTestName } from '@/lib/labs';
 export interface ReferralPacket {
   note?: { date?: string; complaint?: string; history?: string; exam?: string; diagnosis?: string; advice?: string };
   meds?: { drug: string; dose?: string; frequency?: string; duration?: string; by?: string }[];
-  vitals?: { at?: string; bp?: string; pulse?: string; temp?: string; spo2?: string; weight?: string; sugar?: string };
+  vitals?: { at?: string; bp?: string; pulse?: string; temp?: string; spo2?: string; weight?: string; sugar?: string; sugarWhen?: 'fasting' | 'pp' | 'random' };
   labs?: { test: string; result?: string; date?: string }[];
   files?: { id: string; title: string; kind?: string; mime: string; date?: string; fromPatient?: boolean }[];
   /** The past visits the referring doctor chose to send: the specialist reads them after accepting. */
@@ -148,6 +148,7 @@ export function packetSources(patientId: string) {
     vitals: vit ? {
       at: day(vit.time), bp: vit.bp ?? '', pulse: vit.pulse ? String(vit.pulse) : '', temp: vit.temp ? String(vit.temp) : '',
       spo2: vit.spo2 ? String(vit.spo2) : '', weight: vit.weight ? String(vit.weight) : '', sugar: vit.sugar ? String(vit.sugar) : '',
+      ...(vit.sugar ? { sugarWhen: vit.sugarWhen ?? 'random' } : {}),
     } : null,
     labs: labs.map(l => {
       // Every value, high ones with ↑ and low ones with ↓ (the test's name is beside it already).

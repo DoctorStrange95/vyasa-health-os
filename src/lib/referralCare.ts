@@ -135,6 +135,7 @@ export function glanceShared(care: ReferralCare, received: Referral[], patientId
         id: `pk-vitals-${r.id}`, patientId, time: isoOr(p.vitals.at, r.createdAt), recordedBy: by,
         bp: p.vitals.bp || undefined, pulse: num(p.vitals.pulse), temp: num(p.vitals.temp), spo2: num(p.vitals.spo2),
         weight: num(p.vitals.weight), sugar: num(p.vitals.sugar),
+        ...(p.vitals.sugar && p.vitals.sugarWhen ? { sugarWhen: p.vitals.sugarWhen } : {}),
       } });
     }
     (p.labs ?? []).forEach((l, i) => {

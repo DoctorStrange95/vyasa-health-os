@@ -27,7 +27,8 @@ export const readingsApi = {
 
 /** good / warning / serious / critical — always shown with words, never colour alone. */
 export type Level = 'good' | 'warning' | 'serious' | 'critical';
-export interface Verdict { level: Level; words: string }
+/** `dir`: which way it is off (up: high, down: low); none when normal. */
+export interface Verdict { level: Level; words: string; dir?: 'up' | 'down' }
 
 /**
  * Plain-word check of one reading against general adult ranges. Doctors may set
@@ -36,25 +37,25 @@ export interface Verdict { level: Level; words: string }
 export function verdict(r: Reading): Verdict | null {
   if (r.kind === 'bp' && r.systolic != null && r.diastolic != null) {
     const s = r.systolic, d = r.diastolic;
-    if (s >= 180 || d >= 120) return { level: 'critical', words: 'Very high — contact your doctor today' };
-    if (s >= 140 || d >= 90) return { level: 'serious', words: 'High' };
-    if (s < 90 || d < 60) return { level: 'warning', words: 'Low' };
-    if (s >= 130 || d >= 80) return { level: 'warning', words: 'A little high' };
+    if (s >= 180 || d >= 120) return { level: 'critical', words: 'Very high — contact your doctor today', dir: 'up' };
+    if (s >= 140 || d >= 90) return { level: 'serious', words: 'High', dir: 'up' };
+    if (s < 90 || d < 60) return { level: 'warning', words: 'Low', dir: 'down' };
+    if (s >= 130 || d >= 80) return { level: 'warning', words: 'A little high', dir: 'up' };
     return { level: 'good', words: 'Normal' };
   }
   if (r.kind === 'sugar' && r.value != null) {
     const v = r.value;
-    if (v < 54) return { level: 'critical', words: 'Very low — take sugar now and call your doctor' };
-    if (v < 70) return { level: 'serious', words: 'Low' };
-    if (v >= 300) return { level: 'critical', words: 'Very high — contact your doctor today' };
-    if (r.sugarWhen === 'fasting') return v >= 126 ? { level: 'serious', words: 'High' } : v >= 100 ? { level: 'warning', words: 'A little high' } : { level: 'good', words: 'Normal' };
-    return v >= 200 ? { level: 'serious', words: 'High' } : v >= 140 ? { level: 'warning', words: 'A little high' } : { level: 'good', words: 'Normal' };
+    if (v < 54) return { level: 'critical', words: 'Very low — take sugar now and call your doctor', dir: 'down' };
+    if (v < 70) return { level: 'serious', words: 'Low', dir: 'down' };
+    if (v >= 300) return { level: 'critical', words: 'Very high — contact your doctor today', dir: 'up' };
+    if (r.sugarWhen === 'fasting') return v >= 126 ? { level: 'serious', words: 'High', dir: 'up' } : v >= 100 ? { level: 'warning', words: 'A little high', dir: 'up' } : { level: 'good', words: 'Normal' };
+    return v >= 200 ? { level: 'serious', words: 'High', dir: 'up' } : v >= 140 ? { level: 'warning', words: 'A little high', dir: 'up' } : { level: 'good', words: 'Normal' };
   }
   if (r.kind === 'spo2' && r.value != null) {
     const v = r.value;
-    if (v < 88) return { level: 'critical', words: 'Very low — get medical help now' };
-    if (v < 92) return { level: 'serious', words: 'Low' };
-    if (v < 95) return { level: 'warning', words: 'A little low' };
+    if (v < 88) return { level: 'critical', words: 'Very low — get medical help now', dir: 'down' };
+    if (v < 92) return { level: 'serious', words: 'Low', dir: 'down' };
+    if (v < 95) return { level: 'warning', words: 'A little low', dir: 'down' };
     return { level: 'good', words: 'Normal' };
   }
   return null;

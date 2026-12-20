@@ -27,7 +27,7 @@ export function PacketView({ referral, packet }: { referral: Referral; packet: R
       )}
       {!!packet.meds?.length && <div><b>Taking:</b> {packet.meds.map(m => line(drugWithDose(m.drug, m.dose), m.frequency)).join(', ')}</div>}
       {v && Object.keys(v).length > 0 && (
-        <div><b>Vitals{v.at ? ` (${v.at})` : ''}:</b> {line(v.bp && `BP ${v.bp}`, v.pulse && `Pulse ${v.pulse}`, v.temp && `Temp ${v.temp}`, v.spo2 && `SpO₂ ${v.spo2}%`, v.weight && `Wt ${v.weight} kg`, v.sugar && `Sugar ${v.sugar}`)}</div>
+        <div><b>Vitals{v.at ? ` (${v.at})` : ''}:</b> {line(v.bp && `BP ${v.bp}`, v.pulse && `Pulse ${v.pulse}`, v.temp && `Temp ${v.temp}`, v.spo2 && `SpO₂ ${v.spo2}%`, v.weight && `Wt ${v.weight} kg`, v.sugar && `Sugar ${v.sugar}${v.sugarWhen ? ` ${({ fasting: 'fasting', pp: 'PP', random: 'random' } as const)[v.sugarWhen] ?? ''}` : ''}`)}</div>
       )}
       {!!packet.labs?.length && <div><b>Lab results:</b> {packet.labs.map(l => line([l.test, withoutTestName(l.test, l.result ?? '')].filter(Boolean).join(': '), l.date)).join('; ')}</div>}
       {!!packet.files?.length && (

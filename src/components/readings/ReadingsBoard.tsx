@@ -9,10 +9,24 @@ const DAY = 86_400_000;
 const KINDS = ['bp', 'sugar', 'weight', 'spo2'] as const;
 type Kind = (typeof KINDS)[number];
 
-export function VerdictChip({ r, small }: { r: Reading; small?: boolean }) {
+/** The sign for a verdict: ↑ high, ↓ low (doubled when very), ✓ normal. */
+const signOf = (dir: 'up' | 'down' | undefined, level: string) =>
+  !dir ? '✓' : (dir === 'up' ? '↑' : '↓').repeat(level === 'critical' ? 2 : 1);
+
+/**
+ * How a reading compares with the usual range. In words (for patients), or with
+ * `signs` just an arrow in the level's colour, the words kept for hover and screen readers.
+ */
+export function VerdictChip({ r, small, signs }: { r: Reading; small?: boolean; signs?: boolean }) {
   const v = verdict(r);
   if (!v) return null;
   const st = LEVEL_STYLE[v.level];
+  if (signs) return (
+    <span title={v.words} aria-label={v.words} role="img"
+      className={cn('inline-flex items-center justify-center rounded-full border font-bold leading-none', st.chip, small ? 'text-xs min-w-[1.75rem] h-6 px-1.5' : 'text-sm min-w-[2rem] h-7 px-2')}>
+      {signOf(v.dir, v.level)}
+    </span>
+  );
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-full border font-semibold', st.chip, small ? 'text-[11px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5')}>
       <span aria-hidden className="inline-block w-2 h-2 rounded-full" style={{ background: st.dot }} />
@@ -24,14 +38,15 @@ export function VerdictChip({ r, small }: { r: Reading; small?: boolean }) {
 const startOfDay = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
 /**
- * The time axis for a period of `days`: it starts on the day of the first reading
- * and runs forward, so the coming days are visible. Once the readings go back
- * further than the period, it shows the last `days` up to today.
+ * The time axis for a period of `days` (0: all the readings): it starts on the day
+ * of the first reading and runs forward, so the coming days are visible. Once the
+ * readings go back further than the period, it shows the last `days` up to today.
  */
 function windowFor(first: number, now: number, days: number): { from: number; to: number } {
-  const span = days * DAY;
   const start = startOfDay(first);
+  const span = days > 0 ? days * DAY : Math.max(now - start, 7 * DAY);
   if (now - start > span) return { from: now - span, to: now + DAY / 2 };
+  if (days <= 0 && now - start >= 7 * DAY) return { from: start, to: now + DAY / 2 };
   // A few days of readings: those days and about as many ahead (at least a week),
   // not a whole empty period that squeezes the readings into one corner.
   const used = Math.max(now - start, DAY);
@@ -44,8 +59,12 @@ function windowFor(first: number, now: number, days: number): { from: number; to
  * list. Used by the patient, the doctor (with the clinic's own readings too) and
  * the shared summary.
  */
-export function ReadingsBoard({ readings, days, onDelete, compact }: {
+export function ReadingsBoard({ readings, days, onDelete, compact, signs, onShowAll }: {
   readings: Reading[]; days: number; onDelete?: (r: Reading) => void; compact?: boolean;
+  /** Arrows (↑ ↓ ✓) beside the readings instead of words — for the clinic. */
+  signs?: boolean;
+  /** Offered when older readings lie outside the period: show them all. */
+  onShowAll?: () => void;
 }) {
   const [sugarWhen, setSugarWhen] = useState<SugarWhen | null>(null);
   const [picked, setPicked] = useState<Kind | null>(null);
@@ -63,7 +82,9 @@ export function ReadingsBoard({ readings, days, onDelete, compact }: {
 
   const first = Math.min(...list.map(r => new Date(r.takenAt).getTime()));
   const { from, to } = windowFor(first, now, days);
+  // The list below shows the same readings as the chart.
   const inWindow = list.filter(r => new Date(r.takenAt).getTime() >= from);
+  const older = list.length - inWindow.length;
   const latest = list[0];
   const mixed = new Set(list.map(r => r.source ?? 'home')).size > 1;
   const points: ChartPoint[] = inWindow.map(r => ({
@@ -97,7 +118,7 @@ export function ReadingsBoard({ readings, days, onDelete, compact }: {
             <h3 className="text-base font-bold text-slate-900">{KIND_TITLE[kind]}</h3>
             {latest && <p className="text-sm text-slate-600">Latest: <b className="text-slate-900">{readingText(latest)}</b> · {whenText(latest.takenAt)}{mixed ? ` · ${latest.source === 'clinic' ? 'clinic' : 'home'}` : ''}</p>}
           </div>
-          {latest && <VerdictChip r={latest} />}
+          {latest && <VerdictChip r={latest} signs={signs} />}
         </div>
         {kind === 'sugar' && sugarKinds.length > 1 && (
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Which sugar reading">
@@ -127,14 +148,14 @@ export function ReadingsBoard({ readings, days, onDelete, compact }: {
         )}
         {points.length === 1 && <p className="text-xs text-slate-500">The line starts with the next reading.</p>}
         <ul className="divide-y divide-slate-100">
-          {list.slice(0, expanded ? 200 : max).map(r => (
+          {inWindow.slice(0, expanded ? 200 : max).map(r => (
             <li key={r.id} className="flex items-center justify-between gap-2 py-2 text-sm">
               <span className="min-w-0">
                 <span className="font-semibold text-slate-900">{readingText(r)}</span>
                 <span className="block text-xs text-slate-500">{whenText(r.takenAt)}{mixed ? ` · ${r.source === 'clinic' ? 'Clinic' : 'Home'}` : ''}{r.note ? ` · ${r.note}` : ''}</span>
               </span>
               <span className="flex items-center gap-1.5 flex-none">
-                <VerdictChip r={r} small />
+                <VerdictChip r={r} small signs={signs} />
                 {onDelete && r.source !== 'clinic' && (
                   <button type="button" aria-label={`Delete reading ${readingText(r)}`} onClick={() => onDelete(r)}
                     className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"><Trash2 className="w-4 h-4" /></button>
@@ -143,9 +164,14 @@ export function ReadingsBoard({ readings, days, onDelete, compact }: {
             </li>
           ))}
         </ul>
-        {list.length > max && (
+        {inWindow.length > max && (
           <button type="button" className="text-sm font-semibold text-teal-700" onClick={() => setExpanded(x => !x)}>
-            {expanded ? 'Show fewer' : `Show all ${list.length}`}
+            {expanded ? 'Show fewer' : `Show all ${inWindow.length}`}
+          </button>
+        )}
+        {older > 0 && onShowAll && (
+          <button type="button" className="block text-sm font-semibold text-teal-700" onClick={onShowAll}>
+            {older} older reading{older > 1 ? 's' : ''} — show all
           </button>
         )}
       </section>

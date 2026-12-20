@@ -8,9 +8,12 @@ import { api, isApiEnabled } from '@/lib/api';
 type Tpl = [name: string, unit: string, ref: string];
 const PANELS: { match: RegExp; params: Tpl[] }[] = [
   { match: /\bcbc\b|complete blood|haemogram|hemogram/i, params: [
-    ['Haemoglobin', 'g/dL', '12–16'], ['TLC', '/µL', '4000–11000'], ['Neutrophils', '%', '40–75'],
-    ['Lymphocytes', '%', '20–45'], ['Eosinophils', '%', '1–6'], ['Platelets', 'lakh/µL', '1.5–4.5'],
-    ['RBC count', 'million/µL', '4.0–5.5'], ['PCV', '%', '36–46'], ['MCV', 'fL', '80–100'], ['ESR', 'mm/hr', '0–20'],
+    // In the order a lab report lists them (PCV is the haematocrit, HCT; TLC the WBC count).
+    ['Haemoglobin', 'g/dL', '12–16'], ['RBC count', 'million/µL', '4.0–5.5'], ['PCV', '%', '36–46'],
+    ['MCV', 'fL', '80–100'], ['MCH', 'pg', '27–32'], ['MCHC', 'g/dL', '32–36'], ['RDW', '%', '11.5–14.5'],
+    ['TLC', '/µL', '4000–11000'], ['Neutrophils', '%', '40–75'], ['Lymphocytes', '%', '20–45'],
+    ['Monocytes', '%', '2–10'], ['Eosinophils', '%', '1–6'], ['Basophils', '%', '0–1'],
+    ['Platelets', 'lakh/µL', '1.5–4.5'], ['ESR', 'mm/hr', '0–20'],
   ] },
   { match: /\blft\b|liver function/i, params: [
     ['Bilirubin total', 'mg/dL', '0.3–1.2'], ['Bilirubin direct', 'mg/dL', '0–0.3'], ['SGOT (AST)', 'U/L', '0–40'],

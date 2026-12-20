@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
-  AlertCircle, Camera, CheckCircle2, Eye, FileText, FlaskConical, Loader2, Paperclip, Plus, Printer, Trash2, Upload, X,
+  AlertCircle, Camera, CheckCircle2, ClipboardList, Eye, FileText, FlaskConical, Loader2, Paperclip, Plus, Printer, Trash2, Upload, X,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { useAppStore, uid, nowIso } from '@/store/useAppStore';
 import { cn, formatDate, localDate } from '@/lib/utils';
 import {
   COMMON_TESTS, abnormalValues, dataUrlToObjectUrl, flagOf, isAbnormal, isResulted, loadReport, previousValue,
-  readReportFile, templateFor,
+  readReportFile, resultValues, supersededOrders, templateFor,
 } from '@/lib/labs';
 import type { LabOrder, LabParam } from '@/types';
 import { benchApi, printReportFrom } from '@/lib/labBench';
@@ -26,11 +26,15 @@ const safeDate = (iso?: string) => (iso && !isNaN(new Date(iso).getTime()) ? for
 
 function FlagBadge({ f }: { f: 'H' | 'L' | null }) {
   if (!f) return null;
-  return <span className={cn('ml-1 px-1 rounded text-[10px] font-black', f === 'H' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800')}>{f}</span>;
+  return <span title={f === 'H' ? 'High' : 'Low'} aria-label={f === 'H' ? 'High' : 'Low'} role="img"
+    className={cn('ml-1 px-1 rounded text-[11px] font-black', f === 'H' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800')}>{f === 'H' ? '↑' : '↓'}</span>;
 }
 
-export function LabsPanel({ labs, patientId, doctorName, readOnly }: Props) {
+export function LabsPanel({ labs: allLabs, patientId, doctorName, readOnly }: Props) {
   const { addLabOrder, saveLabResult, showToast } = useAppStore();
+  // An order whose test already has a result (saved as a record of its own) is done:
+  // not listed as awaiting, as in the lab table and the overview.
+  const labs = useMemo(() => { const done = supersededOrders(allLabs); return allLabs.filter(l => !done.has(l.id)); }, [allLabs]);
   const [filter, setFilter] = useState<Filter>('all');
   const [orderOpen, setOrderOpen] = useState(false);
   const [editing, setEditing] = useState<LabOrder | null>(null);
@@ -39,6 +43,9 @@ export function LabsPanel({ labs, patientId, doctorName, readOnly }: Props) {
   const [loadingReport, setLoadingReport] = useState<string | null>(null);
 
   const awaiting = labs.filter(l => !isResulted(l));
+  // Waiting tests whose results can be typed here (not those a lab on Vyasa is working on).
+  const enterable = awaiting.filter(l => !l.releasedAt && l.status !== 'collected' && l.status !== 'processing');
+  const [bulkOpen, setBulkOpen] = useState(false);
   const abnormal = labs.filter(l => isResulted(l) && isAbnormal(l));
   const shown = filter === 'awaiting' ? awaiting : filter === 'abnormal' ? abnormal : labs;
 
@@ -86,7 +93,12 @@ export function LabsPanel({ labs, patientId, doctorName, readOnly }: Props) {
           ))}
         </div>
         {!readOnly && (
-          <div className="flex gap-2 ml-auto">
+          <div className="flex flex-wrap gap-2 ml-auto">
+            {enterable.length > 0 && (
+              <button type="button" onClick={() => setBulkOpen(true)} className="btn-secondary btn-sm">
+                <ClipboardList className="w-4 h-4" /> Enter results
+              </button>
+            )}
             <button type="button" onClick={() => setUploadOpen(true)} className="btn-secondary btn-sm">
               <Camera className="w-4 h-4" /> Upload report
             </button>
@@ -129,6 +141,14 @@ export function LabsPanel({ labs, patientId, doctorName, readOnly }: Props) {
           saveLabResult(editing, patch);
           showToast('Result saved', 'success');
           setEditing(null);
+        }} />
+      )}
+      {bulkOpen && (
+        <BulkResultModal tests={enterable} all={labs} onClose={() => setBulkOpen(false)} onSave={entries => {
+          // A test in the report that was not ordered here is saved as a new one.
+          entries.forEach(([l, patch]) => saveLabResult(l.id ? l : { ...l, id: uid(), patientId, panel: '', orderedBy: doctorName, orderedAt: nowIso(), status: 'ordered', urgency: 'routine' }, patch));
+          showToast(`${entries.length} result${entries.length === 1 ? '' : 's'} saved`, 'success');
+          setBulkOpen(false);
         }} />
       )}
       {uploadOpen && (
@@ -248,7 +268,7 @@ function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
             </div>
           )}
           {done && abnormalValues(l).length > 1 && (
-            <p className="text-xs text-red-700"><b>Out of range:</b> {abnormalValues(l).join(', ')}</p>
+            <p className="text-xs text-red-700"><b>Out of range:</b> {resultValues(l)}</p>
           )}
           {l.notes?.trim() && <p className="text-sm text-slate-700 whitespace-pre-line"><span className="font-semibold text-slate-500">Comment: </span>{l.notes}</p>}
 
@@ -423,6 +443,143 @@ function ResultModal({ lab, all, onClose, onSave }: { lab: LabOrder; all: LabOrd
         <div>
           <label className="label">Report (photo or PDF)</label>
           <ReportPicker value={report} onChange={setReport} existing={!!(lab.hasReport || lab.reportDataUrl)} />
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ── Every waiting test on one screen ────────────────────────────────────────
+const ALSO = '\u0000also';
+/**
+ * The results of a report, all at once: every test still waiting, with its values
+ * (a panel's parameters, or one value), and one report date, lab and report for
+ * them all. Only the tests with a value are saved; the rest stay waiting, to be
+ * filled when the rest of the report comes.
+ */
+function BulkResultModal({ tests, all, onClose, onSave }: {
+  tests: LabOrder[]; all: LabOrder[]; onClose: () => void;
+  onSave: (entries: [LabOrder, Partial<LabOrder>][]) => void;
+}) {
+  // `fixed`: how many parameters came from the test's list (their names are not typed; added ones are).
+  type Entry = { params: LabParam[]; fixed: number; result: string; unit: string; refRange: string };
+  const entryFor = (l: Pick<LabOrder, 'testName' | 'params' | 'result' | 'unit' | 'refRange'>): Entry => {
+    const params = l.params?.length ? l.params : templateFor(l.testName) ?? [];
+    return { params, fixed: params.length, result: l.result ?? '', unit: l.unit ?? '', refRange: l.refRange ?? '' };
+  };
+  const [rows, setRows] = useState<Record<string, Entry>>(() => Object.fromEntries(tests.map(l => [l.id, entryFor(l)])));
+  // Tests the report has that were not ordered here (keys "new-1", …; saved as new tests).
+  const [extra, setExtra] = useState<{ key: string; testName: string }[]>([]);
+  const [newName, setNewName] = useState('');
+  function addTest() {
+    const name = newName.trim(); if (!name) return;
+    const key = `new-${extra.length + 1}`;
+    setExtra(x => [...x, { key, testName: name }]);
+    setRows(r => ({ ...r, [key]: entryFor({ testName: name }) }));
+    setNewName('');
+  }
+  const addParam = (id: string) => setRows(r => ({ ...r, [id]: { ...r[id], params: [...r[id].params, { name: '', value: '', unit: '', ref: '' }] } }));
+  const setParamField = (id: string, i: number, patch: Partial<LabParam>) =>
+    setRows(r => ({ ...r, [id]: { ...r[id], params: r[id].params.map((p, j) => (j === i ? { ...p, ...patch } : p)) } }));
+  const [labName, setLabName] = useState(localStorage.getItem(LAST_LAB_KEY) ?? '');
+  const [reportDate, setReportDate] = useState(localDate());
+  const [report, setReport] = useState('');
+  const set = (id: string, patch: Partial<Entry>) => setRows(r => ({ ...r, [id]: { ...r[id], ...patch } }));
+  const filled = (e: Entry) => (e.params.length ? e.params.some(p => p.value.trim()) : !!e.result.trim());
+  // The new tests stand as orders without an id until saved.
+  const extraTests = extra.map(x => ({ id: '', key: x.key, testName: x.testName }) as unknown as LabOrder & { key: string });
+  const keyOf = (l: LabOrder) => (l as LabOrder & { key?: string }).key ?? l.id;
+  const ready = [...tests, ...extraTests].filter(l => filled(rows[keyOf(l)]));
+
+  // Grouped by the day they were ordered, like the list behind.
+  const days = [...tests.reduce((m, l) => m.set(safeDate(l.orderedAt) || 'Undated', [...(m.get(safeDate(l.orderedAt) || 'Undated') ?? []), l]), new Map<string, LabOrder[]>())];
+  if (extraTests.length) days.push([ALSO, extraTests]);
+
+  function save() {
+    if (!ready.length) return;
+    if (labName.trim()) localStorage.setItem(LAST_LAB_KEY, labName.trim());
+    const at = nowIso();
+    onSave(ready.map((l): [LabOrder, Partial<LabOrder>] => {
+      const e = rows[keyOf(l)];
+      const kept = e.params.filter(p => p.name.trim());
+      return [l.id ? l : ({ testName: l.testName } as LabOrder), {
+        // As "Save result" does for one test: the values, and a readable one-line summary.
+        ...(e.params.length
+          ? { params: kept, result: kept.filter(p => p.value.trim()).map(p => `${p.name} ${p.value}${p.unit ? ' ' + p.unit : ''}`).join('; '), unit: '', refRange: '' }
+          : { result: e.result.trim(), unit: e.unit.trim(), refRange: e.refRange.trim(), params: [] }),
+        labName: labName.trim(), reportDate, status: 'resulted', resultTime: at,
+        ...(report ? { reportDataUrl: report } : {}),
+      }];
+    }));
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Enter results" size="lg"
+      footer={<>
+        <span className="mr-auto text-xs text-slate-500">{ready.length ? 'Tests left empty stay waiting' : 'Fill the tests that came in the report'}</span>
+        <button onClick={onClose} className="btn-secondary">Cancel</button>
+        <button onClick={save} disabled={!ready.length} className="btn-primary">Save{ready.length ? ` ${ready.length} result${ready.length === 1 ? '' : 's'}` : ''}</button>
+      </>}>
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label">Report date</label>
+            <input type="date" className="input" value={reportDate} onChange={e => setReportDate(e.target.value)} />
+          </div>
+          <div>
+            <label className="label">Lab / centre</label>
+            <input className="input" placeholder="e.g. SRL, Dr Lal" value={labName} onChange={e => setLabName(e.target.value)} />
+          </div>
+        </div>
+        {days.map(([day, list]) => (
+          <section key={day} className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">{day === ALSO ? 'Also in this report' : `Ordered ${day}`}</h3>
+            {list.map(l => {
+              const id = keyOf(l);
+              const e = rows[id];
+              return (
+                <div key={l.id} className={cn('rounded-xl border p-3 space-y-2', filled(e) ? 'border-teal-300 bg-teal-50/40' : 'border-slate-200')}>
+                  <div className="text-sm font-bold text-slate-900">{l.testName}</div>
+                  {e.params.length ? (
+                    <div className="space-y-1.5">
+                      {e.params.map((p, i) => {
+                        const f = flagOf(p.value, p.ref);
+                        const pv = previousValue(all, l, p.name);
+                        return (
+                          <div key={i} className="grid grid-cols-[1fr_88px_1fr] gap-2 items-center">
+                            {i < e.fixed ? <span className="text-sm text-slate-700 truncate">{p.name}</span>
+                              : <input className="input text-sm py-1.5" placeholder="Parameter" value={p.name} onChange={ev => setParamField(id, i, { name: ev.target.value })} aria-label={`${l.testName}: new parameter`} />}
+                            <input className={cn('input text-sm py-1.5 font-semibold', f === 'H' && 'border-red-300 text-red-700', f === 'L' && 'border-amber-300 text-amber-800')}
+                              inputMode="decimal" value={p.value} onChange={ev => setParamField(id, i, { value: ev.target.value })} aria-label={`${l.testName}: ${p.name}`}
+                              placeholder={pv ? `prev ${pv.value}` : p.unit} />
+                            <span className="text-[11px] text-slate-500 truncate">{[p.ref, p.unit].filter(Boolean).join(' ')}{f ? <b className={f === 'H' ? 'text-red-700' : 'text-amber-800'}> {f === 'H' ? '↑' : '↓'}</b> : null}</span>
+                          </div>
+                        );
+                      })}
+                      <button type="button" className="text-xs font-semibold text-teal-700" onClick={() => addParam(id)}>+ Add parameter</button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-[1fr_88px_1fr] gap-2 items-center">
+                      <input className="input text-sm py-1.5 font-semibold" placeholder="Result, e.g. 12.5" value={e.result}
+                        onChange={ev => set(id, { result: ev.target.value })} aria-label={`${l.testName} result`} />
+                      <input className="input text-sm py-1.5" placeholder="Unit" value={e.unit} onChange={ev => set(id, { unit: ev.target.value })} aria-label={`${l.testName} unit`} />
+                      <input className="input text-xs py-1.5" placeholder="Normal range" value={e.refRange} onChange={ev => set(id, { refRange: ev.target.value })} aria-label={`${l.testName} normal range`} />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        ))}
+        <div className="flex gap-2">
+          <input className="input text-sm" list="bulk-test-names" placeholder="A test in the report that was not ordered, e.g. CBC" value={newName}
+            onChange={e => setNewName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTest(); } }} aria-label="Add a test" />
+          <datalist id="bulk-test-names">{COMMON_TESTS.map(t => <option key={t} value={t} />)}</datalist>
+          <button type="button" className="btn-secondary btn-sm flex-none" onClick={addTest} disabled={!newName.trim()}><Plus className="w-4 h-4" /> Add a test</button>
+        </div>
+        <div>
+          <label className="label">Report (photo or PDF) — kept with each test saved</label>
+          <ReportPicker value={report} onChange={setReport} />
         </div>
       </div>
     </Modal>
