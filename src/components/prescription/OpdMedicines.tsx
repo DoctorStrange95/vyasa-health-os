@@ -21,6 +21,28 @@ export function fromRunning(r: Medication, visits: VisitRecord[]): PickedDrug {
   };
 }
 
+const FORM_OF: [RegExp, string][] = [
+  [/^(tab|tabs|tablet)\b/i, 'Tab'], [/^(cap|caps|capsule)\b/i, 'Cap'], [/^(syr|syrup|susp)\b/i, 'Syr'],
+  [/^(inj|injection)\b/i, 'Inj'], [/^drops?\b/i, 'Drops'], [/^(cream|oint|ointment|gel|lotion)\b/i, 'Cream'],
+  [/^(mdi|inhaler)\b/i, 'MDI'], [/^sachet\b/i, 'Sachet'],
+];
+const FREQ_AT_END = /\s+(OD HS|OD|BD|TDS|QID|HS|SOS|weekly|once a week)\.?\s*$/i;
+const AMOUNT_IN = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|iu|units?)\b(?:\s*\/\s*\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml))?/i;
+
+/** One medicine from the "from elsewhere" line ("Naproxen 500 mg BD") as a prescription row that runs until stopped. */
+export function fromNoted(text: string): PickedDrug {
+  const t = text.trim();
+  const freq = FREQ_AT_END.exec(t);
+  const name = freq ? t.slice(0, freq.index).trim() : t;
+  const f = freq?.[1].toUpperCase();
+  return {
+    form: FORM_OF.find(([re]) => re.test(name))?.[1], drug: name, dose: AMOUNT_IN.exec(name)?.[0] ?? '', route: 'Oral',
+    frequency: f === 'WEEKLY' || f === 'ONCE A WEEK' ? 'Once a week' : f ?? '', duration: 'Continued', instructions: '',
+  } as PickedDrug;
+}
+/** The "from elsewhere" line as separate medicines ("None" = none). */
+export const notedList = (line: string) => (/^\s*none\s*$/i.test(line) ? [] : line.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean));
+
 /**
  * Where today's prescription starts from: the last one, what the patient takes
  * now, or any earlier one (ticking only the medicines wanted). Everything
@@ -108,7 +130,7 @@ export function RxPicker({ visits, onClose, onUse, startAt }: { visits: VisitRec
  * keeps running (printed under "Ongoing Medication") unless the doctor taps
  * Stop. Below, medicines from elsewhere (other doctors, bought by themselves).
  */
-export function RxAlsoTaking({ running, inRx, stopped, onStop, onAddToRx, outside, onOutside, notedOn }: {
+export function RxAlsoTaking({ running, inRx, stopped, onStop, onAddToRx, outside, onOutside, notedOn, onContinue }: {
   running: Medication[];
   inRx: Set<string>;
   stopped: Set<string>;
@@ -118,8 +140,14 @@ export function RxAlsoTaking({ running, inRx, stopped, onStop, onAddToRx, outsid
   onOutside: (v: string) => void;
   /** When the box was filled from the last consultation's note: that consultation's date. */
   notedOn?: string;
+  /** Write the ticked medicines from elsewhere into today's prescription (they leave this line). */
+  onContinue?: (meds: string[]) => void;
 }) {
   const rest = running.filter(r => !inRx.has(drugKey(r.drug)));
+  const others = notedList(outside);
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const picked = others.filter(m => ticked.has(m));
+  const tick = (m: string) => setTicked(t => { const n = new Set(t); if (n.has(m)) n.delete(m); else n.add(m); return n; });
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 space-y-2">
       {rest.length > 0 && (
@@ -141,6 +169,28 @@ export function RxAlsoTaking({ running, inRx, stopped, onStop, onAddToRx, outsid
               </div>
             );
           })}
+        </div>
+      )}
+      {onContinue && others.length > 0 && (
+        <div>
+          <div className="flex flex-wrap items-center gap-x-2 text-xs font-semibold text-slate-600 mb-1">
+            From elsewhere — tick the ones to continue in today's prescription
+            <button type="button" className="ml-auto font-semibold text-teal-700 hover:text-teal-900"
+              onClick={() => setTicked(picked.length === others.length ? new Set() : new Set(others))}>
+              {picked.length === others.length ? 'Untick all' : 'Tick all'}
+            </button>
+          </div>
+          {others.map(m => (
+            <label key={m} className="flex items-center gap-2 py-1 text-xs cursor-pointer">
+              <input type="checkbox" checked={ticked.has(m)} onChange={() => tick(m)} />
+              <span className="font-semibold text-slate-800">{m}</span>
+            </label>
+          ))}
+          <button type="button" disabled={!picked.length}
+            className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-40"
+            onClick={() => { onContinue(picked); setTicked(new Set()); }}>
+            <Plus className="w-3.5 h-3.5" /> Continue {picked.length || ''} in today's prescription
+          </button>
         </div>
       )}
       <div className="flex items-center gap-2">

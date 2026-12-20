@@ -27,7 +27,7 @@ import { ClinicalCalculators } from '@/components/ClinicalCalculators';
 import { PrintPreview, formatReferral, type ShareChoice } from '@/components/PrintPreview';
 import { RxSection, type RxRow, type RxForm } from '@/components/prescription/RxSection';
 import { ReadyMixPanel } from '@/components/prescription/ReadyMixPanel';
-import { RxStartFrom, RxAlsoTaking, RxPicker, fromRunning, type PickedDrug } from '@/components/prescription/OpdMedicines';
+import { RxStartFrom, RxAlsoTaking, RxPicker, fromNoted, fromRunning, notedList, type PickedDrug } from '@/components/prescription/OpdMedicines';
 import { AtAGlance } from '@/components/consult/AtAGlance';
 import { drugKey, drugWithDose, medLabel, notedElsewhere, rxFromRow, takingNow, type RoundAct } from '@/lib/rxCourse';
 import { RoundMedicines, roundOrders, roundChangeLines } from '@/components/ipd/RoundMedicines';
@@ -1964,7 +1964,12 @@ export default function ConsultPage() {
                 onStop={(id, stop) => { typedRef.current = true; setStopRx(x => { const n = new Set(x); if (stop) n.add(id); else n.delete(id); return n; }); }}
                 onAddToRx={r => bringIn([fromRunning(r, earlierVisits)])}
                 outside={draft.currentMeds} onOutside={v => set('currentMeds', v)}
-                notedOn={!editVisitId && notedBefore ? notedBefore.date : undefined} />
+                notedOn={!editVisitId && notedBefore ? notedBefore.date : undefined}
+                onContinue={meds => {
+                  bringIn(meds.map(fromNoted));
+                  const moved = new Set(meds.map(drugKey));
+                  set('currentMeds', notedList(draft.currentMeds).filter(m => !moved.has(drugKey(m))).join(', '));
+                }} />
             )}
           </div>
         </Section>

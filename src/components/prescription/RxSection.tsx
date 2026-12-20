@@ -183,6 +183,12 @@ function ChipPicker({ value, primary, secondary, onChange, placeholder }:
             {opt}
           </button>
         ))}
+        {/* A choice from "More" stays in sight once picked. */}
+        {!showMore && secondary.includes(value) && (
+          <button type="button" onClick={() => setShowMore(true)} className="px-2.5 py-1 rounded-lg text-xs font-semibold border bg-teal-600 text-white border-teal-600 shadow-sm">
+            {value}
+          </button>
+        )}
         <button type="button" onClick={() => setShowMore(v => !v)}
           className="px-2.5 py-1 rounded-lg text-xs text-slate-400 border border-slate-200 hover:bg-slate-50 flex items-center gap-1">
           {showMore ? <><ChevronUp className="w-3 h-3"/> Hide</> : <><ChevronDown className="w-3 h-3"/> More</>}
