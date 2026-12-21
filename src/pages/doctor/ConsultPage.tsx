@@ -57,6 +57,7 @@ import { LabChart } from '@/components/ipd/LabChart';
 import { AttachmentThumb } from '@/components/patient/AttachmentThumb';
 import { uploadVisitFile } from '@/lib/visitFiles';
 import { bareDoctorName } from '@/lib/portal';
+import { complaintOf, todaysAppointment } from '@/lib/bookedComplaint';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -555,15 +556,17 @@ export default function ConsultPage() {
         .filter((m, i, all) => all.findIndex(x => x.toLowerCase() === m.toLowerCase()) === i) // the same medicine saved twice prints once
         .join(', ');
 
-      // Derive consultation type from any appointment for this patient today
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const todayApt = appointments.find(a => a.patientId === patientId && a.date === todayStr);
+      // Today's appointment (India day; the one being seen now first): phone / video / clinic.
+      const todayApt = todaysAppointment(appointments, patientId);
       const consultationType = todayApt?.consultationType ?? undefined;
+      // The reason written at booking or registration is the complaint, not a diagnosis.
+      const booked = complaintOf(todayApt?.reason).toLowerCase();
+      const standingDx = patient.diagnosis ?? '';
 
       setDraft(d => ({
         ...d,
         allergiesNote: patient.allergies?.join(', ') ?? '',
-        diagnosis: patient.diagnosis ?? '',
+        diagnosis: booked && standingDx.trim().toLowerCase() === booked ? '' : standingDx,
         // Only auto-fill currentMeds if it's still empty (don't overwrite what doctor typed)
         // OPD lists running medicines in the prescription box; this field is for ones from elsewhere.
         currentMeds: d.currentMeds.trim() || !(patient.status === 'IPD' || patient.status === 'Critical') ? d.currentMeds : (prevActiveMeds || d.currentMeds),
@@ -577,6 +580,23 @@ export default function ConsultPage() {
       }));
     }
   }, [patientId]);
+
+  // What the patient said they are coming for (written when booking online, or at the front
+  // desk) starts the chief complaint of today's new OPD consultation. The appointments can
+  // arrive a moment after the page opens, so this waits for them; once per patient, never over
+  // what the doctor typed or a consultation already saved today.
+  const complaintFilled = useRef('');
+  useEffect(() => {
+    if (!patientId || complaintFilled.current === patientId || editParam) return;
+    const p = useAppStore.getState().patients.find(x => x.id === patientId);
+    if (!p || p.status === 'IPD' || p.status === 'Critical') return;
+    const complaint = complaintOf(todaysAppointment(appointments, patientId)?.reason);
+    if (!complaint) return;
+    complaintFilled.current = patientId;
+    if (typedRef.current || (sessionVisit && sessionVisit.patientId === patientId)) return;
+    if ((visits[patientId] ?? []).some(v => localDate(new Date(v.date)) === localDate())) return;
+    setDraft(d => (d.chiefComplaint.trim() ? d : { ...d, chiefComplaint: complaint }));
+  }, [patientId, appointments, patient?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Edit mode: a consultation chosen from Visit History (?edit=<id>), or
   // today's. Only the doctor who wrote it may edit, for 24 hours after it was
