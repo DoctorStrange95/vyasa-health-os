@@ -6,6 +6,7 @@ import {
   type DirectoryDoctor, type DoctorProfile, type PatientProfile, type PortalBooking, type SlotDay,
 } from '@/lib/portal';
 import { pickActiveProfile } from '@/lib/activeProfile';
+import { PROBLEM_REQUIRED, useProblemBox, useRequestComplaint } from '@/lib/requestComplaint';
 import { cn } from '@/lib/utils';
 import { PortalHeader } from './PortalParts';
 import { ComingSoon } from '@/components/portal/ComingSoon';
@@ -105,6 +106,8 @@ function BookingForm({ slug, onChangeDoctor }: { slug: string; onChangeDoctor: (
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState<PortalBooking | null>(null);
+  // Asked "Consult a doctor" first? The booking starts with that problem.
+  const problem = useProblemBox(useRequestComplaint(profileId), reason, setReason);
 
   useEffect(() => {
     let alive = true;
@@ -143,6 +146,11 @@ function BookingForm({ slug, onChangeDoctor }: { slug: string; onChangeDoctor: (
       return;
     }
     if (!profileId) { setError('Choose who the visit is for'); return; }
+    if (!reason.trim()) {
+      setError(PROBLEM_REQUIRED);
+      document.getElementById('visit-problem')?.focus();
+      return;
+    }
     setError(''); setBusy(true);
     try {
       setDone(await bookingApi.book({ doctorSlug: slug, clinicId: clinicId || undefined, profileId, date: pickedDate, time, reason: reason.trim() }));
@@ -240,8 +248,9 @@ function BookingForm({ slug, onChangeDoctor }: { slug: string; onChangeDoctor: (
           <Link to="/patient" className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-sm text-slate-500 flex items-center">+ Add family member</Link>
         </div>
         <div>
-          <label className="label">Reason for visit (optional)</label>
-          <input className="input" maxLength={300} placeholder="e.g. Fever for 3 days" value={reason} onChange={e => setReason(e.target.value)} />
+          <label className="label" htmlFor="visit-problem">What's the problem?</label>
+          <input id="visit-problem" className="input" maxLength={300} placeholder="e.g. Fever for 3 days" value={reason} onChange={e => problem.onType(e.target.value)} />
+          {problem.fromRequest && <p className="text-[11px] text-slate-500 mt-1">From your request to doctors — change it if you like.</p>}
         </div>
       </section>
 

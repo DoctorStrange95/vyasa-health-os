@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { firstOpen, inviteApi, rememberRef } from '@/lib/invites';
 import { readLinks } from '@/lib/profileLinks';
+import { PROBLEM_REQUIRED, useProblemBox, useRequestComplaint } from '@/lib/requestComplaint';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'https://vyasa-os-backend.onrender.com';
 
@@ -273,6 +274,8 @@ export default function DoctorPublicPage() {
   // A patient books from their account: who the visit is for (them or a family member).
   const [people, setPeople] = useState<PatientProfile[]>([]);
   const [whoId, setWhoId] = useState('');
+  // Asked "Consult a doctor" first? The booking starts with that problem.
+  const problem = useProblemBox(useRequestComplaint(whoId, !!signedInPatient), form.reason, v => setForm(f => ({ ...f, reason: v })));
   useEffect(() => {
     if (!signedInPatient) return;
     let alive = true;
@@ -364,6 +367,7 @@ export default function DoctorPublicPage() {
     if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Enter a valid email';
     if (!form.age || Number(form.age) < 1) e.age = 'Age is required';
     if (!form.gender) e.gender = 'Please select gender';
+    if (!form.reason.trim()) e.reason = PROBLEM_REQUIRED;
     setErrors(e);
     return !Object.keys(e).length;
   }
@@ -397,6 +401,7 @@ export default function DoctorPublicPage() {
   function handleDetailsNext() {
     if (signedInPatient) {
       if (!whoId) { setSlotError('Choose who the visit is for'); return; }
+      if (!form.reason.trim()) { setSlotError(PROBLEM_REQUIRED); return; }
       handleSubmit();
       return;
     }
@@ -935,9 +940,10 @@ export default function DoctorPublicPage() {
                     {!people.length && <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Loading your family…</p>}
                     <Link to="/patient/records" style={{ fontSize: 12, color: TEAL, fontWeight: 600 }}>+ Add a family member</Link>
                   </div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.7px' }}>Reason for visit</label>
-                  <input value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} placeholder="e.g. Fever"
-                    style={{ width: '100%', border: '1.5px solid #e2e8f0', borderRadius: 12, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', marginBottom: 14 }} />
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.7px' }}>What's the problem?</label>
+                  <input value={form.reason} onChange={e => problem.onType(e.target.value)} placeholder="e.g. Fever"
+                    style={{ width: '100%', border: '1.5px solid #e2e8f0', borderRadius: 12, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', marginBottom: problem.fromRequest ? 4 : 14 }} />
+                  {problem.fromRequest && <p style={{ fontSize: 11, color: '#64748b', margin: '0 0 14px' }}>From your request to doctors — change it if you like.</p>}
                   {feeNote}
                   {slotError && <p style={{ color: '#EF4444', fontSize: 12, margin: '0 0 10px' }}>{slotError}</p>}
                   <button onClick={handleDetailsNext} disabled={submitting || !whoId}
@@ -1009,9 +1015,10 @@ export default function DoctorPublicPage() {
                       </div>
                     </div>
                     <div>
-                      <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.7px' }}>Reason</label>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.7px' }}>What's the problem?</label>
                       <input value={form.reason} onChange={e => setForm(f => ({...f, reason: e.target.value}))} placeholder="e.g. Fever"
-                        style={{ width: '100%', border: '1.5px solid #e2e8f0', borderRadius: 12, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }} />
+                        style={{ width: '100%', border: `1.5px solid ${errors.reason ? '#EF4444' : '#e2e8f0'}`, borderRadius: 12, padding: '11px 14px', fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }} />
+                      {errors.reason && <p style={{ color: '#EF4444', fontSize: 11, margin: '4px 0 0' }}>{errors.reason}</p>}
                     </div>
                     <button onClick={handleDetailsNext} disabled={submitting}
                       style={{ background: submitting ? '#94a3b8' : `linear-gradient(135deg, ${TEAL}, #0891b2)`, color: 'white', border: 'none', borderRadius: 14, padding: '14px', fontSize: 15, fontWeight: 700, cursor: submitting ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontFamily: 'inherit', marginTop: 2, transition: 'all 0.2s', boxShadow: submitting ? 'none' : '0 4px 16px rgba(13,148,136,0.3)' }}>
