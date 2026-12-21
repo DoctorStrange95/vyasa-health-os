@@ -55,6 +55,8 @@ interface AppState {
   /** Save a result (values, report, notes). Creates the order first if the server has never seen it,
    *  e.g. a test written in a consultation's Investigations box. */
   saveLabResult: (lab: LabOrder, patch: Partial<LabOrder>) => void;
+  /** A test ordered by mistake that nobody has started: off the list (and out of its consultation's Investigations). */
+  removeLabOrder: (lab: LabOrder) => Promise<void>;
   setNursingNotes: (patientId: string, notes: NursingNote[]) => void;
   addNursingNote: (note: NursingNote) => void;
   setChatMessages: (patientId: string, msgs: ChatMessage[]) => void;
@@ -468,6 +470,24 @@ export const useAppStore = create<AppState>()(
         }, label: 'Lab result' })
       );
     });
+  },
+  removeLabOrder: async (lab) => {
+    const waiting = get().outbox.some(o => o.key === `lab:${lab.id}`);
+    let visitId: string | null = null, investigation: string | undefined;
+    // Never reached the server: dropping it here is enough.
+    if (!waiting) {
+      const { api } = await import('@/lib/api');
+      const r = await api.del<{ ok: true; visitId: string | null; investigation?: string }>(`/labs/${encodeURIComponent(lab.id)}`);
+      visitId = r.visitId; investigation = r.investigation;
+    }
+    set(s => ({
+      labOrders: { ...s.labOrders, [lab.patientId]: (s.labOrders[lab.patientId] ?? []).filter(l => l.id !== lab.id) },
+      outbox: s.outbox.filter(o => o.key !== `lab:${lab.id}` && o.key !== `labresult:${lab.id}`),
+      // The consultation's Investigations as the server now has them.
+      visits: visitId && investigation !== undefined
+        ? { ...s.visits, [lab.patientId]: (s.visits[lab.patientId] ?? []).map(v => v.id === visitId ? { ...v, investigation } : v) }
+        : s.visits,
+    }));
   },
   saveLabResult: (lab, patch) => {
     const known = (get().labOrders[lab.patientId] || []).some(l => l.id === lab.id);
@@ -1028,7 +1048,9 @@ export const useAppStore = create<AppState>()(
       const localLabs = get().labOrders;
       for (const [pid, list] of Object.entries(localLabs)) {
         const backendIds = new Set((labMap[pid] ?? []).map(l => l.id));
-        const localOnly = list.filter(l => !backendIds.has(l.id));
+        // A consultation's tests (vlab-…) are made and removed by the server from its Investigations box:
+        // one missing from the server was taken out of the consultation, not waiting to be uploaded.
+        const localOnly = list.filter(l => !backendIds.has(l.id) && !l.id.startsWith('vlab-'));
         for (const l of localOnly) {
           if (!queued.has(`lab:${l.id}`)) found.push({ key: `lab:${l.id}`, method: 'post', path: '/labs', body: l, label: 'Lab order', failedAt: now() });
         }

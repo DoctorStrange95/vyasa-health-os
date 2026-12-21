@@ -188,6 +188,9 @@ export function LabsPanel({ labs: allLabs, patientId, doctorName, readOnly }: Pr
 function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
   lab: LabOrder; all: LabOrder[]; readOnly?: boolean; onEdit: () => void; onView: () => void; loading: boolean;
 }) {
+  const removeLabOrder = useAppStore(st => st.removeLabOrder);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const done = isResulted(l);
   const bad = done && isAbnormal(l);
   const critical = l.critical || l.status === 'critical';
@@ -201,6 +204,13 @@ function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
   const inLab = !done && (l.status === 'collected' || l.status === 'processing');
   const showToast = useAppStore(st => st.showToast);
   const [printing, setPrinting] = useState(false);
+  // Written by mistake and nobody has started it (no sample, lab, result or report): it can be removed.
+  const removable = !readOnly && !done && !inLab && !fromLab && !l.sentAt && !hasValues && !l.hasReport && !l.reportDataUrl && !l.id.startsWith('visit-lab-');
+  async function remove() {
+    setRemoving(true);
+    try { await removeLabOrder(l); showToast(`${l.testName} removed${l.id.startsWith('vlab-') ? ' — and taken out of the consultation' : ''}`, 'success'); }
+    catch (e) { showToast(e instanceof Error ? e.message : 'Could not remove the test', 'error'); setRemoving(false); setConfirmRemove(false); }
+  }
   async function printLabReport() {
     setPrinting(true);
     const e = await printReportFrom(() => benchApi.report({ lab: l.id }), 'vyasa');
@@ -287,6 +297,12 @@ function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
                   {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />} View report
                 </button>
               )}
+              {removable && !confirmRemove && (
+                <button type="button" onClick={() => setConfirmRemove(true)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg">
+                  <Trash2 className="w-3.5 h-3.5" /> Remove
+                </button>
+              )}
               {!readOnly && !fromLab && !inLab && (
                 <button type="button" onClick={onEdit}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 px-3 py-1.5 rounded-lg">
@@ -295,6 +311,17 @@ function LabCard({ lab: l, all, readOnly, onEdit, onView, loading }: {
               )}
             </div>
           </div>
+          {confirmRemove && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 space-y-2">
+              <p className="text-sm text-red-800"><b>Remove {l.testName}?</b>{l.id.startsWith('vlab-') ? ' It is also taken out of the consultation’s investigations.' : ''}</p>
+              <div className="flex gap-2">
+                <button type="button" className="btn-secondary btn-sm" disabled={removing} onClick={() => setConfirmRemove(false)}>Keep</button>
+                <button type="button" className="btn-primary btn-sm !bg-red-600 hover:!bg-red-700 !border-red-600" disabled={removing} onClick={() => { void remove(); }}>
+                  {removing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />} Remove
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

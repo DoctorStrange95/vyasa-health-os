@@ -89,13 +89,21 @@ export default function PatientDetailPage() {
       if (rows.length > 0) setPrescriptions(id, rows.map(rxFromRow));
     }).catch(() => {});
     api.get<any[]>(`/labs/patient/${id}`).then(rows => {
-      if (!rows.length) return;
+      // The server's list wins (a test taken out of a consultation goes here too);
+      // tests this device has not sent yet stay.
+      const { outbox, labOrders: held } = useAppStore.getState();
+      const mine = held[id] ?? [];
+      const unsent = mine.filter(l => outbox.some(o => o.key === `lab:${l.id}`) && !rows.some(r => r.id === l.id));
+      // A result typed here that is still on its way: this device's copy, not the server's older one.
+      const typing = new Map(mine.filter(l => outbox.some(o => o.key === `labresult:${l.id}`)).map(l => [l.id, l]));
       // Report files are kept in memory, not in the persisted store.
-      setLabOrders(id, rows.map(r => {
+      setLabOrders(id, [...unsent, ...rows.map(r => {
+        const local = typing.get(r.id);
+        if (local) return local;
         const l = normalizeLab(r);
         if (l.reportDataUrl) { cacheReport(l.id, l.reportDataUrl); l.reportDataUrl = undefined; }
         return l;
-      }));
+      })]);
     }).catch(() => {});
     // Visits for this patient — includes orphaned visits saved with empty clinic_id (solo practice)
     api.get<any[]>(`/visits/patient/${id}`).then(rows => {
