@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import { usePartner } from '@/lib/partnerContext';
-import { partnerProblem, portalApi, type PartnerInfo } from '@/lib/portal';
+import { partnerProblem, portalApi, shopDetailsMissing, type PartnerInfo } from '@/lib/portal';
 import { PartnerDetailsFields } from '@/components/portal/PartnerDetailsFields';
 import { StaffLock } from '@/components/portal/StaffLock';
 
@@ -39,6 +39,11 @@ export default function PartnerProfilePage() {
         <p className="text-sm text-slate-500">{actingAs ? 'Run by your clinic' : `Signed in as ${account.email}`}. Patients see your name, address, phone and hours.</p>
       </div>
       {staff && <StaffLock what="edit the shop details and licence" />}
+      {!staff && shopDetailsMissing(partner) && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900" role="status">
+          <b>Add your phone number, {lab ? 'lab' : 'shop'} address and location to start.</b> Patients and doctors find you by them, and the rest of Vyasa opens once they're saved.
+        </div>
+      )}
       <section className="card p-4 sm:p-5">
         <fieldset disabled={staff} className="contents [&_input:disabled]:bg-slate-50 [&_select:disabled]:bg-slate-50 [&_textarea:disabled]:bg-slate-50 [&_input:disabled]:text-slate-600">
           <PartnerDetailsFields value={draft} onChange={setDraft} showErrors={tried} />

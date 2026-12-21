@@ -1,13 +1,9 @@
 import { useState } from 'react';
 import { CheckCircle2, Crosshair, Loader2, Plus, Trash2 } from 'lucide-react';
-import { STATES, partnerErrors, type LabTest, type PartnerField, type PartnerInfo } from '@/lib/portal';
+import { partnerErrors, type LabTest, type PartnerField, type PartnerInfo } from '@/lib/portal';
 import { cn } from '@/lib/utils';
-
-/** Match a reverse-geocoded state name to our list ("Jammu and Kashmir" → "Jammu & Kashmir"). */
-function matchState(name: string): string {
-  const n = name.toLowerCase().replace(/ and /g, ' & ').trim();
-  return STATES.find(s => s.toLowerCase() === n) ?? STATES.find(s => n.includes(s.toLowerCase())) ?? '';
-}
+import { STATES } from '@/lib/portal';
+import { locateShop } from '@/lib/locateShop';
 
 /**
  * Business details of a pharmacy or lab — used at sign-up and on the Profile
@@ -42,37 +38,22 @@ export function PartnerDetailsFields({ value: p, onChange, showErrors = false }:
   };
 
   /** GPS → map pin, then the address from the pin (OpenStreetMap). */
-  function fillFromLocation() {
-    if (!navigator.geolocation) { setLocNote('This device cannot share its location — type the address instead.'); return; }
+  async function fillFromLocation() {
     setLocating('finding'); setLocNote('');
-    navigator.geolocation.getCurrentPosition(async pos => {
-      const lat = Number(pos.coords.latitude.toFixed(6)), lng = Number(pos.coords.longitude.toFixed(6));
-      let next: PartnerInfo = { ...p, lat, lng };
-      setLocating('address');
-      try {
-        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1&zoom=18`, { headers: { 'Accept-Language': 'en' } });
-        const j = await r.json() as { address?: Record<string, string> };
-        const a = j.address ?? {};
-        const street = [a.house_number, a.building || a.shop || a.amenity, a.road, a.neighbourhood || a.suburb || a.quarter].filter(Boolean).join(', ');
-        const city = a.city || a.town || a.village || a.municipality || a.city_district || a.county || '';
-        const pin = (a.postcode ?? '').replace(/\D/g, '').slice(0, 6);
-        const state = matchState(a.state ?? '');
-        next = {
-          ...next,
-          // Don't overwrite an address the person typed; city, state and pincode come from the pin.
-          address: p.address.trim() ? p.address : street,
-          city: city || p.city,
-          state: state || p.state,
-          pincode: pin.length === 6 ? pin : p.pincode,
-        };
-        setLocNote('Filled from your location — check the address and correct anything that’s off.');
-      } catch {
-        setLocNote('Location pinned. The address couldn’t be looked up — please type it.');
-      }
-      onChange(next);
-      setLocating('');
-    }, () => { setLocating(''); setLocNote('Location was not shared — allow it in the browser, or type the address.'); },
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60_000 });
+    try {
+      const { lat, lng, found } = await locateShop();
+      if (!found) { onChange({ ...p, lat, lng }); setLocNote('Location pinned. The address couldn’t be looked up — please type it.'); return; }
+      onChange({
+        ...p, lat, lng,
+        // Don't overwrite an address the person typed; city, state and pincode come from the pin.
+        address: p.address.trim() ? p.address : found.street,
+        city: found.city || p.city,
+        state: found.state || p.state,
+        pincode: found.pincode.length === 6 ? found.pincode : p.pincode,
+      });
+      setLocNote('Filled from your location — check the address and correct anything that’s off.');
+    } catch (e) { setLocNote(e instanceof Error ? e.message : 'Location was not shared — type the address.'); }
+    finally { setLocating(''); }
   }
 
   return (
@@ -92,15 +73,16 @@ export function PartnerDetailsFields({ value: p, onChange, showErrors = false }:
       <div className="rounded-xl border border-slate-200 p-3 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-sm font-bold text-slate-800">Location</div>
+            <div className="text-sm font-bold text-slate-800">Location{!p.inClinic && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}</div>
             <div className="text-xs text-slate-500">Patients nearby find you by this. Best done at the {lab ? 'lab' : 'shop'}.</div>
           </div>
-          <button type="button" className={cn('btn-sm', p.lat !== null ? 'btn-secondary' : 'btn-primary')} onClick={fillFromLocation} disabled={!!locating}>
+          <button type="button" className={cn('btn-sm', p.lat !== null ? 'btn-secondary' : 'btn-primary')} onClick={() => { void fillFromLocation(); }} disabled={!!locating} aria-invalid={!!errors.location}>
             {locating ? <Loader2 className="w-4 h-4 animate-spin" /> : p.lat !== null ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Crosshair className="w-4 h-4" />}
             {locating === 'finding' ? 'Finding you…' : locating === 'address' ? 'Looking up the address…' : p.lat !== null ? 'Pinned — update' : 'Use my current location'}
           </button>
         </div>
         {locNote && <p className={cn('text-xs rounded-lg px-2.5 py-1.5', locNote.startsWith('Filled') ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800')}>{locNote}</p>}
+        {err('location')}
         <div className="grid sm:grid-cols-2 gap-3">
           <div className="sm:col-span-2">{text('address', 'Address', { required: true, placeholder: 'Shop / building, street, area' })}</div>
           {text('city', 'City / town', { required: true })}

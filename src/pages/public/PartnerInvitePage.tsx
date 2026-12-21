@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { FlaskConical, Loader2, Pill, ShieldCheck, Stethoscope } from 'lucide-react';
+import { CheckCircle2, Crosshair, FlaskConical, Loader2, Pill, ShieldCheck, Stethoscope } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { CertificateUpload, type CertificateFile } from '@/components/auth/CertificateUpload';
 import { partnerInviteApi } from '@/lib/doctorPartners';
+import { locateShop } from '@/lib/locateShop';
 
 /** A pharmacy / lab invited by a doctor: a short sign-up that signs them straight in. */
 export default function PartnerInvitePage() {
@@ -16,6 +17,24 @@ export default function PartnerInvitePage() {
   const [file, setFile] = useState<CertificateFile | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locNote, setLocNote] = useState('');
+
+  async function pinLocation() {
+    setLocating(true); setLocNote('');
+    try {
+      const { lat, lng, found } = await locateShop();
+      setPin({ lat, lng });
+      if (found) {
+        // Don't overwrite what they typed; city, state and pincode come from the pin.
+        setF(x => ({ ...x, address: x.address.trim() ? x.address : found.street, city: found.city || x.city, state: found.state || x.state,
+          pincode: found.pincode.length === 6 ? found.pincode : x.pincode }));
+        setLocNote('Filled from your location — check the address and correct anything that’s off.');
+      } else setLocNote('Location pinned. The address couldn’t be looked up — please type it.');
+    } catch (e) { setLocNote(e instanceof Error ? e.message : 'Location was not shared — type the address.'); }
+    finally { setLocating(false); }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -31,9 +50,10 @@ export default function PartnerInvitePage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!file) { setErr(`Upload a photo or PDF of your ${inv?.kind === 'lab' ? 'lab licence' : 'drug licence'}`); return; }
+    if (!pin) { setErr(`Set the ${inv?.kind === 'lab' ? 'lab' : 'shop'}'s location — tap "Use my current location" while you are there`); return; }
     setBusy(true); setErr('');
     try {
-      const data = await partnerInviteApi.join(token, { ...f, licenceFile: { name: file.name, data: file.data } });
+      const data = await partnerInviteApi.join(token, { ...f, lat: pin.lat, lng: pin.lng, licenceFile: { name: file.name, data: file.data } });
       portalSignIn(data);
       navigate('/partner', { replace: true });
     } catch (e2) { setErr(e2 instanceof Error ? e2.message : 'Could not create your account'); }
@@ -83,6 +103,17 @@ export default function PartnerInvitePage() {
         </div>
 
         <div className="rounded-3xl bg-white border border-slate-200 p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-bold text-slate-800">Location<span className="text-red-500 ml-0.5" aria-hidden="true">*</span></div>
+              <div className="text-xs text-slate-500">Patients nearby find you by this. Best done at the {lab ? 'lab' : 'shop'}.</div>
+            </div>
+            <button type="button" className={pin ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'} onClick={() => { void pinLocation(); }} disabled={locating}>
+              {locating ? <Loader2 className="w-4 h-4 animate-spin" /> : pin ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Crosshair className="w-4 h-4" />}
+              {locating ? 'Finding you…' : pin ? 'Pinned — update' : 'Use my current location'}
+            </button>
+          </div>
+          {locNote && <p className={`text-xs rounded-lg px-2.5 py-1.5 ${locNote.startsWith('Filled') ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>{locNote}</p>}
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2"><label className="label" htmlFor="pi-addr">Shop address</label><input id="pi-addr" className="input" value={f.address} onChange={set('address')} /></div>
             <div><label className="label" htmlFor="pi-city">City</label><input id="pi-city" className="input" value={f.city} onChange={set('city')} /></div>

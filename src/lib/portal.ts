@@ -82,6 +82,8 @@ export interface PartnerInfo {
   kind: 'pharmacy' | 'lab'; name: string; contactName: string; phone: string; licenceNo: string; nablNo: string; gstin: string;
   address: string; city: string; state: string; pincode: string; lat: number | null; lng: number | null;
   hours: string; homeService: boolean; radiusKm: number | null; tests: LabTest[];
+  /** A clinic's own pharmacy / lab: uses the clinic's address, so no map pin is asked. */
+  inClinic?: boolean;
 }
 export interface PortalAccount { id: number; name: string; email: string; role: Role; phone: string; approvalStatus: string;
   /** false: opened from a doctor's login link and no password chosen yet. */
@@ -127,7 +129,7 @@ export const emptyPartner = (kind: 'pharmacy' | 'lab'): PartnerInfo => ({
 });
 
 /** What is missing before a pharmacy / lab can be saved, or '' if nothing. */
-export type PartnerField = 'name' | 'contactName' | 'phone' | 'licenceNo' | 'address' | 'city' | 'state' | 'pincode' | 'gstin';
+export type PartnerField = 'name' | 'contactName' | 'phone' | 'licenceNo' | 'address' | 'city' | 'state' | 'pincode' | 'location' | 'gstin';
 /** What's missing or wrong, per field — shown under each field of the form. */
 export function partnerErrors(p: PartnerInfo): Partial<Record<PartnerField, string>> {
   const lab = p.kind === 'lab';
@@ -140,8 +142,19 @@ export function partnerErrors(p: PartnerInfo): Partial<Record<PartnerField, stri
   if (!p.city.trim()) e.city = 'Enter the city or town';
   if (!p.state) e.state = 'Choose the state';
   if (p.pincode.replace(/\D/g, '').length !== 6) e.pincode = 'Enter the 6-digit pincode';
+  if (!p.inClinic && (p.lat == null || p.lng == null)) e.location = `Set the ${lab ? 'lab' : 'shop'}'s location — tap "Use my current location" while you are there`;
   if (p.gstin && !/^[0-9A-Z]{15}$/.test(p.gstin.trim().toUpperCase())) e.gstin = 'GSTIN has 15 letters and digits';
   return e;
+}
+/**
+ * The shop details every pharmacy / lab must have before it can use Vyasa:
+ * phone, address, city, pincode and the map location (not the licence — that
+ * can follow). A doctor-added pharmacy / lab starts without them.
+ */
+export function shopDetailsMissing(p: PartnerInfo | null): boolean {
+  if (!p) return false;
+  return p.phone.replace(/\D/g, '').length < 10 || p.address.trim().length < 5 || !p.city.trim()
+    || p.pincode.replace(/\D/g, '').length !== 6 || (!p.inClinic && (p.lat == null || p.lng == null));
 }
 /** The first problem, for a single message (or '' when the form is complete). */
 export function partnerProblem(p: PartnerInfo): string {

@@ -5,7 +5,7 @@ import { ArrowLeft, Handshake, Lock, ShieldCheck, BarChart3, BellRing, Boxes, Gi
 import { useAuthStore } from '@/store/useAuthStore';
 import { onRealtime } from '@/lib/socket';
 import { cn } from '@/lib/utils';
-import { FULFIL_LABEL, ordersApi, portalApi, type ActingAs, type PartnerInfo, type PartnerOrder, type PortalAccount } from '@/lib/portal';
+import { FULFIL_LABEL, ordersApi, portalApi, shopDetailsMissing, type ActingAs, type PartnerInfo, type PartnerOrder, type PortalAccount } from '@/lib/portal';
 import { PartnerContext, type PartnerCtx } from '@/lib/partnerContext';
 import { PortalHeader } from '../PortalParts';
 import { PushPrompt } from '@/components/PushPrompt';
@@ -72,6 +72,8 @@ export default function PartnerLayout() {
   const setupDone = account?.passwordSet !== false && !!partner?.address?.trim() && !!partner?.pincode;
   const lab = (partner?.kind ?? role) === 'lab';
   const staff = actingAs?.level === 'staff';
+  // No phone, address or map location yet (e.g. a pharmacy / lab a doctor added): the shop details come first.
+  const detailsMissing = shopDetailsMissing(partner);
 
   const reloadOrders = useCallback(async () => {
     try {
@@ -190,6 +192,8 @@ export default function PartnerLayout() {
               <AccountPopups />
               {/* Billing, stock, indent and analytics open once setup is done (password + shop address). */}
               {staff && STAFF_HIDDEN.some(p => here.pathname.startsWith(p)) ? <Navigate to="/partner" replace />
+                : !staff && detailsMissing && !['/partner/profile', '/partner/setup'].some(p => here.pathname.startsWith(p))
+                ? <Navigate to="/partner/profile" replace />
                 : !setupDone && ['/partner/billing', '/partner/stock', '/partner/indents', '/partner/analytics'].some(p => here.pathname.startsWith(p))
                 ? <Navigate to={staff ? '/partner' : '/partner/setup'} replace /> : <Outlet />}
             </main>
