@@ -112,6 +112,9 @@ export default function PatientHomePage() {
           </>} />
         )}
 
+        {/* Shown once the account has loaded, so nothing below jumps down when the
+            profile appears above it, and the links carry the chosen person. */}
+        {(me || error) && <>
         {/* Medicines or tests: from a prescription photo, or tests chosen from a nearby lab's list. */}
         <div className="grid sm:grid-cols-2 gap-3">
           <UploadPrescription />
@@ -147,6 +150,7 @@ export default function PatientHomePage() {
           </span>
           <ChevronRight className="w-5 h-5 text-slate-400" />
         </Link>
+        </>}
       </main>
       {editing && <ProfileModal profile={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={saved} />}
     </div>

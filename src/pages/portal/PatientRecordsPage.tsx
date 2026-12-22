@@ -108,8 +108,12 @@ export default function PatientRecordsPage() {
           </p>
         )}
 
+        {/* Profile and records appear together once both have loaded: the card grows
+            with the hospital record numbers, which would push the records down. */}
+        {member && !data && !recError && <RecordsLoading error="" />}
+
         {/* Profile */}
-        {member && (
+        {member && (data || recError) && (
           <ProfileCard member={member} mrns={mrns} actions={<>
             <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(member)}><Pencil className="w-3.5 h-3.5" /> Edit profile</button>
             <AddHospitalRecord profileId={member.id} name={member.name} onAdded={reload} />
@@ -119,7 +123,7 @@ export default function PatientRecordsPage() {
         )}
 
         {/* What's on record */}
-        {member && (
+        {member && (data || recError) && (
           <section className="card p-4 sm:p-5">
             <div className="flex gap-1 bg-slate-100 rounded-xl p-1 mb-3" role="tablist" aria-label="Records">
               {TABS.map(({ key, label, Icon }) => {

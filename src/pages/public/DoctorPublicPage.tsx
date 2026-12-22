@@ -475,8 +475,11 @@ export default function DoctorPublicPage() {
     ].filter(Boolean).join('\n')
   );
 
+  // Separate keys for loading / not found / the page, so React draws the page afresh
+  // instead of stretching the loading box into it (the browser counted that as the
+  // whole page jumping: layout shift 0.15–0.2).
   if (loadingProfile) return (
-    <div style={{ minHeight: '100svh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9' }}>
+    <div key="loading" style={{ minHeight: '100svh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9' }}>
       <div style={{ textAlign: 'center' }}>
         <Loader2 style={{ width: 32, height: 32, color: TEAL, animation: 'spin 1s linear infinite', margin: '0 auto 12px' }} />
         <p style={{ color: '#94a3b8', fontSize: 13, fontFamily: 'Inter, sans-serif' }}>Loading profile…</p>
@@ -485,7 +488,7 @@ export default function DoctorPublicPage() {
   );
 
   if (notFound || !doctor) return (
-    <div style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', background: '#f1f5f9', fontFamily: 'Inter, sans-serif' }}>
+    <div key="not-found" style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', background: '#f1f5f9', fontFamily: 'Inter, sans-serif' }}>
       <div style={{ width: 64, height: 64, borderRadius: 16, background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto' }}>
         <Stethoscope style={{ width: 28, height: 28, color: '#94a3b8' }} />
       </div>
@@ -501,7 +504,7 @@ export default function DoctorPublicPage() {
     : (doctor.clinicName ? [{ id: '0', name: doctor.clinicName, address: doctor.clinicAddress, phone: doctor.clinicPhone, timings: doctor.timings }] : []);
 
   return (
-    <div style={{ minHeight: '100svh', background: '#f0f4f8', fontFamily: '"Inter", -apple-system, sans-serif', backgroundImage: 'radial-gradient(circle, rgba(13,148,136,0.04) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
+    <div key="page" style={{ minHeight: '100svh', background: '#f0f4f8', fontFamily: '"Inter", -apple-system, sans-serif', backgroundImage: 'radial-gradient(circle, rgba(13,148,136,0.04) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
 
       {/* ─── HERO BANNER ─────────────────────────────────────────────────── */}
       <div style={{

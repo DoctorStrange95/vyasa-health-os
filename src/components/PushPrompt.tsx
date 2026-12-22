@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BellRing, Loader2, Share, X } from 'lucide-react';
-import { enablePush, pushState, sendTestPush, type PushState } from '@/lib/push';
+import { enablePush, pushState, pushStateNow, sendTestPush, type PushState } from '@/lib/push';
 
 type Audience = 'doctor' | 'staff' | 'patient' | 'partner';
 const WORDS: Record<Audience, { title: string; sub: string }> = {
@@ -14,7 +14,7 @@ const snoozed = () => { try { return Number(localStorage.getItem(SNOOZE_KEY) || 
 
 /** Invites this person to switch on push alerts for this phone / computer. */
 export function PushPrompt({ audience, className = '' }: { audience: Audience; className?: string }) {
-  const [state, setState] = useState<PushState | null>(null);
+  const [state, setState] = useState<PushState | null>(pushStateNow);
   const [hidden, setHidden] = useState(snoozed);
   const [busy, setBusy] = useState(false);
   const [justOn, setJustOn] = useState(false);

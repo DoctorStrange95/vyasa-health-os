@@ -18,6 +18,20 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
   return Promise.race([navigator.serviceWorker.ready, new Promise<null>(r => setTimeout(() => r(null), 4000))]);
 }
 
+/**
+ * The answer when it can be told at once — no alerts here, blocked, or not
+ * allowed yet — so the prompt is on screen from the first paint instead of
+ * pushing the page down a moment later. null: only pushState() can tell
+ * (alerts allowed: are they on?).
+ */
+export function pushStateNow(): PushState | null {
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if (!supported) return isIos() && !isInstalled() ? 'needs-home-screen' : 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  if (Notification.permission === 'default') return 'off';
+  return null;
+}
+
 /** Can this device get alerts, and are they on? */
 export async function pushState(): Promise<PushState> {
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
