@@ -39,6 +39,8 @@ function buildJsonLd(d, pageUrl) {
     description: d.bio ? String(d.bio).slice(0, 300) : undefined,
     image: d.profilePhotoUrl || undefined,
     priceRange: d.consultationFee ? `₹${d.consultationFee}` : undefined,
+    telephone: clinic?.phone || d.clinicPhone || undefined,
+    isAcceptingNewPatients: d.acceptingPatients ? true : undefined,
   };
   if (clinic?.address || clinic?.city) {
     ld.address = {
@@ -122,6 +124,73 @@ function injectMeta(html, d, pageUrl) {
   return html.replace('</head>', `${extra}</head>`);
 }
 
+// ─── The profile as plain HTML, for search engines and slow phones ────────────
+// The app draws the page with JavaScript; until it does, the page held only its
+// <title> (about 17 words for Google). This puts the doctor's details — what the
+// page shows — into <div id="root">. React replaces it when it starts, so
+// people see the full page as before; on a slow phone they read this meanwhile.
+const NAVY = '#0f2040', TEAL = '#0d9488';
+const lines = (s) => String(s ?? '').split(/\r?\n|·|;/).map(x => x.replace(/^[\s•\-–]+/, '').trim()).filter(Boolean);
+const rupees = (n) => (n ? `₹${Number(n).toLocaleString('en-IN')}` : '');
+
+function buildBody(d) {
+  const clinics = d.clinics?.length ? d.clinics
+    : (d.clinicName ? [{ name: d.clinicName, address: d.clinicAddress, phone: d.clinicPhone, timings: d.timings }] : []);
+  const first = clinics[0] || {};
+  const city = first.city || '';
+  const degrees = d.degrees || d.qualification || '';
+  const box = 'background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px 18px;margin:12px 0';
+  const h2 = `font-size:15px;font-weight:800;color:${NAVY};margin:0 0 8px`;
+  const p = 'font-size:14px;color:#334155;line-height:1.55;margin:4px 0';
+  const list = (title, items) => items.length
+    ? `<section style="${box}"><h2 style="${h2}">${esc(title)}</h2><ul style="margin:0;padding-left:18px">${items.map(i => `<li style="${p}">${esc(i)}</li>`).join('')}</ul></section>` : '';
+
+  const clinicHtml = clinics.map(c => `<div style="padding:8px 0;border-top:1px solid #f1f5f9">
+      <h3 style="font-size:14px;font-weight:700;color:${NAVY};margin:0">${esc(c.name || 'Clinic')}</h3>
+      ${c.address ? `<p style="${p}">${esc(c.address)}${c.city && !String(c.address).includes(c.city) ? `, ${esc(c.city)}` : ''}${c.state ? `, ${esc(c.state)}` : ''}</p>` : ''}
+      ${c.timings ? `<p style="${p}">Timings: ${esc(c.timings)}</p>` : ''}
+      ${c.fee ? `<p style="${p}">Consultation fee: ${rupees(c.fee)}</p>` : ''}
+      ${c.phone ? `<p style="${p}">Phone: <a href="tel:${esc(c.phone)}" style="color:${TEAL}">${esc(c.phone)}</a></p>` : ''}
+    </div>`).join('');
+
+  const remote = [d.remotePhone && 'phone', d.remoteVideo && 'video'].filter(Boolean);
+  const facts = [
+    d.specialty || 'Doctor',
+    d.yearsExperience ? `${d.yearsExperience}+ years experience` : '',
+    d.nmcVerified ? 'Registration verified' : '',
+    d.acceptingPatients ? 'Accepting patients' : '',
+  ].filter(Boolean);
+  const findMore = [
+    d.specialty ? `<a href="https://www.vyasaa.com/doctors?specialty=${encodeURIComponent(d.specialty)}" style="color:${TEAL}">More ${esc(d.specialty)} doctors</a>` : '',
+    city ? `<a href="https://www.vyasaa.com/doctors?city=${encodeURIComponent(city)}" style="color:${TEAL}">Doctors in ${esc(city)}</a>` : '',
+    `<a href="https://www.vyasaa.com/" style="color:${TEAL}">Vyasa — doctors, pharmacies and labs in one place</a>`,
+  ].filter(Boolean).join(' · ');
+
+  return `<div id="dr-static" style="min-height:100svh;background:#f0f4f8;font-family:Inter,-apple-system,sans-serif">
+    <header style="background:linear-gradient(160deg,${NAVY} 0%,#163560 55%,#0d4b6e 100%);color:#fff;padding:28px 20px 32px">
+      <div style="max-width:720px;margin:0 auto">
+        <p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;margin:0 0 10px">Vyasa Integrated Healthcare</p>
+        <h1 style="font-size:26px;font-weight:800;margin:0">Dr. ${esc(d.name)}</h1>
+        ${degrees ? `<p style="font-size:14px;color:#cbd5e1;margin:6px 0 0">${esc(degrees)}</p>` : ''}
+        <p style="font-size:14px;color:#e2e8f0;margin:8px 0 0">${facts.map(esc).join(' · ')}</p>
+      </div>
+    </header>
+    <main style="max-width:720px;margin:0 auto;padding:4px 16px 32px">
+      <section style="${box}">
+        <h2 style="${h2}">Book an appointment</h2>
+        <p style="${p}">See Dr. ${esc(d.name)} in clinic${remote.length ? `, or consult by ${remote.join(' or ')}${d.teleFee ? ` (${rupees(d.teleFee)})` : ''}` : ''}. Pick a day and time on this page.</p>
+      </section>
+      ${clinics.length ? `<section style="${box}"><h2 style="${h2}">${clinics.length > 1 ? 'Clinics' : 'Clinic'}</h2>${clinicHtml}</section>` : ''}
+      ${d.bio ? `<section style="${box}"><h2 style="${h2}">About</h2><p style="${p}">${esc(d.bio)}</p></section>` : ''}
+      ${list('Services', lines(d.services))}
+      ${list('Education', lines(d.education))}
+      ${list('Awards', lines(d.awards))}
+      ${d.languages ? `<section style="${box}"><h2 style="${h2}">Languages</h2><p style="${p}">${esc(d.languages)}</p></section>` : ''}
+      <p style="font-size:13px;color:#64748b;margin:16px 4px">${findMore}</p>
+    </main>
+  </div>`;
+}
+
 export async function onRequestGet({ request, env, params }) {
   const url = new URL(request.url);
   const shell = await env.ASSETS.fetch(new URL('/index.html', url.origin));
@@ -143,6 +212,7 @@ export async function onRequestGet({ request, env, params }) {
       // Names are stored as "Dr. Chandan Raman"; this page adds "Dr." itself, so keep it once.
       doctor.name = String(doctor.name ?? '').replace(/^\s*(dr\.?\s+)+/i, '').trim();
       html = injectMeta(html, doctor, `https://app.vyasaa.com/dr/${encodeURIComponent(params.slug)}`);
+      html = html.replace('<div id="root"></div>', `<div id="root">${buildBody(doctor)}</div>`);
     }
   } catch {
     // Backend unreachable — fall through and serve the plain shell

@@ -5,7 +5,8 @@ const BACKEND = 'https://vyasa-os-backend.onrender.com';
 export async function onRequestGet() {
   try {
     const r = await fetch(`${BACKEND}/public/sitemap.xml`, {
-      cf: { cacheTtl: 3600, cacheEverything: true },
+      // Keep a good copy for an hour, never an error (the server may be waking up).
+      cf: { cacheTtlByStatus: { '200-299': 3600, '400-599': 0 }, cacheEverything: true },
     });
     if (!r.ok) return new Response('Sitemap unavailable', { status: 503 });
     return new Response(await r.text(), {
