@@ -211,6 +211,8 @@ export interface Applicant {
     kind: 'pharmacy' | 'lab'; name: string; contact: string; address: string; pincode: string; gstin: string; nabl: string; licence: string;
     /** Set when a doctor opened it as their clinic's own pharmacy / lab. */
     clinic?: ClinicLink | null;
+    /** An independent shop: shown on the website, in patients' "near me" lists and doctors' search (older servers leave it out). */
+    listed?: boolean;
   } | null;
   /** Staff and doctors joining a clinic: the clinic approves them, not the super admin. */
   clinicDecides?: boolean; joiningClinic?: string; invitedByName?: string;
@@ -233,6 +235,7 @@ export const approvalsApi = {
   reject: (id: number, reason: string) => api.post<{ ok: true }>(`/admin/users/${id}/reject`, { reason }),
   block: (id: number) => api.post<{ ok: true }>(`/admin/users/${id}/block`, {}),
   unblock: (id: number) => api.post<{ ok: true }>(`/admin/users/${id}/unblock`, {}),
+  setListed: (id: number, show: boolean) => api.post<{ ok: true; listed: boolean }>(`/admin/crm/approvals/${id}/listed`, { show }),
   sessions: (id: number) => api.get<LoginSession[]>(`/admin/users/${id}/sessions`),
   requestProof: (ids?: number[]) => api.post<{ sent: number; failed: string[] }>('/admin/crm/approvals/request-proof', ids ? { ids } : {}),
   email: (id: number, subject: string, body: string) => api.post<{ ok: true }>(`/admin/crm/approvals/${id}/email`, { subject, body }),

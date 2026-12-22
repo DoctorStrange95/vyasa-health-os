@@ -157,6 +157,8 @@ export default function ApprovalsView() {
               : setConfirmBlock(a.id))}
             onCancelBlock={() => setConfirmBlock(null)}
             onUnblock={() => { void act(a.id, () => approvalsApi.unblock(a.id), { status: 'approved' }, `${shownName(a)} unblocked`); }}
+            onListed={show => { if (a.partner) void act(a.id, () => approvalsApi.setListed(a.id, show), { partner: { ...a.partner, listed: show } },
+              show ? `${shownName(a)} is shown to patients again` : `${shownName(a)} is hidden from patients — sign-in still works`); }}
             onCertificate={() => { void openCertificate(a); }}
           />
         ))}
@@ -186,11 +188,11 @@ function Detail({ label, value, warn }: { label: string; value: string; warn?: b
   );
 }
 
-function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskProof, onEmail, onHistory, onProfile, onOpenPerson, onBlock, onCancelBlock, onUnblock, onCertificate }: {
+function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskProof, onEmail, onHistory, onProfile, onOpenPerson, onBlock, onCancelBlock, onUnblock, onListed, onCertificate }: {
   a: Applicant; busy: boolean; confirmingBlock: boolean;
   onApprove: () => void; onReject: () => void; onAskProof: () => void; onEmail: () => void; onHistory: () => void; onProfile: () => void;
   onOpenPerson: (id: number) => void;
-  onBlock: () => void; onCancelBlock: () => void; onUnblock: () => void; onCertificate: () => void;
+  onBlock: () => void; onCancelBlock: () => void; onUnblock: () => void; onListed: (show: boolean) => void; onCertificate: () => void;
 }) {
   const [label, tone] = STATUS_TONE[a.status] ?? STATUS_TONE.pending;
   const phone = a.phone.replace(/\D/g, '');
@@ -399,6 +401,18 @@ function ApplicantCard({ a, busy, confirmingBlock, onApprove, onReject, onAskPro
               <button type="button" className="btn-secondary btn-sm justify-center !text-amber-700" disabled={busy} onClick={onBlock}><Ban className="w-3.5 h-3.5" /> Block</button>
             )}
           </div>
+          {p && !p.clinic && a.status === 'approved' && p.listed !== undefined && (
+            <button type="button" role="switch" aria-checked={p.listed} disabled={busy} onClick={() => onListed(!p.listed)}
+              className="w-full flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left disabled:opacity-50">
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold text-slate-800">{p.listed ? 'Shown to patients' : 'Hidden from patients'}</span>
+                <span className="block text-[11px] text-slate-500">Website, “near me” and doctor search</span>
+              </span>
+              <span className={cn('relative w-10 h-6 rounded-full flex-none transition-colors', p.listed ? 'bg-teal-500' : 'bg-slate-300')}>
+                <span className={cn('absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform', p.listed && 'translate-x-4')} />
+              </span>
+            </button>
+          )}
           {confirmingBlock && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 space-y-2">
               <div className="font-semibold">Block {a.partner ? shownName(a) : bareName(a.name)}? They won't be able to sign in.</div>
