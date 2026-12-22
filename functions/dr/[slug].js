@@ -136,8 +136,6 @@ const rupees = (n) => (n ? `₹${Number(n).toLocaleString('en-IN')}` : '');
 function buildBody(d) {
   const clinics = d.clinics?.length ? d.clinics
     : (d.clinicName ? [{ name: d.clinicName, address: d.clinicAddress, phone: d.clinicPhone, timings: d.timings }] : []);
-  const first = clinics[0] || {};
-  const city = first.city || '';
   const degrees = d.degrees || d.qualification || '';
   const box = 'background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px 18px;margin:12px 0';
   const h2 = `font-size:15px;font-weight:800;color:${NAVY};margin:0 0 8px`;
@@ -160,9 +158,11 @@ function buildBody(d) {
     d.nmcVerified ? 'Registration verified' : '',
     d.acceptingPatients ? 'Accepting patients' : '',
   ].filter(Boolean);
+  // The www.vyasaa.com pages this doctor is listed on (the server names them).
   const findMore = [
-    d.specialty ? `<a href="https://www.vyasaa.com/doctors?specialty=${encodeURIComponent(d.specialty)}" style="color:${TEAL}">More ${esc(d.specialty)} doctors</a>` : '',
-    city ? `<a href="https://www.vyasaa.com/doctors?city=${encodeURIComponent(city)}" style="color:${TEAL}">Doctors in ${esc(city)}</a>` : '',
+    d.specialtyPage ? `<a href="https://www.vyasaa.com/specialists/${encodeURIComponent(d.specialtyPage.slug)}" style="color:${TEAL}">More ${esc(d.specialtyPage.name)}</a>` : '',
+    d.cityPage ? `<a href="https://www.vyasaa.com/doctors-in/${encodeURIComponent(d.cityPage.slug)}" style="color:${TEAL}">Doctors, pharmacies and labs in ${esc(d.cityPage.name)}</a>` : '',
+    `<a href="https://www.vyasaa.com/consult-online" style="color:${TEAL}">Consult a doctor online</a>`,
     `<a href="https://www.vyasaa.com/" style="color:${TEAL}">Vyasa — doctors, pharmacies and labs in one place</a>`,
   ].filter(Boolean).join(' · ');
 
@@ -210,7 +210,7 @@ export async function onRequestGet({ request, env, params }) {
     if (r.ok) {
       const doctor = await r.json();
       // Names are stored as "Dr. Chandan Raman"; this page adds "Dr." itself, so keep it once.
-      doctor.name = String(doctor.name ?? '').replace(/^\s*(dr\.?\s+)+/i, '').trim();
+      doctor.name = String(doctor.name ?? '').replace(/^\s*(dr\.\s*|dr\s+)+/i, '').trim();
       html = injectMeta(html, doctor, `https://app.vyasaa.com/dr/${encodeURIComponent(params.slug)}`);
       html = html.replace('<div id="root"></div>', `<div id="root">${buildBody(doctor)}</div>`);
     }
