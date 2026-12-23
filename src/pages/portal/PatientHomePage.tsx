@@ -119,14 +119,14 @@ export default function PatientHomePage() {
             <div className="min-w-0 flex-1">
               <div className="text-xl sm:text-2xl font-extrabold leading-tight">Consult a doctor</div>
               <p className="text-sm text-teal-50/90 mt-1">{forSelf ? 'Choose a doctor yourself, or tell us the problem and doctors respond.' : `For ${first(active!.name)} — choose a doctor, or tell us the problem and doctors respond.`}</p>
-              <div className="flex flex-wrap gap-1.5 mt-3 text-xs font-semibold">
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1"><CalendarPlus className="w-3.5 h-3.5" /> Choose a doctor</span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1"><MapPin className="w-3.5 h-3.5" /> Clinic near you</span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1"><Phone className="w-3.5 h-3.5" /> Phone</span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1"><Video className="w-3.5 h-3.5" /> Video — across India</span>
-              </div>
             </div>
             <span className="hidden sm:inline-flex flex-none self-center items-center gap-1 rounded-xl bg-white text-teal-700 font-bold text-sm px-4 py-2.5 group-hover:gap-2 transition-all">Start <ArrowRight className="w-4 h-4" /></span>
+          </div>
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-1.5 mt-4 sm:mt-3 sm:pl-[72px] text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5"><MapPin className="w-3.5 h-3.5 flex-none" /> Clinic near you</span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5"><Phone className="w-3.5 h-3.5 flex-none" /> Phone call</span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5"><Video className="w-3.5 h-3.5 flex-none" /> Video call</span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5"><CalendarPlus className="w-3.5 h-3.5 flex-none" /> Choose a doctor</span>
           </div>
           <span className="sm:hidden mt-4 flex items-center justify-center gap-1 rounded-xl bg-white text-teal-700 font-bold text-sm py-2.5">Start <ArrowRight className="w-4 h-4" /></span>
         </Link>

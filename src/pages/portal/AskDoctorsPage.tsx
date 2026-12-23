@@ -219,18 +219,6 @@ export default function AskDoctorsPage() {
           </div>
         )}
 
-        {!doctorSlug && (
-          <Link to="/patient/book" className="card p-3.5 flex items-center gap-3 hover:border-teal-300 transition-colors">
-            <span className="flex-none w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center"><CalendarPlus className="w-5 h-5" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-bold text-slate-900 text-sm">Know which doctor you want?</span>
-              <span className="block text-xs text-slate-500">Choose a doctor yourself — by name, speciality or city — and book a time</span>
-            </span>
-            <ChevronRight className="w-5 h-5 text-slate-400 flex-none" />
-          </Link>
-        )}
-        {!doctorSlug && <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Or let doctors respond to you</div>}
-
         {directUnavailable && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             {doctorError || `${drName} isn't taking phone or video consults right now.`}{' '}
@@ -238,20 +226,43 @@ export default function AskDoctorsPage() {
           </div>
         )}
 
-        <div className={cn('grid gap-2', modes.length === 3 ? 'grid-cols-3' : 'grid-cols-2')} role="radiogroup" aria-label="How do you want to consult?">
-          {modes.map(([m, label, hint]) => {
-            const Icon = m === 'clinic' ? MapPin : m === 'phone' ? Phone : Video;
-            return (
-              <button key={m} type="button" role="radio" aria-checked={mode === m}
-                onClick={() => { setMode(m); if (m !== 'clinic' && f.window === 'any' && f.date === istDay(0)) set('window', 'now'); if (m === 'clinic' && f.window === 'now') set('window', 'any'); }}
-                className={cn('rounded-2xl border-2 p-3 text-left transition-colors', mode === m ? 'border-teal-600 bg-teal-50' : 'border-slate-200 bg-white hover:border-slate-300')}>
-                <Icon className={cn('w-5 h-5', mode === m ? 'text-teal-700' : 'text-slate-400')} />
-                <div className="font-bold text-slate-900 text-sm mt-1">{label}</div>
-                <div className="text-[11px] text-slate-500 leading-tight">{hint}</div>
-              </button>
-            );
-          })}
-        </div>
+        {/* How to see a doctor: one list — a clinic visit, a call, or choosing the doctor yourself. */}
+        <section className="card p-3 sm:p-4" aria-label="How do you want to see a doctor?">
+          <h2 className="font-bold text-slate-900 px-1 mb-2.5">{doctorSlug ? 'How do you want to consult?' : 'How would you like to see a doctor?'}</h2>
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="How do you want to consult?">
+            {modes.map(([m, label]) => {
+              const Icon = m === 'clinic' ? MapPin : m === 'phone' ? Phone : Video;
+              const on = mode === m;
+              const hint = doctorSlug
+                ? (m === 'phone' ? `${drName} calls you` : `${drName} sends a video link`)
+                : m === 'clinic' ? 'Doctors near you reply with a time' : m === 'phone' ? 'A doctor calls you — your state first, then all India' : 'Talk face to face online — no app needed';
+              return (
+                <button key={m} type="button" role="radio" aria-checked={on}
+                  onClick={() => { setMode(m); if (m !== 'clinic' && f.window === 'any' && f.date === istDay(0)) set('window', 'now'); if (m === 'clinic' && f.window === 'now') set('window', 'any'); }}
+                  className={cn('flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left transition-colors', on ? 'border-teal-600 bg-teal-50' : 'border-slate-200 bg-white hover:border-slate-300')}>
+                  <span className={cn('flex-none w-10 h-10 rounded-xl flex items-center justify-center', on ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-500')}><Icon className="w-5 h-5" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold text-slate-900 text-sm">{m === 'clinic' ? 'Visit a clinic near you' : label}</span>
+                    <span className="block text-xs text-slate-500 leading-snug">{hint}</span>
+                  </span>
+                  <span className={cn('flex-none w-5 h-5 rounded-full border-2 flex items-center justify-center', on ? 'border-teal-600' : 'border-slate-300')} aria-hidden="true">
+                    {on && <span className="w-2.5 h-2.5 rounded-full bg-teal-600" />}
+                  </span>
+                </button>
+              );
+            })}
+            {!doctorSlug && (
+              <Link to="/patient/book" className="flex items-center gap-3 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 px-3 py-2.5 transition-colors">
+                <span className="flex-none w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center"><CalendarPlus className="w-5 h-5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold text-slate-900 text-sm">Choose a doctor yourself</span>
+                  <span className="block text-xs text-slate-500 leading-snug">By name, speciality or city — book a time</span>
+                </span>
+                <ChevronRight className="w-5 h-5 text-slate-400 flex-none" />
+              </Link>
+            )}
+          </div>
+        </section>
 
         <section className="card p-4 space-y-3">
           <h2 className="font-bold text-slate-900">Who and what</h2>
@@ -347,7 +358,7 @@ export default function AskDoctorsPage() {
           <label className="flex gap-2 items-start text-sm text-slate-700">
             <input type="checkbox" className="mt-1" checked={fallbackOn} onChange={e => setFallbackOn(e.target.checked)} />
             <span>
-              <b className="text-slate-900">Also ask doctors by phone or video</b> if nobody accepts in {f.window === 'now' ? '10' : '15'} minutes — first in your state, then across India. Whoever accepts first, at a clinic or on a call, gets it.
+              <b className="text-slate-900">Also ask doctors by phone or video</b> if nobody accepts in 5 minutes — first in your state, then across India. Whoever accepts first, at a clinic or on a call, gets it.
               <span className="block text-xs text-slate-500 mt-0.5">I agree to consult by phone or video if such a doctor accepts. The doctor may ask me to visit in person if needed.</span>
             </span>
           </label>
@@ -396,7 +407,7 @@ export default function AskDoctorsPage() {
           where={remote ? '' : [place?.label || f.city.trim(), f.pincode].filter(Boolean).join(' · ') || 'Your location'}
           withinKm={f.radiusKm} maxFee={f.maxFee}
           fallbackOn={fallbackOn} setFallbackOn={setFallbackOn} fallbackMode={fallbackMode} setFallbackMode={setFallbackMode}
-          waitMin={f.window === 'now' ? 10 : 15}
+          waitMin={5}
           onChange={() => setConfirming(false)} onSend={send} />
       )}
     </div>
