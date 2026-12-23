@@ -1,6 +1,7 @@
+import { JoinLink, isVyasaCall } from '@/components/JoinLink';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, Loader2, MapPin, Paperclip, Phone, Stethoscope, Video } from 'lucide-react';
+import { CalendarClock, FileText, Loader2, MapPin, Paperclip, Phone, Stethoscope, Video } from 'lucide-react';
 import { PrintPreview } from '@/components/PrintPreview';
 import { DEFAULT_PAD } from '@/store/usePadStore';
 import { visitToPrintDraft, visitVaccines, visitProcedures } from '@/lib/printDraft';
@@ -68,16 +69,21 @@ export function MyAppointments({ profiles, profileId = null }: { profiles: Patie
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-bold text-slate-900">{b.doctorName}</span>
-          <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', STATUS[b.status][1])}>{STATUS[b.status][0]}</span>
+          <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', b.consulted ? 'bg-slate-100 text-slate-700' : b.callEnded ? 'bg-sky-50 text-sky-800' : STATUS[b.status][1])}>{b.consulted ? 'Consulted' : b.callEnded ? 'Call ended' : STATUS[b.status][0]}</span>
         </div>
         <div className="text-xs text-slate-600">{b.specialty ? `${b.specialty} · ` : ''}for {who(b)}</div>
         {b.clinicName && <div className="text-xs text-slate-500 flex items-start gap-1 mt-0.5"><MapPin className="w-3 h-3 mt-0.5 flex-none" />{b.clinicName}{b.clinicAddress ? `, ${b.clinicAddress}` : ''}</div>}
         {b.status === 'confirmed' && b.clinicPhone && <a href={`tel:${b.clinicPhone}`} className="text-xs text-teal-700 font-semibold inline-flex items-center gap-1 mt-0.5"><Phone className="w-3 h-3" />{b.clinicPhone}</a>}
         {b.status === 'confirmed' && b.payPending && <div className="text-xs font-semibold text-amber-800 bg-amber-50 rounded-lg px-2 py-1 mt-1 w-fit">💳 Pay first — see “Pay to confirm your visit”{b.consultationType === 'video' ? '. The video link appears once the doctor confirms your payment.' : ''}</div>}
         {b.status === 'confirmed' && b.consultationType === 'video' && b.meetingLink && (
-          <a href={b.meetingLink} target="_blank" rel="noreferrer" className="btn-primary btn-sm mt-1 w-fit"><Video className="w-3.5 h-3.5" /> Join video call</a>
+          <JoinLink href={b.meetingLink} className="btn-primary btn-sm mt-1 w-fit"><Video className="w-3.5 h-3.5" /> {b.callEnded ? 'Join again' : 'Join video call'}</JoinLink>
         )}
-        {b.status === 'confirmed' && b.consultationType === 'phone' && <div className="text-xs text-slate-600 mt-0.5">📞 The doctor will call you on your registered number.</div>}
+        {b.callEnded && <div className="text-xs text-slate-600 mt-0.5">Call ended. The doctor will send your prescription here — you'll be told.</div>}
+        {b.status === 'confirmed' && b.consultationType === 'phone' && !b.consulted && !b.callEnded && <div className="text-xs text-slate-600 mt-0.5">📞 {b.callLink ? 'The doctor will call you here in Vyasa — your number is not shared.' : 'The doctor will call you on your registered number.'}</div>}
+        {b.status === 'confirmed' && b.consultationType === 'phone' && b.callLink && (
+          <JoinLink href={b.callLink} className="btn-primary btn-sm mt-1 w-fit"><Phone className="w-3.5 h-3.5" /> {b.callEnded ? 'Join again' : 'Join the call'}</JoinLink>
+        )}
+        {b.consulted && <Link to="/patient/records" className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1 mt-0.5"><FileText className="w-3 h-3" /> Get prescription</Link>}
         {b.notes && <div className="text-xs text-slate-600 mt-1 bg-slate-50 rounded-lg px-2 py-1">Clinic: {b.notes}</div>}
         {b.status === 'confirmed' && (
           <button type="button" className="mt-1.5 btn-secondary btn-sm w-fit" onClick={() => setSendingTo(b)}>
@@ -196,20 +202,24 @@ export function MyCareRequests({ profileId = null }: { profileId?: string | null
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600"><ModeIcon r={r} /> {modeLabel(r)}</span>
           <span className="font-semibold text-slate-900">{r.directDoctor && r.sentTo <= 1 ? `Dr. ${bareDoctorName(r.directDoctor)}` : r.specialty || 'Any doctor'}</span>
-          <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', r.done ? 'bg-slate-100 text-slate-600' : CARE_STATUS[r.status][1])}>{r.done ? 'Consultation done' : CARE_STATUS[r.status][0]}</span>
+          <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', r.done ? 'bg-slate-100 text-slate-700' : r.callEnded ? 'bg-sky-50 text-sky-800' : CARE_STATUS[r.status][1])}>{r.done ? 'Consulted' : r.callEnded ? 'Call ended' : CARE_STATUS[r.status][0]}</span>
         </div>
         <div className="text-xs text-slate-600">{r.complaint} · for {r.patientName}</div>
+        {r.done && <Link to="/patient/records" className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1 mt-0.5"><FileText className="w-3 h-3" /> Get prescription</Link>}
         {!compact && <div className="text-xs text-slate-500">{dayLabel(r.date)} · {CARE_WINDOWS.find(([w]) => w === r.window)?.[1]}{r.status === 'open' ? (r.directDoctor && r.sentTo <= 1 ? ` · waiting for Dr. ${bareDoctorName(r.directDoctor)}` : ` · sent to ${r.sentTo} doctor${r.sentTo === 1 ? '' : 's'}`) : ''}</div>}
         {r.accepted && !compact && (
           <div className="mt-1.5 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2 text-sm">
             <div><b>{r.accepted.doctorName}</b>{r.accepted.specialty ? ` · ${r.accepted.specialty}` : ''} {r.mode === 'phone' ? 'will call you' : r.mode === 'video' ? 'will see you on video' : 'will see you'} at <b>{time12(r.accepted.time)}</b></div>
             {(r.mode ?? 'clinic') === 'clinic' && <div className="text-xs text-slate-600">{r.accepted.clinicName}{r.accepted.clinicAddress ? `, ${r.accepted.clinicAddress}` : ''}</div>}
-            {r.mode === 'phone' && <div className="text-xs text-slate-600">On your registered mobile number — keep your phone with you.</div>}
+            {r.callEnded
+              ? <div className="text-xs text-slate-600">Call ended. {r.accepted.doctorName} will send your prescription here — you'll be told. If you need to talk again, join the call.</div>
+              : r.mode === 'phone' && <div className="text-xs text-slate-600">{r.callLink ? 'Here in Vyasa — keep Vyasa open, it rings. Your number is not shared.' : 'On your registered mobile number — keep your phone with you.'}</div>}
             <div className="flex flex-wrap gap-3 mt-1">
               {r.payPending && <span className="text-xs font-semibold text-amber-800 bg-amber-50 rounded-lg px-2 py-1">💳 Pay first — see “Pay to confirm your visit”{r.mode === 'video' ? '; the video link appears after the doctor confirms it' : ''}</span>}
               {r.mode === 'video' && r.meetingLink && (
-                <a href={r.meetingLink} target="_blank" rel="noreferrer" className="btn-primary btn-sm" title="If it says the meeting hasn't started, keep the page open — it starts when the doctor joins"><Video className="w-3.5 h-3.5" /> Join video call</a>
+                <JoinLink href={r.meetingLink} className="btn-primary btn-sm" title={isVyasaCall(r.meetingLink) ? undefined : "If it says the meeting hasn't started, keep the page open — it starts when the doctor joins"}><Video className="w-3.5 h-3.5" /> {r.callEnded ? 'Join again' : 'Join video call'}</JoinLink>
               )}
+              {r.mode === 'phone' && r.callLink && <JoinLink href={r.callLink} className="btn-primary btn-sm"><Phone className="w-3.5 h-3.5" /> {r.callEnded ? 'Join again' : 'Join the call'}</JoinLink>}
               {r.accepted.clinicPhone && <a href={`tel:${r.accepted.clinicPhone}`} className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1"><Phone className="w-3 h-3" />Call clinic</a>}
               {r.bookingId && !r.done && (
                 <button type="button" className="text-xs font-semibold text-teal-700 inline-flex items-center gap-1" onClick={() => setSendingFor(r)}>

@@ -12,7 +12,7 @@ import { PullToRefresh } from '@/components/PullToRefresh';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePadStore } from '@/store/usePadStore';
-import { connectSocket, disconnectSocket } from '@/lib/socket';
+import { connectSocket } from '@/lib/socket';
 import { IncomingCareRequest } from '@/components/doctor/IncomingCareRequest';
 import { TempPasswordNotice } from '@/components/staff/TempPasswordNotice';
 import { PaymentAlerts } from '@/components/doctor/PaymentAlerts';
@@ -47,8 +47,7 @@ export function AppLayout() {
   // the user navigates to a specific page.
   useEffect(() => {
     if (!user || isDemo) return;
-    const sock = connectSocket();
-    if (!sock) return;
+    connectSocket();
     // patient_status_change — emitted by backend when a patient's status/priority changes.
     // Merge into the store so the doctor's patient list reflects it without a page refresh.
     const onStatusChange = (data: { patientId: string; status?: string; priority?: string }) => {
@@ -61,11 +60,9 @@ export function AppLayout() {
       );
       setPatients(updated);
     };
-    sock.on('patient_status_change', onStatusChange);
-    return () => {
-      sock.off('patient_status_change', onStatusChange);
-      disconnectSocket();
-    };
+    // The connection stays for the whole visit (calls and alerts use it outside this layout too);
+    // it closes on sign-out (lib/socket).
+    return onRealtime('patient_status_change', onStatusChange);
   }, [user?.id, isDemo]);
 
   // Loud ring for a new booking while Vyasa is open (sound unlocks on the first tap).

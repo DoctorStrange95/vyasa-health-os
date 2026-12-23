@@ -1,3 +1,4 @@
+import { JoinLink } from '@/components/JoinLink';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Clock, Loader2, MapPin, Phone, Stethoscope, Video, X } from 'lucide-react';
@@ -14,7 +15,7 @@ interface NearbyRequest {
   /** The front desk's view: the clinic's doctors it went to (the desk accepts for one of them). */
   doctors?: { id: number; name: string }[];
 }
-interface Accepted { patientName: string; patientPhone: string; date: string; time: string; mode?: 'clinic' | 'phone' | 'video'; meetingLink?: string | null }
+interface Accepted { patientName: string; patientPhone: string; date: string; time: string; mode?: 'clinic' | 'phone' | 'video'; meetingLink?: string | null; callLink?: string | null }
 
 const SEX = (s: string) => (s === 'F' ? 'Female' : s === 'M' ? 'Male' : s ? 'Other' : '');
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -103,12 +104,13 @@ export function IncomingCareRequest() {
             <h2 className="text-lg font-extrabold text-slate-900">{result.data.patientName} is booked{desk ? '' : ' with you'}</h2>
             <p className="text-sm text-slate-600">
               {result.data.mode === 'phone' ? 'Phone consultation' : result.data.mode === 'video' ? 'Video consultation' : 'Clinic visit'} · {dayLabel(result.data.date)} at {time12(result.data.time)}.
-              {' '}It's in Today's OPD on that day{result.data.mode === 'video' ? ' and the patient has the video link' : result.data.mode === 'phone' ? (desk ? ' — the doctor calls the patient at that time' : ' — call the patient at that time') : " and the patient has been emailed the clinic's address"}.{desk ? ' The doctor has been told.' : ''}
+              {' '}It's in Today's OPD on that day{result.data.mode === 'video' ? ' and the patient has the video link' : result.data.mode === 'phone' ? (desk ? ' — the doctor calls the patient at that time' : ' — call the patient at that time, in Vyasa (your number stays private) or by phone') : " and the patient has been emailed the clinic's address"}.{desk ? ' The doctor has been told.' : ''}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
-              {result.data.mode === 'video' && result.data.meetingLink && <a href={result.data.meetingLink} target="_blank" rel="noreferrer" className="btn-primary inline-flex"><Video className="w-4 h-4" /> Join video call</a>}
+              {result.data.mode === 'video' && result.data.meetingLink && <JoinLink href={result.data.meetingLink} className="btn-primary inline-flex"><Video className="w-4 h-4" /> Join video call</JoinLink>}
               <JitsiHostHint link={result.data.meetingLink} className="w-full" />
-              {result.data.patientPhone && <a href={`tel:${result.data.patientPhone}`} className={result.data.mode === 'phone' ? 'btn-primary inline-flex' : 'btn-secondary inline-flex'}><Phone className="w-4 h-4" /> {result.data.mode === 'phone' ? 'Call patient' : result.data.patientPhone}</a>}
+              {result.data.mode === 'phone' && result.data.callLink && !desk && <JoinLink href={result.data.callLink} className="btn-primary inline-flex"><Phone className="w-4 h-4" /> Call in Vyasa</JoinLink>}
+              {result.data.patientPhone && <a href={`tel:${result.data.patientPhone}`} className={result.data.mode === 'phone' && !result.data.callLink ? 'btn-primary inline-flex' : 'btn-secondary inline-flex'}><Phone className="w-4 h-4" /> {result.data.mode === 'phone' ? (result.data.callLink ? 'Phone call' : 'Call patient') : result.data.patientPhone}</a>}
             </div>
           </> : <>
             <X className="w-10 h-10 text-slate-400 mx-auto" />

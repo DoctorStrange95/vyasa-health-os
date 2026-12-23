@@ -222,7 +222,7 @@ export default function LoginPage() {
     if (approvalStatus === 'pending' || approvalStatus === 'rejected') { navigate('/pending-approval'); return; }
     // A link opened before signing in (a referral, an alert): go back there.
     const next = params.get('next');
-    if (next && /^\/app\/[^/]/.test(next) && !next.includes('//') && !next.includes('\\')) { navigate(next); return; }
+    if (next && /^\/(app\/[^/]|call\/[A-Za-z0-9_-]{6,40}$)/.test(next) && !next.includes('//') && !next.includes('\\')) { navigate(next); return; }
     const dest = role === 'receptionist' ? '/app/reception'
       : role === 'pharmacist'  ? '/app/pharmacy'
       : role === 'billing'     ? '/app/billing'

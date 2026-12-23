@@ -1,3 +1,5 @@
+import { IncomingCall } from '@/components/IncomingCall';
+import { CallProvider } from '@/components/call/CallProvider';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { lazyPage } from '@/lib/staleBuild';
 import { Suspense, useEffect } from 'react';
@@ -34,6 +36,7 @@ const PharmacyPage = lazyPage(() => import('@/pages/pharmacy/PharmacyPage'));
 const BedsPage = lazyPage(() => import('@/pages/admin/BedsPage'));
 const SuperAdminPage = lazyPage(() => import('@/pages/admin/SuperAdminPage'));
 const CrmShell = lazyPage(() => import('@/pages/crm/CrmShell'));
+const CallPage = lazyPage(() => import('@/pages/call/CallPage'));
 const CrmOverview = lazyPage(() => import('@/pages/crm/OverviewView'));
 const CrmPeople = lazyPage(() => import('@/pages/crm/PeopleView'));
 const CrmFollowups = lazyPage(() => import('@/pages/crm/FollowupsView'));
@@ -210,6 +213,14 @@ function StaffOnly({ children }: { children: React.ReactNode }) {
 }
 
 // Patient / pharmacy / lab home pages — only for that kind of account.
+/** A phone / video consult: for the booking's doctor or patient, signed in (the page checks which). */
+function SignedIn({ children }: { children: React.ReactNode }) {
+  const user = useAuthStore(s => s.user);
+  const here = useLocation();
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(here.pathname)}`} replace />;
+  return <>{children}</>;
+}
+
 function PortalOnly({ roles, children }: { roles: string[]; children: React.ReactNode }) {
   const user = useAuthStore(s => s.user);
   const sessionExpired = useAuthStore(s => s.sessionExpired);
@@ -299,12 +310,16 @@ export default function App() {
   return (
     <BrowserRouter>
       <StayOnApp />
+      <IncomingCall />
       <AnalyticsTracker />
       <ReferralLinkClaimer />
       <PWAUpdateBanner />
+      {/* The phone / video call lives above the pages, so it carries on whatever page is open or loading. */}
+      <CallProvider>
       <Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/call/:room" element={<SignedIn><Suspense fallback={<Spinner />}><CallPage /></Suspense></SignedIn>} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/pending-approval" element={<Suspense fallback={null}><PendingApprovalPage /></Suspense>} />
           <Route path="/join" element={<JoinPage />} />
@@ -449,6 +464,7 @@ export default function App() {
           <Route path="*" element={<Suspense fallback={<Spinner />}><NotFoundPage /></Suspense>} />
         </Routes>
       </Suspense>
+      </CallProvider>
     </BrowserRouter>
   );
 }

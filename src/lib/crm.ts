@@ -251,7 +251,13 @@ export const REJECT_REASONS = [
 ];
 
 // ─── Command centre: Live · Places · Health · Settings ───────────────────────
+export type OpsCallStatus = 'not_started' | 'pay_first' | 'doctor_waiting' | 'patient_waiting' | 'on_call' | 'rx_due' | 'consulted' | 'missed';
+export interface OpsCall {
+  id: number; mode: 'phone' | 'video'; doctor: string; date: string; time: string; status: OpsCallStatus;
+  fee: 'paid' | 'waived' | 'patient_says_paid' | 'due' | null; secs: number; doctorOnline: boolean; patientOnline: boolean;
+}
 export interface OpsLive {
+  calls: { list: OpsCall[]; counts: Partial<Record<OpsCallStatus, number>> };
   online: { total: number; groups: Record<string, number> };
   active: Record<string, { m15: number; h24: number; d7: number }>;
   searching: { total: number; byMode: Record<string, number>; waitingLong: number;

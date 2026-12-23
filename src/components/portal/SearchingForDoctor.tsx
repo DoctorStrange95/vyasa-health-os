@@ -1,6 +1,7 @@
+import { JoinLink, isVyasaCall } from '@/components/JoinLink';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarClock, CheckCircle2, Loader2, MapPin, Navigation, Phone, Send, Stethoscope, Video, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, FileText, Loader2, MapPin, Navigation, Phone, Send, Stethoscope, Video, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { bareDoctorName, careApi, time12, type CareOption, type CareRequest } from '@/lib/portal';
 import { PushPrompt } from '@/components/PushPrompt';
@@ -134,7 +135,7 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
     const maps = a.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lng}` : `https://www.google.com/maps/search/${encodeURIComponent(`${a.clinicName} ${a.clinicAddress}`)}`;
     return (
       <div className="card overflow-hidden">
-        <div className="bg-emerald-600 text-white px-5 py-4 flex items-center gap-2"><CheckCircle2 className="w-6 h-6" /><span className="font-extrabold text-lg">A doctor accepted</span></div>
+        <div className="bg-emerald-600 text-white px-5 py-4 flex items-center gap-2"><CheckCircle2 className="w-6 h-6" /><span className="font-extrabold text-lg">{req.done ? 'Consulted' : req.callEnded ? 'Call ended' : 'A doctor accepted'}</span></div>
         <div className="p-5 space-y-4">
           <div className="flex items-center gap-3">
             {a.photoUrl
@@ -147,24 +148,33 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
           </div>
           <div className="rounded-xl bg-slate-50 p-3 text-sm space-y-1">
             <div><b>{req.window === 'now' ? 'Today' : dayLabel(req.date)}</b> at <b>{time12(a.time)}</b> · for {req.patientName}</div>
-            {req.mode === 'phone' && <div className="text-slate-700 flex items-start gap-1"><Phone className="w-4 h-4 flex-none mt-0.5" />The doctor will call you on your registered mobile number. Keep your phone with you.</div>}
-            {req.mode === 'video' && <div className="text-slate-700 flex items-start gap-1"><Video className="w-4 h-4 flex-none mt-0.5" />Video call — open the link at the time above. No app needed.</div>}
+            {req.done && req.mode !== 'clinic' && <div className="text-slate-700 flex items-start gap-1">{req.mode === 'video' ? <Video className="w-4 h-4 flex-none mt-0.5" /> : <Phone className="w-4 h-4 flex-none mt-0.5" />}{req.mode === 'video' ? 'Video' : 'Phone'} consultation done.</div>}
+            {!req.done && req.mode === 'phone' && <div className="text-slate-700 flex items-start gap-1"><Phone className="w-4 h-4 flex-none mt-0.5" />{req.callLink ? 'The doctor will call you here in Vyasa at the time above — keep Vyasa open, it rings. Your phone number is not shared.' : 'The doctor will call you on your registered mobile number. Keep your phone with you.'}</div>}
+            {!req.done && req.mode === 'video' && <div className="text-slate-700 flex items-start gap-1"><Video className="w-4 h-4 flex-none mt-0.5" />Video call — join at the time above. No app needed.</div>}
             {(req.mode ?? 'clinic') === 'clinic' && <div className="text-slate-600 flex items-start gap-1"><MapPin className="w-4 h-4 flex-none mt-0.5" />{a.clinicName}{a.clinicAddress ? `, ${a.clinicAddress}` : ''}</div>}
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          {/* Consulted: the prescription is written — get it (it opens once paid, if the doctor asked for a fee). */}
+          {req.done && (
+            <Link to="/patient/records" className="btn-primary w-full justify-center"><FileText className="w-4 h-4" /> Get prescription</Link>
+          )}
+          {!req.done && req.callEnded && <p className="text-sm text-slate-600">Call ended. {a.doctorName} will send your prescription here — you'll be told. Need to talk again? Join the call.</p>}
+          {!req.done && <div className="grid grid-cols-2 gap-2">
             {req.mode === 'video' ? (
-              <>
-                <a href={req.meetingLink || '#'} target="_blank" rel="noreferrer" className="btn-primary justify-center col-span-2"><Video className="w-4 h-4" /> Join video call</a>
-                <p className="col-span-2 text-[11px] text-slate-500 text-center">If it says the meeting hasn't started, keep that page open — it starts as soon as the doctor joins.</p>
-              </>
+              (req.meetingLink || req.callLink) ? <>
+                <JoinLink href={req.meetingLink || req.callLink || '#'} className="btn-primary justify-center col-span-2"><Video className="w-4 h-4" /> {req.callEnded ? 'Join again' : 'Join video call'}</JoinLink>
+                {!isVyasaCall(req.meetingLink) && <p className="col-span-2 text-[11px] text-slate-500 text-center">If it says the meeting hasn't started, keep that page open — it starts as soon as the doctor joins.</p>}
+              </> : null
             ) : req.mode === 'phone' ? (
-              a.clinicPhone ? <a href={`tel:${a.clinicPhone}`} className="btn-secondary justify-center col-span-2"><Phone className="w-4 h-4" /> Call the clinic if you miss the call</a> : null
+              <>
+                {req.callLink && <JoinLink href={req.callLink} className="btn-primary justify-center col-span-2"><Phone className="w-4 h-4" /> {req.callEnded ? 'Join again' : 'Join the call'}</JoinLink>}
+                {a.clinicPhone ? <a href={`tel:${a.clinicPhone}`} className="btn-secondary justify-center col-span-2"><Phone className="w-4 h-4" /> Call the clinic if you miss the call</a> : null}
+              </>
             ) : <>
               {a.clinicPhone ? <a href={`tel:${a.clinicPhone}`} className="btn-secondary justify-center"><Phone className="w-4 h-4" /> Call clinic</a> : <span />}
               <a href={maps} target="_blank" rel="noreferrer" className="btn-primary justify-center"><Navigation className="w-4 h-4" /> Directions</a>
             </>}
-          </div>
-          <p className="text-xs text-slate-500 text-center">It's in My appointments too. The prescription will appear in My records after the visit.</p>
+          </div>}
+          {!req.done && <p className="text-xs text-slate-500 text-center">It's in My appointments too. The prescription will appear in My records after the visit.</p>}
           <Link to="/patient" className="btn-secondary w-full justify-center">Done</Link>
         </div>
       </div>

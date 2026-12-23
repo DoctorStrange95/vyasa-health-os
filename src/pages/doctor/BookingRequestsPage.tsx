@@ -1,8 +1,9 @@
+import { JoinLink } from '@/components/JoinLink';
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { localDate } from '@/lib/utils';
 import { api } from '@/lib/api';
-import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video, Paperclip } from 'lucide-react';
+import { Phone, MessageCircle, CheckCircle, XCircle, Clock, CalendarDays, Loader2, RefreshCw, ClipboardCheck, Video, Paperclip, FileText } from 'lucide-react';
 import SchedulerPage from './SchedulerPage';
 import { useAuthStore } from '@/store/useAuthStore';
 import { NearbyRequests } from '@/components/doctor/NearbyRequests';
@@ -28,6 +29,13 @@ interface BookingRequest {
   consultation_type?: 'offline' | 'video' | 'phone';
   /** The video room for this booking (doctor's own Meet link, or a Jitsi room made for it). */
   meeting_link?: string | null;
+  /** The phone / video call inside Vyasa (no numbers shared). */
+  call_room?: string | null;
+  /** Longest call so far, in seconds (both joined). */
+  call_secs?: number | null;
+  /** The call's last connect / end — a call is going on when it connected after it last ended. */
+  call_live_at?: string | null;
+  call_ended_at?: string | null;
   /** Booked from the patient's own Vyasa account. */
   account_id?: number | null;
   profile_allergies?: string[] | null;
@@ -41,11 +49,22 @@ interface BookingRequest {
   file_count?: number;
 }
 
+const isRemote = (req: BookingRequest) => req.consultation_type === 'phone' || req.consultation_type === 'video';
+const callGoingOn = (req: BookingRequest) => !!req.call_live_at && (!req.call_ended_at || req.call_ended_at < req.call_live_at)
+  && Date.now() - new Date(req.call_live_at).getTime() < 3 * 3600_000;
+/** The call stays open until the prescription is written (or while a call is going on). */
+const callOpen = (req: BookingRequest) => req.visit_status !== 'no-show' && (req.visit_status !== 'completed' || callGoingOn(req));
+
 // A confirmed booking's real state: whether the patient was actually seen.
 function visitOutcome(req: BookingRequest, today: string): { label: string; bg: string; text: string; dot: string; final: boolean } | null {
   if (req.status !== 'confirmed') return null;
   const v = req.visit_status;
   if (v === 'completed') return { label: 'Consulted', bg: '#ECFDF5', text: '#047857', dot: '#10B981', final: true };
+  if (v === 'in-consult' && isRemote(req)) {
+    // A phone / video consult: on the call now, or the call ended and the prescription is still to be written.
+    if (callGoingOn(req)) return { label: 'On the call', bg: '#F0FDFA', text: '#0F766E', dot: '#14B8A6', final: true };
+    if (Number(req.call_secs) > 0) return { label: 'Call ended', bg: '#F0F9FF', text: '#075985', dot: '#0EA5E9', final: true };
+  }
   if (v === 'in-consult') return { label: 'With the doctor', bg: '#F0FDFA', text: '#0F766E', dot: '#14B8A6', final: true };
   if (v === 'checked-in') return { label: 'Arrived · waiting', bg: '#FFFBEB', text: '#B45309', dot: '#F59E0B', final: false };
   if (v === 'no-show') return { label: "Didn't come", bg: '#FEF2F2', text: '#B91C1C', dot: '#EF4444', final: true };
@@ -357,13 +376,18 @@ export default function BookingRequestsPage() {
                     {req.status === 'confirmed' && (
                       <>
                         {/* The booking's own room first (a Jitsi room is made when no Meet link is set) */}
-                        {req.consultation_type === 'video' && (req.meeting_link || myMeetLink) && !outcome?.final && (
-                          <a href={req.meeting_link || myMeetLink} target="_blank" rel="noopener noreferrer"
+                        {req.consultation_type === 'video' && (req.meeting_link || myMeetLink) && callOpen(req) && (
+                          <JoinLink href={req.meeting_link || myMeetLink}
                             title={(req.meeting_link || '').includes('meet.jit.si') ? "Join first and tap 'Log-in' once — Jitsi starts the call when the host arrives; the patient waits until then" : undefined}
-                            className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg no-underline"
-                            style={{ background: '#4338ca', color: '#fff' }}>
+                            className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg no-underline bg-indigo-700 text-white">
                             <Video className="w-3.5 h-3.5" /> Join video call
-                          </a>
+                          </JoinLink>
+                        )}
+                        {/* A phone consult: the call inside Vyasa keeps both numbers private. */}
+                        {req.consultation_type === 'phone' && req.call_room && callOpen(req) && (
+                          <JoinLink href={`/call/${req.call_room}`} className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg no-underline bg-sky-700 text-white">
+                            <Phone className="w-3.5 h-3.5" /> Call in Vyasa
+                          </JoinLink>
                         )}
                         {req.consultation_type === 'video' && !outcome?.final && <JitsiHostHint link={req.meeting_link} className="w-full order-last" />}
                         {req.consultation_type === 'video' && !req.meeting_link && !myMeetLink && (
@@ -379,6 +403,13 @@ export default function BookingRequestsPage() {
                             style={{ background: '#FEE2E2', color: '#991B1B' }}>
                             <XCircle className="w-3.5 h-3.5" /> Cancel
                           </button>
+                        )}
+                        {/* Talked on the call: the prescription is next (it completes the visit and asks for the fee if set). */}
+                        {isRemote(req) && req.visit_status === 'in-consult' && req.visit_patient_id && (
+                          <Link to={`/app/consult/${req.visit_patient_id}`}
+                            className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg ml-auto no-underline bg-teal-700 text-white">
+                            <FileText className="w-3.5 h-3.5" /> Write prescription
+                          </Link>
                         )}
                         {req.visit_status === 'completed' && req.visit_patient_id && (
                           <Link to={`/app/patients/${req.visit_patient_id}`}

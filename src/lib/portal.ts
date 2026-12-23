@@ -25,6 +25,8 @@ export function safeNext(next: string | null | undefined, role?: string | null):
   if (next.startsWith('//') || next.includes('\\')) return null;
   // A patient may also come back to the doctor's page they were booking on.
   if (role === 'patient' && /^\/dr\/[A-Za-z0-9-]+(\?[^#]*)?$/.test(next)) return next;
+  // A phone / video consult opened from an alert or email before signing in.
+  if (/^\/call\/[A-Za-z0-9_-]{6,40}$/.test(next)) return next;
   return next === home || next.startsWith(home + '/') || next.startsWith(home + '?') ? next : null;
 }
 
@@ -174,6 +176,12 @@ export interface PortalBooking {
   patientName: string; profileId: string | null; createdAt: string; doctorName: string; specialty: string; doctorSlug: string;
   clinicName: string; clinicAddress: string; clinicPhone: string; fee: number | null;
   consultationType?: 'offline' | 'phone' | 'video'; meetingLink?: string;
+  /** The phone / video call inside Vyasa ('/call/…'), once confirmed — until the prescription is written. */
+  callLink?: string;
+  /** The doctor wrote the prescription. */
+  consulted?: boolean;
+  /** Both were on the call; the prescription is still to come. */
+  callEnded?: boolean;
   /** Confirmed, but the doctor wants payment first and hasn't received it yet. */
   payPending?: boolean;
 }
@@ -260,6 +268,10 @@ export interface CareRequest {
   patientName: string; profileId: string | null; createdAt: string; expiresAt: string; sentTo: number; area: string;
   seenBy?: number; declinedBy?: number; radiusKm?: number | null; byDistance?: boolean;
   mode?: CareMode; meetingLink?: string;
+  /** The phone / video call inside Vyasa ('/call/…'), once accepted — until the prescription is written. */
+  callLink?: string;
+  /** Both were on the call; the prescription is still to come. */
+  callEnded?: boolean;
   /** Accepted, but the doctor wants payment first and hasn't received it yet. */
   payPending?: boolean;
   /** Asked from one doctor's page: that doctor (others only if the patient asks them too). */
