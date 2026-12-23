@@ -103,8 +103,8 @@ export default function PatientHomePage() {
         {active && (
           <ProfileCard member={active} mrns={mrns} actions={<>
             <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(active)}><Pencil className="w-3.5 h-3.5" /> Edit profile</button>
-            <Link to={`/patient/records?member=${encodeURIComponent(active.id)}`} className="btn-primary btn-sm">
-              <FolderHeart className="w-3.5 h-3.5" /> {forSelf ? 'My health records' : `${first(active.name)}'s health records`} <ChevronRight className="w-3.5 h-3.5" />
+            <Link to={`/patient/records?member=${encodeURIComponent(active.id)}`} className="btn-primary btn-sm min-w-0">
+              <FolderHeart className="w-3.5 h-3.5 flex-none" /> <span className="truncate">{forSelf ? 'My records' : `${first(active.name)}'s records`}</span> <ChevronRight className="w-3.5 h-3.5 flex-none hidden sm:block" />
             </Link>
           </>} />
         )}
