@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { UploadPrescription } from '@/components/portal/UploadPrescription';
 import { BookTestsCard } from '@/components/portal/BookTests';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CalendarPlus, ChevronRight, CreditCard, FolderHeart, Gift, HeartPulse, Loader2, MapPin, Pencil, Plus, Video } from 'lucide-react';
+import { AlertCircle, ArrowRight, CalendarPlus, ChevronRight, CreditCard, FolderHeart, Gift, HeartPulse, Loader2, MapPin, Pencil, Phone, Plus, Stethoscope, Video } from 'lucide-react';
 import { portalApi, type PatientProfile, type PortalMe } from '@/lib/portal';
 import { cn } from '@/lib/utils';
 import { pickActiveProfile, setActiveProfileId } from '@/lib/activeProfile';
@@ -59,9 +59,6 @@ export default function PatientHomePage() {
   }
 
   const tiles = [
-    { to: '/patient/book', Icon: CalendarPlus, title: 'Book a doctor', text: 'By speciality or city' },
-    { to: '/patient/ask', Icon: MapPin, title: 'Consult a doctor', text: 'Clinic, phone or video — nearby doctors respond' },
-    { to: '/patient/ask?mode=video', Icon: Video, title: 'Video consult', text: 'Often within 30 minutes' },
     { to: `/patient/records${active ? `?member=${encodeURIComponent(active.id)}` : ''}`, Icon: FolderHeart, title: 'Health records', text: 'Prescriptions & reports' },
     { to: `/patient/readings${active ? `?member=${encodeURIComponent(active.id)}` : ''}`, Icon: HeartPulse, title: 'BP & sugar', text: 'Track readings, share with your doctor' },
     { to: `/patient/card${active ? `?member=${encodeURIComponent(active.id)}` : ''}`, Icon: CreditCard, title: 'Health card', text: 'Blood group, allergies, QR — share or print' },
@@ -115,6 +112,25 @@ export default function PatientHomePage() {
         {/* Shown once the account has loaded, so nothing below jumps down when the
             profile appears above it, and the links carry the chosen person. */}
         {(me || error) && <>
+        {/* Seeing a doctor — one place for all of it: choose a doctor, a clinic visit near you, or a call. */}
+        <Link to="/patient/ask" className="group block rounded-2xl bg-gradient-to-br from-teal-600 via-teal-600 to-emerald-500 p-5 sm:p-6 text-white shadow-md shadow-teal-600/20 hover:shadow-lg hover:shadow-teal-600/30 transition-shadow">
+          <div className="flex items-start gap-4">
+            <span className="flex-none w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/15 ring-1 ring-white/25 flex items-center justify-center"><Stethoscope className="w-6 h-6 sm:w-7 sm:h-7" /></span>
+            <div className="min-w-0 flex-1">
+              <div className="text-xl sm:text-2xl font-extrabold leading-tight">Consult a doctor</div>
+              <p className="text-sm text-teal-50/90 mt-1">{forSelf ? 'Choose a doctor yourself, or tell us the problem and doctors respond.' : `For ${first(active!.name)} — choose a doctor, or tell us the problem and doctors respond.`}</p>
+              <div className="flex flex-wrap gap-1.5 mt-3 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1"><CalendarPlus className="w-3.5 h-3.5" /> Choose a doctor</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1"><MapPin className="w-3.5 h-3.5" /> Clinic near you</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1"><Phone className="w-3.5 h-3.5" /> Phone</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1"><Video className="w-3.5 h-3.5" /> Video — across India</span>
+              </div>
+            </div>
+            <span className="hidden sm:inline-flex flex-none self-center items-center gap-1 rounded-xl bg-white text-teal-700 font-bold text-sm px-4 py-2.5 group-hover:gap-2 transition-all">Start <ArrowRight className="w-4 h-4" /></span>
+          </div>
+          <span className="sm:hidden mt-4 flex items-center justify-center gap-1 rounded-xl bg-white text-teal-700 font-bold text-sm py-2.5">Start <ArrowRight className="w-4 h-4" /></span>
+        </Link>
+
         {/* Medicines or tests: from a prescription photo, or tests chosen from a nearby lab's list. */}
         <div className="grid sm:grid-cols-2 gap-3">
           <UploadPrescription />
@@ -122,8 +138,8 @@ export default function PatientHomePage() {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {tiles.map(({ to, Icon, title, text }) => (
-            <Link key={title} to={to} className="card p-4 hover:border-teal-300 transition-colors">
+          {tiles.map(({ to, Icon, title, text }, i) => (
+            <Link key={title} to={to} className={cn('card p-4 hover:border-teal-300 transition-colors', i === tiles.length - 1 && tiles.length % 2 === 1 && 'col-span-2 sm:col-span-1')}>
               <Icon className="w-6 h-6 text-teal-600" />
               <div className="font-bold text-slate-900 mt-2">{title}</div>
               <div className="text-xs text-slate-500 mt-0.5">{!forSelf && title !== 'Health records' ? `For ${first(active!.name)}` : text}</div>

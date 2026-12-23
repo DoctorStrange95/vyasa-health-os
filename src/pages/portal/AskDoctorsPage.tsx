@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Crosshair, Loader2, MapPin, Phone, Send, Stethoscope, Video } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, ChevronRight, Crosshair, Loader2, MapPin, Phone, Send, Stethoscope, Video } from 'lucide-react';
 import {
   bareDoctorName, bookingApi, careApi, portalApi, CARE_MODES, CARE_WINDOWS, RELATION_LABEL,
   type CareMode, type CareRequest, type CareWindow, type DoctorProfile, type PatientProfile,
@@ -61,6 +61,27 @@ export default function AskDoctorsPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const watch = Number(params.get('watch')) || 0;
+  const from = Number(params.get('from')) || 0;
+
+  /** The form filled from an earlier request: only what changed needs touching. */
+  function prefill(r: CareRequest) {
+    const today = istDay(0);
+    setF(x => ({
+      ...x, profileId: r.profileId ?? x.profileId, specialty: r.specialty ?? '', complaint: r.complaint ?? '',
+      date: r.date >= today ? r.date : today, window: r.date >= today ? r.window : 'any',
+      city: r.city ?? x.city, pincode: r.pincode ?? x.pincode, radiusKm: r.radiusKm ?? x.radiusKm, maxFee: r.maxFee == null ? '' : String(r.maxFee),
+    }));
+    if (r.lat != null && r.lng != null) { setPin({ lat: r.lat, lng: r.lng }); setPlace({ label: r.area || '', at: 'your last request', accuracy: 0 }); }
+    if (!new URLSearchParams(location.search).get('mode')) setMode(r.mode ?? 'clinic');
+    if (r.fallbackMode) { setFallbackOn(true); setFallbackMode(r.fallbackMode); }
+  }
+  useEffect(() => {
+    if (!from) return;
+    let alive = true;
+    careApi.mine().then(list => { const r = list.find(x => x.id === from); if (alive && r) prefill(r); }).catch(() => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [from]);
   useEffect(() => {
     if (!watch) return;
     let alive = true;
@@ -164,6 +185,7 @@ export default function AskDoctorsPage() {
         <main className="max-w-md mx-auto px-4 py-6">
           <SearchingForDoctor key={sent.id} initial={sent} onAskAgain={() => {
             // Back to the form with their details kept — they can widen the distance or change the time.
+            prefill(sent);
             setSent(null); setNone(false); setError('');
             if (watch) navigate('/patient/ask', { replace: true });
             window.scrollTo({ top: 0 });
@@ -196,6 +218,18 @@ export default function AskDoctorsPage() {
             <p className="text-sm text-slate-500">Your request goes to doctors who can help. The first to accept gives you a time. Doctors see the age, sex and problem — your name and phone only after one accepts.</p>
           </div>
         )}
+
+        {!doctorSlug && (
+          <Link to="/patient/book" className="card p-3.5 flex items-center gap-3 hover:border-teal-300 transition-colors">
+            <span className="flex-none w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center"><CalendarPlus className="w-5 h-5" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold text-slate-900 text-sm">Know which doctor you want?</span>
+              <span className="block text-xs text-slate-500">Choose a doctor yourself — by name, speciality or city — and book a time</span>
+            </span>
+            <ChevronRight className="w-5 h-5 text-slate-400 flex-none" />
+          </Link>
+        )}
+        {!doctorSlug && <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Or let doctors respond to you</div>}
 
         {directUnavailable && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -313,7 +347,7 @@ export default function AskDoctorsPage() {
           <label className="flex gap-2 items-start text-sm text-slate-700">
             <input type="checkbox" className="mt-1" checked={fallbackOn} onChange={e => setFallbackOn(e.target.checked)} />
             <span>
-              <b className="text-slate-900">Also ask doctors by phone or video</b> if nobody accepts in {f.window === 'now' ? '10' : '30'} minutes — first in your state, then across India. Whoever accepts first, at a clinic or on a call, gets it.
+              <b className="text-slate-900">Also ask doctors by phone or video</b> if nobody accepts in {f.window === 'now' ? '10' : '15'} minutes — first in your state, then across India. Whoever accepts first, at a clinic or on a call, gets it.
               <span className="block text-xs text-slate-500 mt-0.5">I agree to consult by phone or video if such a doctor accepts. The doctor may ask me to visit in person if needed.</span>
             </span>
           </label>
@@ -362,7 +396,7 @@ export default function AskDoctorsPage() {
           where={remote ? '' : [place?.label || f.city.trim(), f.pincode].filter(Boolean).join(' · ') || 'Your location'}
           withinKm={f.radiusKm} maxFee={f.maxFee}
           fallbackOn={fallbackOn} setFallbackOn={setFallbackOn} fallbackMode={fallbackMode} setFallbackMode={setFallbackMode}
-          waitMin={f.window === 'now' ? 10 : 30}
+          waitMin={f.window === 'now' ? 10 : 15}
           onChange={() => setConfirming(false)} onSend={send} />
       )}
     </div>

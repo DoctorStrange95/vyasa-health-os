@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { CalendarClock, CheckCircle2, Loader2, MapPin, Navigation, Phone, Send, Stethoscope, Video, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { bareDoctorName, careApi, time12, type CareOption, type CareRequest } from '@/lib/portal';
@@ -15,9 +15,9 @@ const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en
 /** After this, a request for later (not "Now") shows a calm "sent" screen instead of a live search. */
 const CALM_AFTER_S = 10 * 60;
 /** A clinic visit with no doctor yet: offer a phone / video doctor after this long. */
-const offerCallAfterS = (window: string) => (window === 'now' ? 10 : 30) * 60;
+const offerCallAfterS = (window: string) => (window === 'now' ? 10 : 15) * 60;
 /** And clinics nearby to call or book. */
-const clinicsAfterS = (window: string) => (window === 'now' ? 15 : 60) * 60;
+const clinicsAfterS = (_window: string) => 15 * 60;
 
 /** 4:05 under an hour, then "1 h 5 min", then "16 h". */
 function took(secs: number): string {
@@ -182,22 +182,7 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
     );
   }
 
-  if (!open) {
-    return (
-      <div className="card p-6 text-center space-y-3">
-        <XCircle className="w-12 h-12 text-slate-400 mx-auto" />
-        <h2 className="text-lg font-extrabold text-slate-900">{req.status === 'cancelled' ? 'Request withdrawn' : 'No doctor accepted in time'}</h2>
-        {req.status === 'expired' && <p className="text-sm text-slate-600">Try a larger distance or another time — or choose a doctor yourself.</p>}
-        <div className="flex flex-wrap gap-2 justify-center">
-          {onAskAgain
-            ? <button type="button" onClick={onAskAgain} className="btn-primary">Ask again</button>
-            : <Link to="/patient/ask" className="btn-primary">Ask again</Link>}
-          <Link to="/patient/book" className="btn-secondary">Choose a doctor</Link>
-        </div>
-        <Link to="/patient" className="inline-block text-sm font-semibold text-slate-600 hover:text-slate-900">Back to home</Link>
-      </div>
-    );
-  }
+  if (!open) return <RequestEnded req={req} onAskAgain={onAskAgain} />;
 
   const seen = req.seenBy ?? 0, declined = req.declinedBy ?? 0;
   const remote = remoteMode;
@@ -217,7 +202,7 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
           <span className="mx-auto h-16 w-16 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center"><Send className="w-7 h-7" /></span>
           <h1 className="text-xl font-extrabold text-slate-900">{direct ? `Request sent to ${drName}` : 'Request sent'}</h1>
           <p className="text-sm text-slate-600">We'll tell you the moment a doctor accepts — on this phone and by email. You can close Vyasa; we keep asking doctors for you.</p>
-          <p className="text-xs text-slate-400">Sent {ago(secs)} ago · for {dayLabel(req.date)}</p>
+          <p className="text-xs text-slate-400">Sent {ago(secs)} ago · for {dayLabel(req.date)} · asking doctors until {clock(req.expiresAt)}</p>
         </div>
       ) : (<>
         <div className="relative mx-auto h-44 w-44 flex items-center justify-center" aria-hidden="true">
@@ -230,7 +215,7 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
           <h1 className="text-xl font-extrabold text-slate-900">
             {direct ? `Waiting for ${drName} to accept…` : remote ? `Finding a doctor for a ${req.mode === 'phone' ? 'phone' : 'video'} call…` : 'Finding a doctor near you…'}
           </h1>
-          <p className="text-xs text-slate-400 mt-1 tabular-nums">Searching for {took(secs)} · for {dayLabel(req.date)}</p>
+          <p className="text-xs text-slate-400 mt-1 tabular-nums">Searching for {took(secs)} · for {dayLabel(req.date)} · until {clock(req.expiresAt)}</p>
         </div>
       </>)}
       <ul className="text-left text-sm space-y-1.5 rounded-xl bg-slate-50 p-3">
@@ -366,6 +351,64 @@ export function SendingRequest() {
         <h1 className="text-xl font-extrabold text-slate-900">Finding doctors near you…</h1>
         <p className="text-sm text-slate-500 mt-1 flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Sending your request</p>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Out of time (or withdrawn): search again with the same details in one tap —
+ * nothing to fill in when someone may need a doctor urgently — or change them.
+ */
+/** " now", or " for Tue, 24 Dec, morning" when the chosen time is still ahead (careApi.again keeps it). */
+function searchAgainWhen(r: CareRequest): string {
+  const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const end = r.window === 'morning' ? '12:00' : r.window === 'afternoon' ? '17:00' : '21:00';
+  const keep = r.window !== 'now' && r.date >= today && new Date(`${r.date}T${end}:00+05:30`).getTime() > Date.now() + 30 * 60_000;
+  if (!keep) return ' now';
+  const part = r.window === 'any' ? 'any time' : r.window;
+  return ` for ${r.date === today ? 'today' : dayLabel(r.date)}, ${part}`;
+}
+
+function RequestEnded({ req, onAskAgain }: { req: CareRequest; onAskAgain?: () => void }) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const expired = req.status === 'expired';
+  const how = req.mode === 'phone' ? 'Phone call' : req.mode === 'video' ? 'Video call' : 'Clinic visit';
+  async function again() {
+    setBusy(true); setError('');
+    try {
+      const r = await careApi.again(req);
+      navigate(`/patient/ask?watch=${r.id}`, { replace: true });
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not search again'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="card p-6 space-y-4">
+      <div className="text-center space-y-2">
+        <XCircle className="w-12 h-12 text-slate-400 mx-auto" />
+        <h2 className="text-lg font-extrabold text-slate-900">{expired ? 'No doctor could take your request this time' : 'Request withdrawn'}</h2>
+        {expired && <p className="text-sm text-slate-600">We're sorry. Search again with the same details — nothing to fill in.</p>}
+      </div>
+      <div className="rounded-xl bg-slate-50 p-3 text-sm">
+        <div className="font-semibold text-slate-900">{req.complaint}</div>
+        <div className="text-slate-500">{how}{req.specialty ? ` · ${req.specialty}` : ''} · for {req.patientName}{req.area && (req.mode ?? 'clinic') === 'clinic' ? ` · ${req.area}` : ''}</div>
+      </div>
+      {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+      <button type="button" className="btn-primary w-full justify-center" disabled={busy || !req.profileId} onClick={again}>
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Search again{searchAgainWhen(req)}
+      </button>
+      <div className="grid grid-cols-2 gap-2">
+        {onAskAgain
+          ? <button type="button" onClick={onAskAgain} className="btn-secondary justify-center">Change details or time</button>
+          : <Link to={`/patient/ask?from=${req.id}`} className="btn-secondary justify-center">Change details or time</Link>}
+        <Link to="/patient/book" className="btn-secondary justify-center">Choose a doctor</Link>
+      </div>
+      {expired && (req.mode ?? 'clinic') === 'clinic' && (
+        <Link to={`/patient/ask?from=${req.id}&mode=phone`} className="flex items-center justify-center gap-1.5 text-sm font-semibold text-teal-700"><Phone className="w-4 h-4" /> Talk to a doctor on a call instead</Link>
+      )}
+      <p className="text-[11px] text-slate-500 text-center">If it's an emergency, call 112 or go to the nearest hospital.</p>
+      <Link to="/patient" className="block text-center text-sm font-semibold text-slate-600 hover:text-slate-900">Back to home</Link>
     </div>
   );
 }

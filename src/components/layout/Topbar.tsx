@@ -1,5 +1,6 @@
 import { Bell, Search, RefreshCw, Wifi, WifiOff, Menu, CheckCircle, XCircle, Calendar, Phone, ChevronRight, X, ArrowRightLeft, Paperclip, IndianRupee } from 'lucide-react';
 import { onRealtime } from '@/lib/socket';
+import { ringUntilSeen } from '@/lib/ringer';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -37,6 +38,10 @@ interface TopbarProps {
   title?: string;
   subtitle?: string;
 }
+
+
+/** Bookings that already rang on this page (by notification id). */
+const rungBookings = new Set<number>();
 
 export function Topbar({ title, subtitle }: TopbarProps) {
   const { user, isDemo } = useAuthStore();
@@ -144,15 +149,21 @@ export function Topbar({ title, subtitle }: TopbarProps) {
     if (isDemo) return;
     try {
       const rows = await api.get<typeof appNotifs>('/notifications');
-      setAppNotifs(Array.isArray(rows) ? rows : []);
+      const list = Array.isArray(rows) ? rows : [];
+      setAppNotifs(list);
+      // A new booking found here rings too: the live message can be missed (laptop asleep, connection
+      // dropped), and the booking must still be heard. Each one rings once.
+      const fresh = list.filter(n => n.type === 'booking_request' && !n.read && !rungBookings.has(n.id)
+        && Date.now() - new Date(n.createdAt).getTime() < 15 * 60_000);
+      fresh.forEach(n => rungBookings.add(n.id));
+      if (fresh.length) ringUntilSeen('booking', 'New booking request', 30);
     } catch { /* noop */ }
   }, [isDemo]);
 
   useEffect(() => {
     loadAppNotifs();
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') loadAppNotifs();
-    }, 30000);
+    // Also while Vyasa is in a background tab: a new booking should still ring.
+    const t = setInterval(() => { loadAppNotifs(); }, 30000);
     // Something new (a booking, reports from a patient …): show it at once.
     const off = onRealtime('notification', () => { void loadAppNotifs(); });
     return () => { clearInterval(t); off(); };

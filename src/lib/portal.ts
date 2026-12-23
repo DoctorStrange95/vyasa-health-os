@@ -276,12 +276,27 @@ export interface CareRequest {
   nextWidenAt?: string | null; widenDone?: boolean;
   /** A clinic visit: phone / video doctors are asked too, if no one accepts by fallbackAt (the patient agreed). */
   fallbackMode?: 'phone' | 'video' | null; fallbackAt?: string | null;
+  /** The patient's own details, for "Search again" with nothing typed again. */
+  lat?: number | null; lng?: number | null; city?: string; pincode?: string; maxFee?: number | null;
   accepted: { doctorName: string; specialty: string; degrees?: string; photoUrl?: string; clinicName: string; clinicAddress: string; clinicPhone: string; time: string; lat: number | null; lng: number | null } | null;
 }
 export const careApi = {
   create: (b: { mode: CareMode; teleConsent?: boolean; fallbackMode?: 'phone' | 'video' | null; state?: string; doctorSlug?: string; profileId: string; specialty: string; complaint: string; date: string; window: CareWindow; lat?: number | null; lng?: number | null; city?: string; pincode?: string; radiusKm: number; maxFee?: number | null }) =>
     api.post<CareRequest>('/portal/care-requests', b),
   mine: () => api.get<CareRequest[]>('/portal/care-requests'),
+  /** The same request again, now — the patient already gave every detail (and agreed to calls, if they did). */
+  again: (r: CareRequest) => {
+    const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    const remote = r.mode === 'phone' || r.mode === 'video';
+    // The same day and time if it's still ahead (e.g. tomorrow morning); otherwise now.
+    const end = r.window === 'morning' ? '12:00' : r.window === 'afternoon' ? '17:00' : '21:00';
+    const keep = r.window !== 'now' && r.date >= today && new Date(`${r.date}T${end}:00+05:30`).getTime() > Date.now() + 30 * 60_000;
+    return careApi.create({
+      mode: r.mode ?? 'clinic', teleConsent: remote || !!r.fallbackMode ? true : undefined, fallbackMode: remote ? null : r.fallbackMode ?? null,
+      profileId: r.profileId ?? '', specialty: r.specialty, complaint: r.complaint, date: keep ? r.date : today, window: keep ? r.window : 'now',
+      lat: r.lat ?? null, lng: r.lng ?? null, city: r.city ?? '', pincode: r.pincode ?? '', radiusKm: r.radiusKm ?? 10, maxFee: r.maxFee ?? null,
+    });
+  },
   cancel: (id: number) => api.post<{ ok: true }>(`/portal/care-requests/${id}/cancel`, {}),
   widen: (id: number) => api.post<{ added: number; radiusKm: number | null; maxed: boolean; wide?: boolean }>(`/portal/care-requests/${id}/widen`, {}),
   /** Few doctors nearby: ask phone / video doctors too (first to accept either wins). */

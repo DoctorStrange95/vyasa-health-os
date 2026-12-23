@@ -6,6 +6,14 @@
 
 let ctx: AudioContext | null = null;
 let armed = false;
+// Whether the browser lets Vyasa make sound yet (it needs one tap after the page opens).
+let unlocked = false;
+const soundListeners = new Set<(on: boolean) => void>();
+function setUnlocked(on: boolean) { if (unlocked === on) return; unlocked = on; soundListeners.forEach(fn => fn(on)); }
+/** Can Vyasa ring right now? False until the first tap after the page opened. */
+export function soundOn(): boolean { return unlocked || (ctx?.state === 'running'); }
+/** Told when sound turns on (or off). Returns the unsubscribe. */
+export function onSoundChange(fn: (on: boolean) => void): () => void { soundListeners.add(fn); return () => { soundListeners.delete(fn); }; }
 const ringing = new Map<string, { stopAt: number }>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let titleTimer: ReturnType<typeof setInterval> | null = null;
@@ -25,12 +33,20 @@ export function armRinger() {
   armed = true;
   const unlock = () => {
     const a = audio();
-    if (a && a.state === 'suspended') void a.resume();
+    if (a && a.state === 'suspended') void a.resume().then(() => setUnlocked(a.state === 'running')).catch(() => {});
+    else if (a) setUnlocked(a.state === 'running');
     // A silent blip finishes unlocking on iPhone.
     if (a) { const o = a.createOscillator(); const g = a.createGain(); g.gain.value = 0.0001; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.01); }
   };
   window.addEventListener('pointerdown', unlock, { passive: true });
   window.addEventListener('keydown', unlock);
+}
+
+/** "Turn on sound": unlock (this is a tap) and ring once so the person hears what it sounds like. */
+export function testRing() {
+  const a = audio();
+  if (a && a.state === 'suspended') void a.resume().then(() => { setUnlocked(a.state === 'running'); ringOnce(); }).catch(() => {});
+  else { if (a) setUnlocked(a.state === 'running'); ringOnce(); }
 }
 
 /** One ring: three bright rising tones, loud enough to hear across a room. */

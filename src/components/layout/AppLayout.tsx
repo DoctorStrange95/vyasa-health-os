@@ -18,6 +18,7 @@ import { TempPasswordNotice } from '@/components/staff/TempPasswordNotice';
 import { PaymentAlerts } from '@/components/doctor/PaymentAlerts';
 import { cn } from '@/lib/utils';
 import { PushPrompt } from '@/components/PushPrompt';
+import { SoundPrompt } from '@/components/SoundPrompt';
 import { armRinger, ringUntilSeen } from '@/lib/ringer';
 import { onRealtime } from '@/lib/socket';
 import { WardOrderAlert } from '@/components/ipd/WardOrderAlert';
@@ -69,7 +70,7 @@ export function AppLayout() {
 
   // Loud ring for a new booking while Vyasa is open (sound unlocks on the first tap).
   useEffect(() => {
-    if (!user || isDemo || !['doctor', 'clinic_admin', 'receptionist'].includes(user.role)) return;
+    if (!user || isDemo || !['doctor', 'clinic_admin', 'receptionist', 'clinic_manager'].includes(user.role)) return;
     armRinger();
     return onRealtime<{ type?: string }>('notification', d => {
       if (d?.type === 'booking_request') ringUntilSeen('booking', 'New booking request', 30);
@@ -111,6 +112,7 @@ export function AppLayout() {
           <>
             <TempPasswordNotice />
             <div className="px-4 pt-3 lg:px-6"><PushPrompt audience={user.role === 'doctor' || user.role === 'clinic_admin' ? 'doctor' : 'staff'} /></div>
+            {['doctor', 'clinic_admin', 'receptionist', 'clinic_manager'].includes(user.role) && <div className="px-4 pt-3 lg:px-6"><SoundPrompt /></div>}
           </>
         )}
         {!isDemo && recoverable.length > 0 && (
