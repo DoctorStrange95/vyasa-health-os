@@ -1098,7 +1098,6 @@ export const useAppStore = create<AppState>()(
         nursingNotes: s.nursingNotes,
         appointments: s.appointments,
         alerts: s.alerts,
-        queue: s.queue,
         beds: s.beds,
         staff: s.staff,
         bills: s.bills,
@@ -1110,6 +1109,10 @@ export const useAppStore = create<AppState>()(
         // was closed would never be retried.
         outbox: s.outbox,
       }),
+      // Today's OPD is the server's appointment list. The old list kept on this device
+      // (saved by earlier versions) is never restored: it never ended, so patients
+      // stayed "Consulting" on that device for days.
+      merge: (persisted, current) => ({ ...current, ...(persisted as Partial<AppState>), queue: current.queue }),
     }
   )
 );

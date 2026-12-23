@@ -144,8 +144,10 @@ export default function AnalyticsPage() {
   const weekStart = daysAgo(7);
   const monthStart = daysAgo(30);
 
-  const todayPatients = queue.filter(q => q.status === 'completed' || q.status === 'in-progress').length;
-  const todayQueue = queue.length;
+  // Today's OPD from the server's appointments (the same list on every device).
+  const todayOpd = appointments.filter(a => a.date === localDate() && a.status !== 'cancelled');
+  const todayPatients = todayOpd.filter(a => a.status === 'completed' || a.status === 'in-consult').length;
+  const todayQueue = todayOpd.filter(a => a.status === 'checked-in' || a.status === 'in-consult').length;
 
   const weekVisits = allVisits.filter(v => new Date(v.date) >= weekStart).length;
   const monthVisits = allVisits.filter(v => new Date(v.date) >= monthStart).length;

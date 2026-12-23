@@ -13,7 +13,7 @@ import {
 import React from 'react';
 import { cn, localDate } from '@/lib/utils';
 import { api, isApiEnabled } from '@/lib/api';
-import type { AppointmentEntry, QueueEntry } from '@/types';
+import type { AppointmentEntry } from '@/types';
 import { tempMrn } from '@/lib/mrn';
 import { usePatientFileCounts } from '@/hooks/usePatientFileCounts';
 import { FilesBadge } from '@/components/patient/FilesBadge';
@@ -23,13 +23,14 @@ import { DashboardPatientRow } from '@/components/doctor/DashboardPatientRow';
 // ─── Today's Clinic Widget ─────────────────────────────────────────────────────
 
 function TodayClinicWidget() {
-  const { todayAvailability, setTodayAvailability, queue } = useAppStore();
+  const { todayAvailability, setTodayAvailability, appointments } = useAppStore();
   const { clinics } = usePadStore();
   const [open, setOpen] = useState(false);
 
   const todayStr = localDate();
   const avail = todayAvailability?.date === todayStr ? todayAvailability : null;
-  const todayCount = queue.filter(q => q.status !== 'no-show').length;
+  // Patients who came today (checked in, with the doctor or seen), from the server.
+  const todayCount = appointments.filter(a => a.date === todayStr && ['checked-in', 'in-consult', 'completed'].includes(a.status)).length;
 
   const todayDow = new Date().getDay();
   function defaultsForClinic(id: string) {
@@ -172,7 +173,7 @@ function TodayClinicWidget() {
 
 export default function DashboardPage() {
   const { user, isDemo } = useAuthStore();
-  const { patients, alerts, queue, setQueue, visits, appointments, openQuickRxModal, openQuickRegister, updateAppointment, showToast, refreshAppointments, upsertPatient } = useAppStore();
+  const { patients, alerts, visits, appointments, openQuickRxModal, openQuickRegister, updateAppointment, refreshAppointments, upsertPatient } = useAppStore();
   const navigate = useNavigate();
 
   // One-click: confirm (if pending booking) + check in + open consult
@@ -207,26 +208,11 @@ export default function DashboardPage() {
       }
     }
 
-    const alreadyInQueue = queue.some(q => q.patientId === stablePatientId);
-    if (!alreadyInQueue) {
-      const liveQueue = useAppStore.getState().queue;
-      const token = liveQueue.length + 1;  // live state avoids duplicate tokens
-      setQueue([...liveQueue, {
-        id: `Q${Date.now()}`,
-        patientId: stablePatientId,
-        patientName: apt.patientName,
-        reason: apt.reason ?? 'OPD Appointment',
-        token,
-        status: 'in-progress',
-        waitMins: 0,
-        registeredAt: new Date().toISOString(),
-        assignedDoctor: user?.name,
-      } as QueueEntry]);
-      if (!isBR) updateAppointment(apt.id, { status: 'checked-in' as never });
-      showToast(`${apt.patientName} — Token ${token}`, 'success');
-    }
+    // The patient is "with the doctor" on the server, so every device shows it —
+    // and it ends with the day (a saved consultation marks it done).
+    if (!isBR && apt.status !== 'in-consult') updateAppointment(apt.id, { status: 'in-consult' });
     navigate(consultPath);
-  }, [queue, setQueue, updateAppointment, showToast, navigate, user, refreshAppointments, upsertPatient]);
+  }, [updateAppointment, navigate, user, refreshAppointments, upsertPatient]);
 
   const myPatients = patients
     .filter(p => p.attendingDoctorId === user?.id)
@@ -239,32 +225,17 @@ export default function DashboardPage() {
   const ipd = myPatients.filter(p => p.status === 'IPD');
   const critical = myPatients.filter(p => p.priority === 'Critical');
   const unackAlerts = alerts.filter(a => !a.acknowledged);
-  const waitingQueue = queue.filter(q => q.status === 'waiting' || q.status === 'in-progress');
 
   const todayStr = localDate();
   const todayAppointments = appointments
     .filter(a => a.date === todayStr && a.status !== 'cancelled')
     .sort((a, b) => a.time > b.time ? 1 : -1);
   const upcomingCount = appointments.filter(a => a.date >= todayStr && a.status === 'scheduled').length;
+  // Today's OPD comes from the server (same as the OPD Queue page), never a list kept on this device.
+  const waitingQueue = todayAppointments.filter(a => a.status === 'checked-in' || a.status === 'in-consult');
   // Reports patients sent before their visit (📎 on each row).
   const fileCounts = usePatientFileCounts(todayAppointments.map(a => a.patientId));
 
-  // Patient IDs tied to today's appointments (so we don't show them twice in OPD Queue)
-  const aptLinkedPatientIds = new Set<string>();
-  todayAppointments.forEach(apt => {
-    if (apt.patientId) aptLinkedPatientIds.add(apt.patientId);
-    aptLinkedPatientIds.add(`apt-${apt.id}`);
-    if (apt.id.startsWith('BR-')) aptLinkedPatientIds.add(`BR-${apt.id.slice(3)}`);
-  });
-  // Walk-in queue: only patients NOT tied to a today's appointment
-  const walkinQueue = waitingQueue.filter(q => !aptLinkedPatientIds.has(q.patientId));
-
-  // Helper: find the queue entry for a given appointment (so we can show token/status on the appointment card)
-  function aptQueueEntry(apt: AppointmentEntry) {
-    const pid = apt.patientId || `apt-${apt.id}`;
-    const brPid = apt.id.startsWith('BR-') ? `BR-${apt.id.slice(3)}` : null;
-    return queue.find(q => q.patientId === pid || (brPid && q.patientId === brPid));
-  }
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -395,7 +366,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {todayAppointments.length === 0 && walkinQueue.length === 0 ? (
+          {todayAppointments.length === 0 ? (
             <div style={{ padding: '40px 20px', textAlign: 'center' }}>
               <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
                 <Calendar size={24} color="#d1d5db" />
@@ -415,29 +386,10 @@ export default function DashboardPage() {
             </div>
           ) : (
             <>
-              {/* Walk-ins at top if any */}
-              {walkinQueue.length > 0 && walkinQueue.map(q => (
-                <div key={q.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 18px', borderBottom: '1px solid #f3f4f6', background: '#fffbeb' }}>
-                  <div style={{ width: 36, height: 36, borderRadius: '50%', background: q.status === 'in-progress' ? '#0d9488' : '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 13, fontWeight: 800, flexShrink: 0 }}>{q.token}</div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>{q.patientName}</div>
-                    <div style={{ fontSize: 12, color: '#92400e', fontWeight: 500 }}>Walk-in · {q.reason || 'OPD'}</div>
-                  </div>
-                  <span style={{ background: q.status === 'in-progress' ? '#f0fdfa' : '#fffbeb', color: q.status === 'in-progress' ? '#0d9488' : '#d97706', border: `1.5px solid ${q.status === 'in-progress' ? '#99f6e4' : '#fde68a'}`, borderRadius: 20, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>
-                    {q.status === 'in-progress' ? '● Consulting' : '○ Waiting'}
-                  </span>
-                  <Link to={`/app/consult/${q.patientId}`}
-                    style={{ background: '#0d9488', color: 'white', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, textDecoration: 'none', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <PlayCircle size={13} /> Start
-                  </Link>
-                </div>
-              ))}
-
               {/* Scheduled appointments */}
               {todayAppointments.map(apt => {
                 const isBR = apt.id.startsWith('BR-');
-                const qEntry = aptQueueEntry(apt);
-                const inProgress = qEntry?.status === 'in-progress';
+                const inProgress = apt.status === 'in-consult';
                 const done = apt.status === 'completed';
                 return (
                   <div key={apt.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 18px', borderBottom: '1px solid #f9fafb', opacity: done ? 0.6 : 1 }}>

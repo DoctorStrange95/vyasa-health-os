@@ -27,7 +27,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function ReceptionistDashboard() {
   const { user } = useAuthStore();
-  const { patients, appointments, updateAppointment, queue, showToast } = useAppStore();
+  const { patients, appointments, updateAppointment, showToast } = useAppStore();
   const { settings: pad } = usePadStore();
   const navigate = useNavigate();
 
@@ -57,7 +57,7 @@ export default function ReceptionistDashboard() {
   }).length;
 
   const seenToday = todayAppts.filter(a => a.status === 'completed').length;
-  const waitingCount = queue.filter(q => q.status === 'waiting').length;
+  const waitingCount = todayAppts.filter(a => a.status === 'checked-in').length;
 
   const filtered = todayAppts.filter(a =>
     !search || a.patientName.toLowerCase().includes(search.toLowerCase())
