@@ -255,6 +255,8 @@ export type OpsCallStatus = 'not_started' | 'pay_first' | 'doctor_waiting' | 'pa
 export interface OpsCall {
   id: number; mode: 'phone' | 'video'; doctor: string; date: string; time: string; status: OpsCallStatus;
   fee: 'paid' | 'waived' | 'patient_says_paid' | 'due' | null; secs: number; doctorOnline: boolean; patientOnline: boolean;
+  /** How the devices connected (directly / through the relay) or why they didn't, from what they reported. */
+  connection?: string | null;
 }
 export interface OpsLive {
   calls: { list: OpsCall[]; counts: Partial<Record<OpsCallStatus, number>> };
@@ -293,6 +295,7 @@ export const opsApi = {
 export const FAILURE_LABEL: Record<string, string> = {
   email_failed: 'Emails not sent', server_error: 'Server errors', upload_failed: 'Uploads failed',
   payment_failed: 'Payments not confirmed', campaign_failed: 'Campaign emails failed', job_failed: 'Background jobs failed',
+  call_failed: 'Calls that did not connect', push_failed: 'Phone notifications failed',
 };
 export const MODE_LABEL: Record<string, string> = { clinic: 'Clinic visit', phone: 'Phone call', video: 'Video call' };
 

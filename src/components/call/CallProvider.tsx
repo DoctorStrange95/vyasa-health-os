@@ -19,6 +19,10 @@ interface CallCtx {
   /** Start the call (asks for the microphone / camera). Returns a message if that was refused. */
   join(room: string, info: CallInfo): Promise<string | null>;
   hangUp(): void; toggleMute(): void; toggleCam(): void;
+  /** "Connecting…" for a while: the two devices can't reach each other on these networks (yet). */
+  stuck: boolean;
+  /** Start connecting again from this side (after switching Wi-Fi / mobile data). */
+  retry(): void;
   /** Float the other person's video over other tabs and apps (browser picture-in-picture). */
   popOut(): Promise<void>; canPopOut: boolean;
   /** The last Vyasa page open before the call page (where "Minimize" goes back to), if any. */
@@ -51,13 +55,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const peer = useRef<string | null>(null);
   const pc = useRef<RTCPeerConnection | null>(null);
   const localRef = useRef<MediaStream | null>(null);
-  const pendingIce = useRef<RTCIceCandidateInit[]>([]);
+  // The other device's network addresses, kept by sender until its offer / answer is in place.
+  // Over real networks they can arrive before the offer itself; dropping them leaves the call on "Connecting…".
+  const pendingIce = useRef(new Map<string, RTCIceCandidateInit[]>());
   const startedAt = useRef<number | null>(null);
   /** The server has been told a call is going on (doctor's side). */
   const liveReported = useRef(false);
   const audioEl = useRef<HTMLAudioElement>(null);
   const pipEl = useRef<HTMLVideoElement>(null);
-  const setStage = (s: CallStage) => { stageRef.current = s; setStageState(s); };
+  const connectingSince = useRef(0);
+  const setStage = (s: CallStage) => {
+    if (s === 'connecting' && stageRef.current !== 'connecting') connectingSince.current = Date.now();
+    stageRef.current = s; setStageState(s);
+  };
+  const [stuck, setStuck] = useState(false);
+  /** Connecting for over 10 s: a fresh "hello" from the same device means it started over — answer it. */
+  const stale = () => stageRef.current === 'connecting' && Date.now() - connectingSince.current > 10_000;
   // Where "Minimize" returns to — an in-app move, never the browser's back (that could reload and end the call).
   const lastPageRef = useRef<string | null>(null);
   useEffect(() => {
@@ -72,7 +85,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const closePc = () => {
     if (pc.current) { pc.current.ontrack = null; pc.current.onicecandidate = null; pc.current.onconnectionstatechange = null; pc.current.close(); }
-    pc.current = null; pendingIce.current = [];
+    pc.current = null;
   };
 
   const offerTo = useCallback(async (to: string, restart = false) => {
@@ -94,7 +107,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     p.onconnectionstatechange = () => {
       const st = p.connectionState;
       if (st === 'connected') {
-        setWeak(false);
+        setWeak(false); setStuck(false);
+        void report('connected', p);
         if (!startedAt.current) startedAt.current = Date.now();
         // Tell the server a call is going on (again, after a rejoin): it keeps the call open meanwhile,
         // even if the prescription is saved during it.
@@ -105,13 +119,62 @@ export function CallProvider({ children }: { children: ReactNode }) {
         setStage('connected');
       }
       else if (st === 'disconnected') setWeak(true);
-      else if (st === 'failed') { setWeak(true); if (i.role === 'doctor' && peer.current) void offerTo(peer.current, true); }
+      else if (st === 'failed') {
+        setWeak(true);
+        void report('failed', p);
+        if (i.role === 'doctor' && peer.current) void offerTo(peer.current, true);
+      }
     };
     pc.current = p;
     return p;
   }
 
-  const flushIce = async () => { const p = pc.current; if (!p) return; for (const c of pendingIce.current.splice(0)) await p.addIceCandidate(c).catch(() => {}); };
+  /** Tell the server how this side connected, or that it couldn't (once per state per connection). */
+  const reported = useRef(new Set<string>());
+  async function report(state: 'connected' | 'failed' | 'stuck', p: RTCPeerConnection | null) {
+    const r = roomRef.current, i = infoRef.current;
+    if (!r || !i || !p) return;
+    const k = `${state}:${peer.current}`;
+    if (reported.current.has(k)) return;
+    reported.current.add(k);
+    const local = new Set<string>(), remote = new Set<string>();
+    let route: 'direct' | 'relay' | 'unknown' = 'unknown';
+    try {
+      const stats = await p.getStats();
+      const byId = new Map<string, Record<string, unknown>>();
+      stats.forEach(s => { byId.set(s.id, s as Record<string, unknown>); });
+      let pairId: string | undefined;
+      stats.forEach(s => {
+        const x = s as Record<string, unknown>;
+        if (x.type === 'local-candidate' && x.candidateType) local.add(String(x.candidateType));
+        if (x.type === 'remote-candidate' && x.candidateType) remote.add(String(x.candidateType));
+        if (x.type === 'transport' && x.selectedCandidatePairId) pairId = String(x.selectedCandidatePairId);
+        if (!pairId && x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') pairId = String(x.id);
+      });
+      const pair = pairId ? byId.get(pairId) : undefined;
+      if (pair) {
+        const lc = byId.get(String(pair.localCandidateId)), rc = byId.get(String(pair.remoteCandidateId));
+        route = lc?.candidateType === 'relay' || rc?.candidateType === 'relay' ? 'relay' : 'direct';
+      }
+    } catch { /* stats not available: report what we know */ }
+    const relayOffered = i.iceServers.some(s => [s.urls].flat().some(u => String(u).startsWith('turn')));
+    const ua = navigator.userAgent;
+    const device = `${/iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Other'} · ${/Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : 'Browser'}`;
+    void callApi.diag(r, { state, route, local: [...local], remote: [...remote], relayOffered, device }).catch(() => {});
+  }
+
+  const flushIce = async (from: string | null) => {
+    const p = pc.current; if (!p || !from) return;
+    const list = pendingIce.current.get(from) ?? [];
+    pendingIce.current.delete(from);
+    for (const c of list) await p.addIceCandidate(c).catch(() => {});
+  };
+  const keepIce = (from: string, c: RTCIceCandidateInit) => {
+    if (!pendingIce.current.has(from) && pendingIce.current.size >= 8) pendingIce.current.clear();
+    const list = pendingIce.current.get(from) ?? [];
+    if (list.length < 60) list.push(c);
+    pendingIce.current.set(from, list);
+  };
 
   // Messages from the other side.
   useEffect(() => {
@@ -123,29 +186,30 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const busy = stageRef.current === 'connecting' || stageRef.current === 'connected';
       try {
         if (s.type === 'hello') {
-          if (busy && s.sid === peer.current) return;
+          if (busy && s.sid === peer.current && !stale()) return;
           if (i.role === 'doctor') await offerTo(s.sid);
           else { peer.current = s.sid; send('hello-back', null, s.sid); }
         } else if (s.type === 'hello-back' && i.role === 'doctor') {
-          if (busy && s.sid === peer.current) return;
+          if (busy && s.sid === peer.current && !stale()) return;
           await offerTo(s.sid);
         } else if (s.type === 'offer' && i.role === 'patient') {
           const restart = !!pc.current && s.sid === peer.current && stageRef.current === 'connected';
           peer.current = s.sid;
           const p = restart ? pc.current! : makePc(i);
           await p.setRemoteDescription(s.data as RTCSessionDescriptionInit);
-          await flushIce();
+          await flushIce(s.sid);
           await p.setLocalDescription(await p.createAnswer());
           send('answer', p.localDescription, s.sid);
           if (stageRef.current !== 'connected') setStage('connecting');
         } else if (s.type === 'answer' && i.role === 'doctor') {
           if (s.sid !== peer.current || pc.current?.signalingState !== 'have-local-offer') return;
           await pc.current.setRemoteDescription(s.data as RTCSessionDescriptionInit);
-          await flushIce();
+          await flushIce(s.sid);
         } else if (s.type === 'ice') {
-          if (s.sid !== peer.current) return;
-          if (pc.current?.remoteDescription) await pc.current.addIceCandidate(s.data as RTCIceCandidateInit).catch(() => {});
-          else pendingIce.current.push(s.data as RTCIceCandidateInit);
+          // From the device we're connecting with, and its offer / answer is in: use it now. Otherwise keep it
+          // for when that offer / answer arrives (messages can overtake each other on the way).
+          if (s.sid === peer.current && pc.current?.remoteDescription) await pc.current.addIceCandidate(s.data as RTCIceCandidateInit).catch(() => {});
+          else if (s.data) keepIce(s.sid, s.data as RTCIceCandidateInit);
         } else if (s.type === 'bye') {
           if (s.sid !== peer.current) return;
           closePc(); peer.current = null; setRemote(null);
@@ -164,6 +228,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const t = setInterval(() => send('hello'), 8000);
     return () => clearInterval(t);
   }, [stage, send]);
+
+  // "Connecting…" for 20 s: say so (with Try again), and tell the team why.
+  useEffect(() => {
+    if (stage !== 'connecting') { setStuck(false); return; }
+    const t = setTimeout(() => { setStuck(true); void report('stuck', pc.current); }, 20_000);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
+
+  /** Start over from this side: a fresh connection, and a hello the other side answers. */
+  const retry = useCallback(() => {
+    closePc(); pendingIce.current.clear(); peer.current = null; setRemote(null); setStuck(false);
+    setStage('waiting');
+    send('hello');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [send]);
 
   // Timer.
   useEffect(() => {
@@ -222,7 +302,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     reportEnded();
     liveReported.current = false;
     localRef.current?.getTracks().forEach(t => t.stop());
-    closePc(); peer.current = null;
+    closePc(); peer.current = null; pendingIce.current.clear();
     roomRef.current = r; infoRef.current = i;
     localRef.current = stream;
     setRoom(r); setInfo(i); setLocal(stream); setRemote(null);
@@ -244,7 +324,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   function endHere() {
     localRef.current?.getTracks().forEach(t => t.stop());
     localRef.current = null;
-    closePc(); peer.current = null;
+    closePc(); peer.current = null; pendingIce.current.clear();
     if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
     setLocal(null); setRemote(null);
     setStage('ended');
@@ -259,8 +339,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const toggleMute = useCallback(() => setMuted(m => { localRef.current?.getAudioTracks().forEach(t => { t.enabled = m; }); return !m; }), []);
   const toggleCam = useCallback(() => setCamOff(c => { localRef.current?.getVideoTracks().forEach(t => { t.enabled = c; }); return !c; }), []);
 
-  const value = useMemo<CallCtx>(() => ({ room, info, stage, secs, muted, camOff, weak, local, remote, join, hangUp, toggleMute, toggleCam, popOut, canPopOut, lastPage }),
-    [room, info, stage, secs, muted, camOff, weak, local, remote, join, hangUp, toggleMute, toggleCam, popOut, canPopOut, lastPage]);
+  const value = useMemo<CallCtx>(() => ({ room, info, stage, secs, muted, camOff, weak, local, remote, join, hangUp, toggleMute, toggleCam, popOut, canPopOut, lastPage, stuck, retry }),
+    [room, info, stage, secs, muted, camOff, weak, local, remote, join, hangUp, toggleMute, toggleCam, popOut, canPopOut, lastPage, stuck, retry]);
   const onCallPage = !!room && here.pathname === `/call/${room}`;
 
   return (

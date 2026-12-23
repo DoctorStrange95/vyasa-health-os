@@ -186,6 +186,7 @@ export default function LiveView() {
                     {c.mode === 'video' ? <Video className="w-3.5 h-3.5 text-slate-500 shrink-0" /> : <Phone className="w-3.5 h-3.5 text-slate-500 shrink-0" />}<span className="truncate">{c.doctor}</span>
                   </div>
                   <div className="mt-1"><CallChip c={c} /></div>
+                  {c.connection && <div className={cn('mt-1 text-[11px] font-semibold', c.connection.startsWith("Didn't") ? 'text-red-600' : 'text-slate-500')}>{c.connection}</div>}
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                     <span className="tabular-nums">{c.date !== d.calls.list[0]?.date ? `${c.date.slice(8)}/${c.date.slice(5, 7)} · ` : ''}{t12(c.time)}</span>
                     {c.secs > 0 && <span className="tabular-nums">Call {callLen(c.secs)}</span>}
@@ -206,7 +207,7 @@ export default function LiveView() {
                       <td className="px-5 py-2.5 font-semibold text-slate-900">{c.doctor}</td>
                       <td className="px-3 py-2.5 text-slate-600">{c.mode === 'video' ? 'Video' : 'Phone'}</td>
                       <td className="px-3 py-2.5 text-slate-600 tabular-nums whitespace-nowrap">{c.date !== d.calls.list[0]?.date ? `${c.date.slice(8)}/${c.date.slice(5, 7)} · ` : ''}{t12(c.time)}</td>
-                      <td className="px-3 py-2.5"><CallChip c={c} /></td>
+                      <td className="px-3 py-2.5"><CallChip c={c} />{c.connection && <div className={cn('mt-0.5 text-[11px] font-semibold', c.connection.startsWith("Didn't") ? 'text-red-600' : 'text-slate-500')}>{c.connection}</div>}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{callLen(c.secs)}</td>
                       <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">{c.fee ? FEE[c.fee] : '—'}</td>
                       <td className="px-5 py-2.5"><span className="inline-flex gap-3"><Dot on={c.doctorOnline} who="Doctor" /><Dot on={c.patientOnline} who="Patient" /></span></td>

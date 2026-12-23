@@ -21,6 +21,9 @@ export const callApi = {
   state: (room: string, event: 'connected' | 'ended', secs?: number) => api.post<{ ok: true }>(`/calls/${room}/state`, { event, secs }),
   /** After a call: has the doctor written the prescription yet (Consulted), or not (Call ended)? */
   status: (room: string) => api.get<{ consulted: boolean; live: boolean; patientId: string | null }>(`/calls/${room}/status`),
+  /** How this device's side connected (or didn't) — for the team. */
+  diag: (room: string, d: { state: 'connected' | 'failed' | 'stuck'; route: 'direct' | 'relay' | 'unknown'; local: string[]; remote: string[]; relayOffered: boolean; device: string }) =>
+    api.post<{ ok: true }>(`/calls/${room}/diag`, d),
   signal: (room: string, m: { type: CallSignalType; sid: string; to?: string | null; data?: unknown }) => api.post<{ ok: true }>(`/calls/${room}/signal`, m),
 };
 

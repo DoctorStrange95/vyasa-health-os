@@ -188,7 +188,14 @@ function LiveCall({ onMinimize }: { onMinimize: () => void }) {
               <User className="w-12 h-12 text-teal-300" />
             </div>
             <div className="text-xl font-bold">{info.otherName}</div>
-            <div className="text-sm text-slate-300 max-w-xs tabular-nums">{status}</div>
+            <div className="text-sm text-slate-300 max-w-xs tabular-nums">{c.stuck ? "Can't connect on this network yet" : status}</div>
+            {/* Stuck on "Connecting…": usually a network that blocks calls (office Wi-Fi, some mobile data). */}
+            {c.stuck && (
+              <div className="max-w-xs space-y-3">
+                <p className="text-xs text-slate-400">Try switching between Wi-Fi and mobile data on either phone, then tap Try again. {info.otherName} doesn't need to do anything else.</p>
+                <button type="button" className="btn-secondary !bg-white/10 !text-white !border-white/20" onClick={c.retry}>Try again</button>
+              </div>
+            )}
             {/* The patient left after talking: the doctor can wait here, or write the prescription meanwhile. */}
             {c.stage === 'left' && writeRx && (
               <button type="button" className="btn-primary" onClick={writeRx}><FileText className="w-4 h-4" /> Write prescription</button>
