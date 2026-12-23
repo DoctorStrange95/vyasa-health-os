@@ -388,8 +388,9 @@ function RequestEnded({ req, onAskAgain }: { req: CareRequest; onAskAgain?: () =
     <div className="card p-6 space-y-4">
       <div className="text-center space-y-2">
         <XCircle className="w-12 h-12 text-slate-400 mx-auto" />
-        <h2 className="text-lg font-extrabold text-slate-900">{expired ? 'No doctor could take your request this time' : 'Request withdrawn'}</h2>
+        <h2 className="text-lg font-extrabold text-slate-900">{expired ? 'No doctor could take your request this time' : req.stoppedByTeam ? 'This search was stopped' : 'Request withdrawn'}</h2>
         {expired && <p className="text-sm text-slate-600">We're sorry. Search again with the same details — nothing to fill in.</p>}
+        {req.stoppedByTeam && <p className="text-sm text-slate-600">The Vyasa team closed this search. Search again with the same details — nothing to fill in — or choose a doctor yourself.</p>}
       </div>
       <div className="rounded-xl bg-slate-50 p-3 text-sm">
         <div className="font-semibold text-slate-900">{req.complaint}</div>

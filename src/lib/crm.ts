@@ -278,6 +278,7 @@ export type PlanKind = 'doctor' | 'clinic' | 'pharmacy' | 'lab';
 export interface PlanPrice { price: number; list: number; on: boolean }
 export const opsApi = {
   live: () => api.get<OpsLive>('/admin/crm/ops/live'),
+  stopSearch: (id: number) => api.post<{ ok: true; stopped: number[] }>(`/admin/crm/ops/searching/${id}/stop`, {}),
   places: () => api.get<{ places: OpsPlace[]; needHelp: number }>('/admin/crm/ops/attention'),
   health: () => api.get<OpsHealth>('/admin/crm/ops/health'),
   settings: () => api.get<{ values: OpsSettings; defaults: OpsSettings; changed: Record<string, { at: string; by: string }> }>('/admin/crm/ops/settings'),

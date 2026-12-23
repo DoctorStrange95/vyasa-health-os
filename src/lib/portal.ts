@@ -268,6 +268,8 @@ export interface CareRequest {
   pairId?: number | null;
   /** Closed because the linked request was accepted. */
   pairAccepted?: boolean;
+  /** Closed by the Vyasa team (Command centre → Live → Stop). */
+  stoppedByTeam?: boolean;
   /** Accepted: the appointment it became (send reports to that doctor). */
   bookingId?: number | null;
   /** The doctor has finished the consultation this request led to. */

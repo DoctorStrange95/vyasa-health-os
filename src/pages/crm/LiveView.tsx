@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, Clock, Loader2, Search, Stethoscope } from 'lucide-react';
+import { Activity, Clock, Loader2, Search, Square, Stethoscope } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MODE_LABEL, opsApi, type OpsLive } from '@/lib/crm';
 
@@ -27,13 +27,25 @@ export default function LiveView() {
   const [d, setD] = useState<OpsLive | null>(null);
   const [error, setError] = useState('');
   const [at, setAt] = useState<Date | null>(null);
+  const [stopping, setStopping] = useState<number | null>(null);
+  const [stopError, setStopError] = useState('');
+  const alive = useRef(true);
+  const load = useCallback(() => opsApi.live().then(r => { if (alive.current) { setD(r); setAt(new Date()); setError(''); } }).catch(e => { if (alive.current) setError(e instanceof Error ? e.message : 'Could not load'); }), []);
   useEffect(() => {
-    let alive = true;
-    const load = () => opsApi.live().then(r => { if (alive) { setD(r); setAt(new Date()); setError(''); } }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load'); });
+    alive.current = true;
     void load();
     const t = setInterval(() => { void load(); }, 30_000);
-    return () => { alive = false; clearInterval(t); };
-  }, []);
+    return () => { alive.current = false; clearInterval(t); };
+  }, [load]);
+
+  /** Close a patient's search (and its linked call request); the patient is told they can search again. */
+  async function stop(id: number, label: string) {
+    if (!window.confirm(`Stop this search (${label})?\n\nDoctors stop seeing it, and the patient is told they can search again in one tap.`)) return;
+    setStopping(id); setStopError('');
+    try { await opsApi.stopSearch(id); await load(); }
+    catch (e) { setStopError(e instanceof Error ? e.message : 'Could not stop this search'); await load(); }
+    finally { setStopping(null); }
+  }
 
   if (error && !d) return <p className="text-sm text-red-600">{error}</p>;
   if (!d) return <div className="py-24 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>;
@@ -71,10 +83,32 @@ export default function LiveView() {
           {d.searching.list.length === 0 ? (
             <p className="px-5 pb-5 text-sm text-slate-500">Nobody is searching right now.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            {/* Phones: one line per search, Stop always in reach. */}
+            <ul className="sm:hidden divide-y divide-slate-100 border-t border-slate-100">
+              {d.searching.list.map(r => {
+                const long = now - new Date(r.since).getTime() > 30 * 60_000;
+                const label = `${r.specialty} · ${MODE_LABEL[r.mode] ?? r.mode}${r.city ? ` · ${r.city}` : ''}`;
+                return (
+                  <li key={r.id} className="px-5 py-3 flex items-center gap-3">
+                    <div className="min-w-0 flex-1 text-sm">
+                      <div className="font-semibold text-slate-900 truncate">{label}</div>
+                      <div className="text-xs text-slate-500">
+                        <span className={cn('tabular-nums', long && 'text-amber-700 font-semibold')}><Clock className="inline w-3 h-3 -mt-0.5 mr-0.5" />{mins(r.since, now)}</span>
+                        {' · '}<span className={cn(!r.doctorsAsked && 'text-red-600 font-semibold')}>{r.doctorsAsked ? `${r.doctorsAsked} doctors asked` : 'No doctor asked'}</span>
+                      </div>
+                    </div>
+                    <button type="button" className="btn-secondary btn-sm text-red-600 shrink-0" disabled={stopping !== null} onClick={() => void stop(r.id, `${label} · waiting ${mins(r.since, now)}`)}>
+                      {stopping === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Square className="w-3 h-3 fill-current" />} Stop
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden sm:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-y border-slate-100 bg-slate-50">
-                  <th className="px-5 py-2 font-semibold">Looking for</th><th className="px-3 py-2 font-semibold">How</th><th className="px-3 py-2 font-semibold">Where</th><th className="px-3 py-2 font-semibold">Waiting</th><th className="px-5 py-2 font-semibold text-right">Doctors asked</th>
+                  <th className="px-5 py-2 font-semibold">Looking for</th><th className="px-3 py-2 font-semibold">How</th><th className="px-3 py-2 font-semibold">Where</th><th className="px-3 py-2 font-semibold">Waiting</th><th className="px-3 py-2 font-semibold text-right">Doctors asked</th><th className="px-5 py-2"><span className="sr-only">Stop</span></th>
                 </tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {d.searching.list.map(r => {
@@ -85,15 +119,23 @@ export default function LiveView() {
                         <td className="px-3 py-2.5 text-slate-600">{MODE_LABEL[r.mode] ?? r.mode}</td>
                         <td className="px-3 py-2.5 text-slate-600">{r.city || '—'}</td>
                         <td className={cn('px-3 py-2.5 tabular-nums', long ? 'text-amber-700 font-semibold' : 'text-slate-600')}><Clock className="inline w-3.5 h-3.5 -mt-0.5 mr-1" />{mins(r.since, now)}</td>
-                        <td className={cn('px-5 py-2.5 text-right tabular-nums', r.doctorsAsked ? 'text-slate-700' : 'text-red-600 font-semibold')}>{r.doctorsAsked || 'None'}</td>
+                        <td className={cn('px-3 py-2.5 text-right tabular-nums', r.doctorsAsked ? 'text-slate-700' : 'text-red-600 font-semibold')}>{r.doctorsAsked || 'None'}</td>
+                        <td className="px-5 py-2 text-right">
+                          <button type="button" className="btn-secondary btn-sm text-red-600 whitespace-nowrap" disabled={stopping !== null}
+                            onClick={() => void stop(r.id, `${r.specialty} · ${MODE_LABEL[r.mode] ?? r.mode}${r.city ? ` · ${r.city}` : ''} · waiting ${mins(r.since, now)}`)}>
+                            {stopping === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Square className="w-3 h-3 fill-current" />} Stop
+                          </button>
+                        </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
+            </>
           )}
-          <p className="px-5 py-3 text-[11px] text-slate-400 border-t border-slate-100">Patient names and problems are not shown here. "None" means no doctor nearby was asked — see Places.</p>
+          {stopError && <p className="mx-5 mb-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stopError}</p>}
+          <p className="px-5 py-3 text-[11px] text-slate-400 border-t border-slate-100">Stop closes a search and its linked call request. Patient names and problems are not shown here. "None" means no doctor nearby was asked — see Places.</p>
         </section>
 
         {/* Active people */}
