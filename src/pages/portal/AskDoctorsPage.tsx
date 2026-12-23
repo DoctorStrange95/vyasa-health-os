@@ -12,6 +12,7 @@ import { SearchingForDoctor, SendingRequest } from '@/components/portal/Searchin
 import { ComingSoon } from '@/components/portal/ComingSoon';
 import { SearchSelect } from '@/components/ui/SearchSelect';
 import { ApiError } from '@/lib/api';
+import { Modal } from '@/components/ui/Modal';
 
 const istDay = (offset: number) => new Date(Date.now() + 5.5 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -35,6 +36,8 @@ export default function AskDoctorsPage() {
   // A clinic visit: "if no clinic doctor accepts in time, ask phone / video doctors too" (ticking it is the consent).
   const [fallbackOn, setFallbackOn] = useState(false);
   const [fallbackMode, setFallbackMode] = useState<'phone' | 'video'>('phone');
+  // "Is this right?" before anything goes to doctors.
+  const [confirming, setConfirming] = useState(false);
   // ?doctor=<slug>: from a doctor's page — a phone / video request to that doctor only.
   const doctorSlug = new URLSearchParams(location.search).get('doctor') ?? '';
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
@@ -109,14 +112,27 @@ export default function AskDoctorsPage() {
     );
   }
 
+  function problem(): string {
+    if (!f.profileId) return 'Choose who needs to see the doctor';
+    if (f.complaint.trim().length < 3) return 'Write the problem in a few words';
+    if (!remote && !pin && !f.city.trim() && f.pincode.replace(/\D/g, '').length !== 6) return 'Use your location, or enter your city or 6-digit pincode';
+    if (remote && !consent) return 'Please tick the consent for a phone / video consultation';
+    if (f.window === 'now' && f.date !== istDay(0)) return '"Now" is for today — choose Today, or another time';
+    return '';
+  }
+
+  /** The Send button: check the form, then show the patient what will be sent. */
+  function review() {
+    const p = problem();
+    if (p) { setError(p); setTimeout(() => document.getElementById('ask-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); return; }
+    setError(''); setConfirming(true);
+  }
+
   async function send() {
-    if (!f.profileId) { setError('Choose who needs to see the doctor'); return; }
-    if (f.complaint.trim().length < 3) { setError('Write the problem in a few words'); return; }
-    if (!remote && !pin && !f.city.trim() && f.pincode.replace(/\D/g, '').length !== 6) { setError('Use your location, or enter your city or 6-digit pincode'); return; }
-    if (remote && !consent) { setError('Please tick the consent for a phone / video consultation'); return; }
-    if (f.window === 'now' && f.date !== istDay(0)) { setError('"Now" is for today — choose Today, or another time'); return; }
+    const p = problem();
+    if (p) { setConfirming(false); setError(p); return; }
     // Straight to the searching screen; back to the form only if it fails.
-    setError(''); setNone(false); setBusy(true); window.scrollTo({ top: 0 });
+    setConfirming(false); setError(''); setNone(false); setBusy(true); window.scrollTo({ top: 0 });
     try {
       setSent(await careApi.create({
         mode, teleConsent: remote ? consent : fallbackOn ? true : undefined, doctorSlug: doctorSlug || undefined,
@@ -297,7 +313,7 @@ export default function AskDoctorsPage() {
           <label className="flex gap-2 items-start text-sm text-slate-700">
             <input type="checkbox" className="mt-1" checked={fallbackOn} onChange={e => setFallbackOn(e.target.checked)} />
             <span>
-              <b className="text-slate-900">Also ask doctors by phone or video</b> if nobody accepts in {f.window === 'now' ? '10' : '30'} minutes. Whoever accepts first, at a clinic or on a call, gets it.
+              <b className="text-slate-900">Also ask doctors by phone or video</b> if nobody accepts in {f.window === 'now' ? '10' : '30'} minutes — first in your state, then across India. Whoever accepts first, at a clinic or on a call, gets it.
               <span className="block text-xs text-slate-500 mt-0.5">I agree to consult by phone or video if such a doctor accepts. The doctor may ask me to visit in person if needed.</span>
             </span>
           </label>
@@ -335,10 +351,78 @@ export default function AskDoctorsPage() {
             </ComingSoon>
           </div>
         )}
-        <button type="button" className="btn-primary w-full justify-center" disabled={busy || directUnavailable || (!!doctorSlug && !doctor)} onClick={send}>
+        <button type="button" className="btn-primary w-full justify-center" disabled={busy || directUnavailable || (!!doctorSlug && !doctor)} onClick={review}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {doctorSlug ? `Send to ${drName} — ${mode === 'phone' ? 'phone' : 'video'} call` : remote ? `Find a doctor for a ${mode === 'phone' ? 'phone' : 'video'} call` : 'Send to nearby doctors'}
         </button>
       </main>
+      {confirming && (
+        <ConfirmRequest
+          who={profiles.find(p => p.id === f.profileId)} complaint={f.complaint.trim()} specialty={doctorSlug ? '' : f.specialty}
+          mode={mode} doctor={doctorSlug ? drName : ''} when={f.window === 'now' ? 'Now — within 30 minutes' : `${f.date === istDay(0) ? 'Today' : f.date === istDay(1) ? 'Tomorrow' : dayLabel(f.date)}, ${(CARE_WINDOWS.find(([w]) => w === f.window)?.[1] ?? 'any time').toLowerCase()}`}
+          where={remote ? '' : [place?.label || f.city.trim(), f.pincode].filter(Boolean).join(' · ') || 'Your location'}
+          withinKm={f.radiusKm} maxFee={f.maxFee}
+          fallbackOn={fallbackOn} setFallbackOn={setFallbackOn} fallbackMode={fallbackMode} setFallbackMode={setFallbackMode}
+          waitMin={f.window === 'now' ? 10 : 30}
+          onChange={() => setConfirming(false)} onSend={send} />
+      )}
     </div>
+  );
+}
+
+/** One last look before the request reaches doctors: who, what, how, when, where — and the call choice. */
+function ConfirmRequest(p: {
+  who?: PatientProfile; complaint: string; specialty: string; mode: CareMode; doctor: string; when: string; where: string;
+  withinKm: number; maxFee: string; fallbackOn: boolean; setFallbackOn: (v: boolean) => void;
+  fallbackMode: 'phone' | 'video'; setFallbackMode: (m: 'phone' | 'video') => void; waitMin: number;
+  onChange: () => void; onSend: () => void;
+}) {
+  const remote = p.mode !== 'clinic';
+  type Row = [string, React.ReactNode];
+  const rows: Row[] = [
+    ['For', p.who ? <>{p.who.name} <span className="text-slate-500 font-normal">· {RELATION_LABEL[p.who.relation]} · {p.who.age ?? '—'}y</span></> : '—'],
+    ['Problem', p.complaint],
+    ['Doctor', p.doctor || p.specialty || 'Any doctor (general physician is fine)'],
+    ['How', remote ? (p.mode === 'phone' ? 'Phone call — the doctor calls your registered number' : 'Video call — the doctor sends a link') : 'Visit the clinic'],
+    ['When', p.when],
+  ];
+  if (!remote) rows.push(['Where', <>{p.where} <span className="text-slate-500 font-normal">· within {p.withinKm} km{p.maxFee ? ` · fee up to ₹${p.maxFee}` : ''}</span></>]);
+  return (
+    <Modal open onClose={p.onChange} size="sm" title="Is this right?"
+      footer={<div className="grid grid-cols-2 gap-2 w-full">
+        <button type="button" className="btn-secondary justify-center" onClick={p.onChange}>Change</button>
+        <button type="button" className="btn-primary justify-center" onClick={p.onSend}><Send className="w-4 h-4" /> Yes, send</button>
+      </div>}>
+      <dl className="space-y-2.5 text-sm">
+        {rows.map(([k, v]) => (
+          <div key={k} className="grid grid-cols-[72px_1fr] gap-2">
+            <dt className="text-slate-500">{k}</dt><dd className="font-semibold text-slate-900 break-words">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {!remote && !p.doctor && (
+        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+          <div className="text-sm font-bold text-slate-900">If no clinic doctor accepts</div>
+          <label className="flex gap-2 items-start text-sm text-slate-700">
+            <input type="checkbox" className="mt-1" checked={p.fallbackOn} onChange={e => p.setFallbackOn(e.target.checked)} />
+            <span>
+              Also ask doctors by phone or video after {p.waitMin} minutes — first in your state, then across India.
+              <span className="block text-xs text-slate-500 mt-0.5">I agree to consult by phone or video if such a doctor accepts. The doctor may ask me to visit in person if needed.</span>
+            </span>
+          </label>
+          {p.fallbackOn && (
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Call type">
+              {([['phone', 'Phone call', Phone], ['video', 'Video call', Video]] as const).map(([m, label, Icon]) => (
+                <button key={m} type="button" role="radio" aria-checked={p.fallbackMode === m} onClick={() => p.setFallbackMode(m)}
+                  className={cn('rounded-lg border px-3 py-2 text-sm flex items-center justify-center gap-1.5', p.fallbackMode === m ? 'bg-teal-600 border-teal-600 text-white font-semibold' : 'border-slate-300 text-slate-700 bg-white')}>
+                  <Icon className="w-4 h-4" /> {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!p.fallbackOn && <p className="text-xs text-slate-500">Not ticked: only clinic doctors are asked.</p>}
+        </div>
+      )}
+      <p className="mt-4 text-xs text-slate-500">Doctors see the age, sex and problem. Your name and phone only after one accepts.</p>
+    </Modal>
   );
 }
