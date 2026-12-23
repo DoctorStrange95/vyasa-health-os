@@ -192,7 +192,8 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
   // Clinic visit, no doctor yet: offer phone / video doctors as well — at once when few doctors are
   // on Vyasa nearby, otherwise after a while. Not when the patient already agreed (it happens by itself).
   const few = !remote && !direct && req.sentTo < 3;
-  const offerCall = !remote && !direct && !pairId && !req.fallbackMode && (few || secs >= offerCallAfterS(req.window));
+  // A call offered as soon as no more clinic doctors can be found nearby (they still get 2 minutes), or after a while.
+  const offerCall = !remote && !direct && !pairId && !req.fallbackMode && (few || (maxed && secs >= 120) || secs >= offerCallAfterS(req.window));
   const nextIn = req.nextWidenAt ? Math.max(0, Math.round((new Date(req.nextWidenAt).getTime() - Date.now()) / 1000)) : null;
   const fallbackLate = !!req.fallbackAt && Date.now() > new Date(req.fallbackAt).getTime() + 90_000;
   return (

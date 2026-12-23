@@ -235,7 +235,7 @@ export default function AskDoctorsPage() {
               const on = mode === m;
               const hint = doctorSlug
                 ? (m === 'phone' ? `${drName} calls you` : `${drName} sends a video link`)
-                : m === 'clinic' ? 'Doctors near you reply with a time' : m === 'phone' ? 'A doctor calls you — your state first, then all India' : 'Talk face to face online — no app needed';
+                : m === 'clinic' ? 'Doctors near you reply with a time' : m === 'phone' ? 'A doctor calls you — doctors across India, online first' : 'Talk face to face online — no app needed';
               return (
                 <button key={m} type="button" role="radio" aria-checked={on}
                   onClick={() => { setMode(m); if (m !== 'clinic' && f.window === 'any' && f.date === istDay(0)) set('window', 'now'); if (m === 'clinic' && f.window === 'now') set('window', 'any'); }}
@@ -311,7 +311,7 @@ export default function AskDoctorsPage() {
               {mode === 'phone'
                 ? 'The doctor who accepts calls you on your registered mobile number.'
                 : 'The doctor who accepts sends a video link. It opens in your browser or phone — no app or account needed.'}
-              {' '}{doctorSlug ? `It goes to ${drName}.` : `It goes to doctors in your state who take ${mode === 'phone' ? 'phone' : 'video'} consults.`}
+              {' '}{doctorSlug ? `It goes to ${drName}.` : `It goes to doctors across India who take ${mode === 'phone' ? 'phone' : 'video'} consults — those online now first, then more every 30 seconds.`}
             </p>
             <label className="flex gap-2 items-start text-sm text-slate-700">
               <input type="checkbox" className="mt-1" checked={consent} onChange={e => setConsent(e.target.checked)} />
@@ -343,7 +343,7 @@ export default function AskDoctorsPage() {
             <div>
               <label className="label">Within</label>
               <select className="input" value={f.radiusKm} onChange={e => set('radiusKm', Number(e.target.value))}>
-                {[3, 5, 10, 20, 50].map(k => <option key={k} value={k}>{k} km</option>)}
+                {[3, 5, 10, 15, 20].map(k => <option key={k} value={k}>{k} km</option>)}
               </select>
             </div>
             <div>
@@ -358,7 +358,7 @@ export default function AskDoctorsPage() {
           <label className="flex gap-2 items-start text-sm text-slate-700">
             <input type="checkbox" className="mt-1" checked={fallbackOn} onChange={e => setFallbackOn(e.target.checked)} />
             <span>
-              <b className="text-slate-900">Also ask doctors by phone or video</b> if nobody accepts in 5 minutes — first in your state, then across India. Whoever accepts first, at a clinic or on a call, gets it.
+              <b className="text-slate-900">Also ask doctors by phone or video</b> once no more clinic doctors can be found near you (within a few minutes) — doctors across India, those online now first. Whoever accepts first, at a clinic or on a call, gets it.
               <span className="block text-xs text-slate-500 mt-0.5">I agree to consult by phone or video if such a doctor accepts. The doctor may ask me to visit in person if needed.</span>
             </span>
           </label>
@@ -450,7 +450,7 @@ function ConfirmRequest(p: {
           <label className="flex gap-2 items-start text-sm text-slate-700">
             <input type="checkbox" className="mt-1" checked={p.fallbackOn} onChange={e => p.setFallbackOn(e.target.checked)} />
             <span>
-              Also ask doctors by phone or video after {p.waitMin} minutes — first in your state, then across India.
+              Also ask doctors by phone or video if no clinic doctor nearby accepts within {p.waitMin} minutes — doctors across India, those online now first.
               <span className="block text-xs text-slate-500 mt-0.5">I agree to consult by phone or video if such a doctor accepts. The doctor may ask me to visit in person if needed.</span>
             </span>
           </label>

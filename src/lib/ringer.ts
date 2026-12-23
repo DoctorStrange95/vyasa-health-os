@@ -9,7 +9,15 @@ let armed = false;
 // Whether the browser lets Vyasa make sound yet (it needs one tap after the page opens).
 let unlocked = false;
 const soundListeners = new Set<(on: boolean) => void>();
-function setUnlocked(on: boolean) { if (unlocked === on) return; unlocked = on; soundListeners.forEach(fn => fn(on)); }
+// Remembered on this device once the person has said yes, so they aren't asked on every visit
+// (the browser itself still needs a tap per visit; armRinger takes the first one quietly).
+const SOUND_KEY = 'vyasa_ring_ok';
+/** Has this person already turned the ring on, on this device? */
+export function soundChosen(): boolean { try { return localStorage.getItem(SOUND_KEY) === '1'; } catch { return false; } }
+function setUnlocked(on: boolean) {
+  if (on) { try { localStorage.setItem(SOUND_KEY, '1'); } catch { /* private mode */ } }
+  if (unlocked === on) return; unlocked = on; soundListeners.forEach(fn => fn(on));
+}
 /** Can Vyasa ring right now? False until the first tap after the page opened. */
 export function soundOn(): boolean { return unlocked || (ctx?.state === 'running'); }
 /** Told when sound turns on (or off). Returns the unsubscribe. */

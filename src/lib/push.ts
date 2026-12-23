@@ -40,7 +40,18 @@ export async function pushState(): Promise<PushState> {
   const reg = await registration();
   if (!reg) return 'unsupported';
   const sub = await reg.pushManager.getSubscription();
-  return sub && Notification.permission === 'granted' ? 'on' : 'off';
+  if (sub && Notification.permission === 'granted') return 'on';
+  // Allowed before, but this device lost its alert link (browser update, cleared data): link it
+  // again quietly — the person already said yes, so don't ask on every visit.
+  if (Notification.permission === 'granted') {
+    try {
+      const { publicKey } = await api.get<{ publicKey: string }>('/push/key');
+      const fresh = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) as BufferSource });
+      await api.post('/push/subscribe', { subscription: fresh.toJSON() });
+      return 'on';
+    } catch { /* fall through: ask with the button */ }
+  }
+  return 'off';
 }
 
 /** Ask permission and switch alerts on for this device (call from a tap). */

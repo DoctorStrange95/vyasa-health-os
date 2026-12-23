@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Volume2 } from 'lucide-react';
-import { onSoundChange, soundOn, testRing } from '@/lib/ringer';
+import { onSoundChange, soundChosen, soundOn, testRing } from '@/lib/ringer';
 
 /**
  * Browsers keep a page silent until it is tapped once, so a doctor who opens
  * Vyasa (or whose page reloaded after an update) and leaves it would not hear a
  * new booking ring. Say so, with one tap to turn the ring on. Any tap anywhere
- * does it too; the bar then goes away by itself.
+ * does it too; the bar then goes away by itself — and stays away on later visits (remembered
+ * on this device), the first tap of each visit turning the sound on quietly.
  */
 export function SoundPrompt({ className = '' }: { className?: string }) {
-  const [on, setOn] = useState(soundOn);
+  const [on, setOn] = useState(() => soundOn() || soundChosen());
   useEffect(() => onSoundChange(setOn), []);
   if (on) return null;
   return (
