@@ -8,8 +8,9 @@ import { Link, useNavigate, Navigate } from 'react-router-dom';
 import {
   Users, BedDouble, Bell, Clock, Activity,
   CheckCircle2, Pencil, X, UserPlus,
-  Building2, ChevronDown, Edit2, Calendar, CalendarDays, BarChart3, ChevronRight, PlayCircle, FileText
+  Building2, ChevronDown, Edit2, Calendar, CalendarDays, BarChart3, ChevronRight, PlayCircle, FileText, Video, Phone, MapPin
 } from 'lucide-react';
+import { JoinLink } from '@/components/JoinLink';
 import React from 'react';
 import { cn, localDate } from '@/lib/utils';
 import { api, isApiEnabled } from '@/lib/api';
@@ -386,13 +387,18 @@ export default function DashboardPage() {
             </div>
           ) : (
             <>
-              {/* Scheduled appointments */}
+              {/* Scheduled appointments — with how they were booked, the complaint, the call and the consultation */}
               {todayAppointments.map(apt => {
                 const isBR = apt.id.startsWith('BR-');
                 const inProgress = apt.status === 'in-consult';
                 const done = apt.status === 'completed';
+                const remote = apt.consultationType === 'video' || apt.consultationType === 'phone';
+                const viaVyasa = isBR || apt.bookingId != null;
+                const talked = (apt.callSecs ?? 0) > 0;
+                const chip = (bg: string, fg: string, border: string): React.CSSProperties => ({ background: bg, color: fg, border: `1px solid ${border}`, borderRadius: 20, padding: '1px 7px', fontSize: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 });
+                const btn = (primary: boolean, color: string): React.CSSProperties => ({ background: primary ? color : 'white', color: primary ? 'white' : color, border: `1.5px solid ${primary ? color : '#e5e7eb'}`, borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 5, textDecoration: 'none', whiteSpace: 'nowrap' });
                 return (
-                  <div key={apt.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 18px', borderBottom: '1px solid #f9fafb', opacity: done ? 0.6 : 1 }}>
+                  <div key={apt.id} style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12, rowGap: 8, padding: '13px 18px', borderBottom: '1px solid #f9fafb', opacity: done ? 0.6 : 1 }}>
                     {/* Time block */}
                     <div style={{ minWidth: 44, textAlign: 'center', flexShrink: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: inProgress ? '#0d9488' : '#374151' }}>{apt.time}</div>
@@ -402,8 +408,8 @@ export default function DashboardPage() {
                     <div style={{ width: 34, height: 34, borderRadius: '50%', background: inProgress ? '#0d9488' : '#e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center', color: inProgress ? 'white' : '#6b7280', fontSize: 12, fontWeight: 800, flexShrink: 0 }}>
                       {apt.patientName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
                     </div>
-                    {/* Info */}
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                    {/* Info: who, how it was booked, and what it's about */}
+                    <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>{apt.patientName}</span>
                         {apt.patientAge && <span style={{ fontSize: 12, color: '#6b7280' }}>{apt.patientAge}y</span>}
@@ -411,30 +417,36 @@ export default function DashboardPage() {
                           <FilesBadge patientId={apt.patientId} name={apt.patientName} count={fileCounts[apt.patientId].count} fresh={fileCounts[apt.patientId].fresh} />
                         )}
                         {apt.patientGender && <span style={{ fontSize: 12, color: '#9ca3af' }}>· {apt.patientGender === 'M' ? 'Male' : 'Female'}</span>}
-                        {apt.consultationType === 'video' && (
-                          <span style={{ background: '#eef2ff', color: '#6366f1', border: '1px solid #c7d2fe', borderRadius: 20, padding: '1px 7px', fontSize: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
-                            Video
-                          </span>
-                        )}
+                        {viaVyasa && <span style={chip('#f0fdfa', '#0f766e', '#99f6e4')}>Vyasa</span>}
+                        {apt.consultationType === 'video' && <span style={chip('#eef2ff', '#4f46e5', '#c7d2fe')}><Video size={9} /> Video</span>}
+                        {apt.consultationType === 'phone' && <span style={chip('#f0f9ff', '#0369a1', '#bae6fd')}><Phone size={9} /> Phone</span>}
+                        {!remote && viaVyasa && <span style={chip('#f8fafc', '#475569', '#e2e8f0')}><MapPin size={9} /> In clinic</span>}
                       </div>
-                      <div style={{ fontSize: 12, color: '#6b7280', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{apt.reason || 'OPD visit'}</div>
+                      <div style={{ fontSize: 12, color: '#4b5563', marginTop: 2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={apt.reason || undefined}>
+                        {apt.reason ? apt.reason : 'OPD visit'}
+                      </div>
+                      {!done && remote && apt.callLive && <div style={{ fontSize: 11, color: '#0f766e', fontWeight: 700, marginTop: 2 }}>On the call</div>}
+                      {!done && remote && !apt.callLive && talked && <div style={{ fontSize: 11, color: '#0369a1', fontWeight: 700, marginTop: 2 }}>Call ended · prescription due</div>}
                     </div>
-                    {/* Status + action */}
-                    {done ? (
-                      <span style={{ fontSize: 12, color: '#10b981', fontWeight: 600, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4 }}><CheckCircle2 size={13} /> Done</span>
-                    ) : apt.consultationType === 'video' && apt.googleMeetLink ? (
-                      <a href={apt.googleMeetLink} target="_blank" rel="noopener noreferrer"
-                        style={{ background: '#6366f1', color: 'white', border: 'none', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 5, textDecoration: 'none' }}>
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
-                        Join Meet
-                      </a>
-                    ) : (
-                      <button onClick={() => startConsult(apt)}
-                        style={{ background: inProgress ? '#0d9488' : 'white', color: inProgress ? 'white' : '#0d9488', border: `1.5px solid ${inProgress ? '#0d9488' : '#99f6e4'}`, borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <PlayCircle size={13} /> {inProgress ? 'Resume' : 'Start'}
-                      </button>
-                    )}
+                    {/* The call (inside Vyasa — numbers stay private) and the consultation */}
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 'auto', flexShrink: 0 }}>
+                      {done ? (
+                        <span style={{ fontSize: 12, color: '#10b981', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}><CheckCircle2 size={13} /> Done</span>
+                      ) : <>
+                        {remote && apt.callRoom ? (
+                          <JoinLink href={`/call/${apt.callRoom}`} style={btn(!inProgress || !talked, apt.consultationType === 'video' ? '#4f46e5' : '#0369a1')}>
+                            {apt.consultationType === 'video' ? <Video size={12} /> : <Phone size={12} />} {apt.callLive ? 'Back to call' : talked ? 'Call again' : apt.consultationType === 'video' ? 'Video call' : 'Call'}
+                          </JoinLink>
+                        ) : apt.consultationType === 'video' && apt.googleMeetLink ? (
+                          <JoinLink href={apt.googleMeetLink} style={btn(true, '#4f46e5')}><Video size={12} /> Join video</JoinLink>
+                        ) : apt.consultationType === 'phone' && apt.patientPhone ? (
+                          <a href={`tel:${apt.patientPhone}`} style={btn(false, '#0369a1')}><Phone size={12} /> Call</a>
+                        ) : null}
+                        <button type="button" onClick={() => startConsult(apt)} style={btn(!remote || inProgress, '#0d9488')}>
+                          <PlayCircle size={13} /> {inProgress ? 'Resume' : 'Consult'}
+                        </button>
+                      </>}
+                    </div>
                   </div>
                 );
               })}

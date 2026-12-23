@@ -421,6 +421,16 @@ export interface AppointmentEntry {
   checkedInAt?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;
+  /** Booked through Vyasa: the booking it came from. */
+  bookingId?: number | null;
+  /** Booked from the patient's own Vyasa account (so the call inside Vyasa works). */
+  viaVyasaApp?: boolean;
+  /** The phone / video call inside Vyasa for this consult ('/call/<room>'). */
+  callRoom?: string | null;
+  /** Longest call so far, in seconds (both joined). */
+  callSecs?: number;
+  /** A call is going on now. */
+  callLive?: boolean;
 }
 
 // ─── OPD Queue ───────────────────────────────────────────────────────────────
