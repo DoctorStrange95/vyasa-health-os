@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Loader2, MapPin, Navigation, Phone, Stethoscope, Video, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Loader2, MapPin, Navigation, Phone, Send, Stethoscope, Video, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { bareDoctorName, careApi, time12, type CareRequest } from '@/lib/portal';
+import { bareDoctorName, careApi, time12, type CareOption, type CareRequest } from '@/lib/portal';
+import { PushPrompt } from '@/components/PushPrompt';
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -11,7 +12,22 @@ const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en
  * for a ride) until a doctor accepts, then that doctor's card with the clinic,
  * time, call and directions.
  */
-const WIDEN_EVERY = 120_000;
+/** After this, a request for later (not "Now") shows a calm "sent" screen instead of a live search. */
+const CALM_AFTER_S = 10 * 60;
+/** A clinic visit with no doctor yet: offer a phone / video doctor after this long. */
+const offerCallAfterS = (window: string) => (window === 'now' ? 10 : 30) * 60;
+/** And clinics nearby to call or book. */
+const clinicsAfterS = (window: string) => (window === 'now' ? 15 : 60) * 60;
+
+/** 4:05 under an hour, then "1 h 5 min", then "16 h". */
+function took(secs: number): string {
+  if (secs < 3600) return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
+  return h >= 10 || m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+/** How long ago, in words: "41 min", "1 h 5 min", "16 h". */
+const ago = (secs: number) => (secs < 3600 ? `${Math.max(1, Math.floor(secs / 60))} min` : took(secs));
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
 /**
  * `onAskAgain`: back to the request form (details kept). A plain link to
@@ -20,7 +36,7 @@ const WIDEN_EVERY = 120_000;
 export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareRequest; onAskAgain?: () => void }) {
   const [req, setReq] = useState(initial);
   const [secs, setSecs] = useState(0);
-  const [nextIn, setNextIn] = useState(WIDEN_EVERY / 1000);
+  const [options, setOptions] = useState<CareOption[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [widening, setWidening] = useState(false);
@@ -38,7 +54,7 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
   const drName = initial.directDoctor ? `Dr. ${bareDoctorName(initial.directDoctor)}` : '';
   // Latest values for the timers below.
   // closed: the patient pressed Cancel — late replies from a check already on the way must not undo it.
-  const live = useRef({ req: initial, next: 0, maxed: false, busy: false, declineWidenAt: -1, closed: false, direct: !!initial.directDoctor });
+  const live = useRef({ req: initial, maxed: false, busy: false, closed: false, direct: !!initial.directDoctor });
   useEffect(() => { live.current.req = req; }, [req]);
 
   const refresh = useCallback(() => {
@@ -59,29 +75,31 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
         ? `Searched wider${w.wide ? ' (all of India)' : live.current.req.byDistance ? ` (up to ${w.radiusKm} km)` : ''} — sent to ${w.added} more doctor${w.added === 1 ? '' : 's'}`
         : `No more doctors found${w.wide ? ' yet' : live.current.req.byDistance ? ` within ${w.radiusKm} km` : ' in your area yet'}`);
       refresh();
-    } catch { /* try again next round */ }
-    finally { st.busy = false; st.next = Date.now() + WIDEN_EVERY; setWidening(false); }
+    } catch { /* the server keeps searching anyway */ }
+    finally { st.busy = false; setWidening(false); }
   }, [initial.id, refresh]);
 
-  // Every second: the clock, and widening when it's time (or when every doctor said "not now").
-  // Every 4 s: the latest replies.
+  // The server searches wider, reminds doctors and adds call doctors by itself (it goes on when this
+  // screen is closed). Here: the clock every second, the latest replies every few seconds.
+  const started = new Date(initial.createdAt).getTime();
+  const calm = req.window !== 'now' && secs >= CALM_AFTER_S;
   useEffect(() => {
     if (!open) return;
-    const started = new Date(initial.createdAt).getTime();
-    live.current.next = Math.max(Date.now(), started) + WIDEN_EVERY;
-    const t = setInterval(() => {
-      const st = live.current, r = st.req;
-      setSecs(Math.max(0, Math.floor((Date.now() - started) / 1000)));
-      setNextIn(Math.max(0, Math.round((st.next - Date.now()) / 1000)));
-      const allSaidNo = r.sentTo > 0 && (r.declinedBy ?? 0) >= r.sentTo && st.declineWidenAt !== r.sentTo;
-      if (!st.direct && !st.maxed && !st.busy && (Date.now() >= st.next || allSaidNo)) {
-        if (allSaidNo) st.declineWidenAt = r.sentTo;
-        void widen();
-      }
-    }, 1000);
-    const p = setInterval(refresh, 4000);
+    const tick = () => setSecs(Math.max(0, Math.floor((Date.now() - started) / 1000)));
+    tick();
+    const t = setInterval(tick, 1000);
+    const p = setInterval(refresh, calm ? 20_000 : 4000);
     return () => { clearInterval(t); clearInterval(p); };
-  }, [open, initial.createdAt, refresh, widen]);
+  }, [open, started, calm, refresh]);
+  useEffect(() => { if (req.widenDone) { live.current.maxed = true; setMaxed(true); } }, [req.widenDone]);
+
+  // No doctor yet after a while: clinics nearby the patient can call or book themselves.
+  const remoteMode = req.mode === 'phone' || req.mode === 'video';
+  const wantClinics = open && !remoteMode && !direct && secs >= clinicsAfterS(req.window);
+  useEffect(() => {
+    if (!wantClinics || options) return;
+    careApi.options(req.id).then(r => setOptions(r.clinics)).catch(() => setOptions([]));
+  }, [wantClinics, options, req.id]);
 
   async function alsoRemote(mode: 'phone' | 'video') {
     if (!pairConsent) { setPairError('Tick the box to agree to a phone / video consultation'); return; }
@@ -181,53 +199,74 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
     );
   }
 
-  const mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
   const seen = req.seenBy ?? 0, declined = req.declinedBy ?? 0;
-  const remote = req.mode === 'phone' || req.mode === 'video';
+  const remote = remoteMode;
   const reach = remote ? `who take ${req.mode === 'phone' ? 'phone' : 'video'} consults` : req.byDistance && req.radiusKm ? `within ${req.radiusKm} km` : req.area ? `in ${req.area}` : 'near you';
   const directSaidNo = direct && declined > 0;
-  // Clinic visit with few doctors on Vyasa nearby: offer video doctors as well.
-  const few = !remote && !direct && req.sentTo < 3;
   const pairId = pair?.id ?? req.pairId ?? null;
+  // Clinic visit, no doctor yet: offer phone / video doctors as well — at once when few doctors are
+  // on Vyasa nearby, otherwise after a while. Not when the patient already agreed (it happens by itself).
+  const few = !remote && !direct && req.sentTo < 3;
+  const offerCall = !remote && !direct && !pairId && !req.fallbackMode && (few || secs >= offerCallAfterS(req.window));
+  const nextIn = req.nextWidenAt ? Math.max(0, Math.round((new Date(req.nextWidenAt).getTime() - Date.now()) / 1000)) : null;
+  const fallbackLate = !!req.fallbackAt && Date.now() > new Date(req.fallbackAt).getTime() + 90_000;
   return (
     <div className="card p-6 text-center space-y-5">
-      <div className="relative mx-auto h-44 w-44 flex items-center justify-center" aria-hidden="true">
-        <span className="absolute inset-0 rounded-full bg-teal-400/20 animate-ping" style={{ animationDuration: '2.4s' }} />
-        <span className="absolute inset-6 rounded-full bg-teal-400/25 animate-ping" style={{ animationDuration: '2.4s', animationDelay: '0.8s' }} />
-        <span className="absolute inset-12 rounded-full bg-teal-400/30 animate-ping" style={{ animationDuration: '2.4s', animationDelay: '1.6s' }} />
-        <span className="relative h-20 w-20 rounded-full bg-teal-600 text-white flex items-center justify-center shadow-lg"><Stethoscope className="w-9 h-9" /></span>
-      </div>
-      <div>
-        <h1 className="text-xl font-extrabold text-slate-900">
-          {direct ? `Waiting for ${drName} to accept…` : remote ? `Finding a doctor for a ${req.mode === 'phone' ? 'phone' : 'video'} call…` : 'Finding a doctor near you…'}
-        </h1>
-        <p className="text-xs text-slate-400 mt-1 tabular-nums">Searching for {mm}:{ss} · for {dayLabel(req.date)}</p>
-      </div>
+      {calm ? (
+        <div className="space-y-2">
+          <span className="mx-auto h-16 w-16 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center"><Send className="w-7 h-7" /></span>
+          <h1 className="text-xl font-extrabold text-slate-900">{direct ? `Request sent to ${drName}` : 'Request sent'}</h1>
+          <p className="text-sm text-slate-600">We'll tell you the moment a doctor accepts — on this phone and by email. You can close Vyasa; we keep asking doctors for you.</p>
+          <p className="text-xs text-slate-400">Sent {ago(secs)} ago · for {dayLabel(req.date)}</p>
+        </div>
+      ) : (<>
+        <div className="relative mx-auto h-44 w-44 flex items-center justify-center" aria-hidden="true">
+          <span className="absolute inset-0 rounded-full bg-teal-400/20 animate-ping" style={{ animationDuration: '2.4s' }} />
+          <span className="absolute inset-6 rounded-full bg-teal-400/25 animate-ping" style={{ animationDuration: '2.4s', animationDelay: '0.8s' }} />
+          <span className="absolute inset-12 rounded-full bg-teal-400/30 animate-ping" style={{ animationDuration: '2.4s', animationDelay: '1.6s' }} />
+          <span className="relative h-20 w-20 rounded-full bg-teal-600 text-white flex items-center justify-center shadow-lg"><Stethoscope className="w-9 h-9" /></span>
+        </div>
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900">
+            {direct ? `Waiting for ${drName} to accept…` : remote ? `Finding a doctor for a ${req.mode === 'phone' ? 'phone' : 'video'} call…` : 'Finding a doctor near you…'}
+          </h1>
+          <p className="text-xs text-slate-400 mt-1 tabular-nums">Searching for {took(secs)} · for {dayLabel(req.date)}</p>
+        </div>
+      </>)}
       <ul className="text-left text-sm space-y-1.5 rounded-xl bg-slate-50 p-3">
         {direct
           ? <li className="flex gap-2"><span className="text-teal-600">●</span><span>Sent to <b>{drName}</b> for a {req.mode === 'phone' ? 'phone' : 'video'} call</span></li>
           : <li className="flex gap-2"><span className="text-teal-600">●</span><span>Sent to <b>{req.sentTo}</b> {req.specialty || ''} doctor{req.sentTo === 1 ? '' : 's'} {reach}</span></li>}
-        <li className="flex gap-2"><span className={seen ? 'text-teal-600' : 'text-slate-300'}>●</span><span>{seen ? <><b>{seen}</b> {seen === 1 ? 'has' : 'have'} seen your request</> : (direct ? 'Not seen yet — the doctor gets a pop-up and an email' : 'Not seen yet — doctors get a pop-up and an email')}</span></li>
+        <li className="flex gap-2"><span className={seen ? 'text-teal-600' : 'text-slate-300'}>●</span><span>{seen ? <><b>{seen}</b> {seen === 1 ? 'has' : 'have'} seen your request</> : (direct ? 'Not seen yet — the doctor gets a pop-up, a notification and an email' : 'Not seen yet — doctors and their clinic desk get a pop-up and an email, and a reminder later')}</span></li>
         {declined > 0 && <li className="flex gap-2"><span className="text-amber-500">●</span><span>{direct ? `${drName} can't take it right now` : `${declined} said not now`}</span></li>}
         {widenNote && <li className="flex gap-2"><span className="text-teal-600">●</span><span>{widenNote}</span></li>}
         {!direct && <li className="flex gap-2 text-slate-500"><span className="text-slate-300">●</span>
-          <span>{widening ? 'Searching wider…' : maxed ? 'Searched as far as we can — waiting for replies' : `Searching wider in ${Math.floor(nextIn / 60)}:${String(nextIn % 60).padStart(2, '0')}`}</span></li>}
+          <span>{widening ? 'Searching wider…' : maxed || nextIn == null ? 'Searched as far as we can — waiting for replies' : nextIn > 0 ? `Searching wider in ${Math.floor(nextIn / 60)}:${String(nextIn % 60).padStart(2, '0')}` : 'Searching wider…'}</span></li>}
+        {req.fallbackMode && !pairId && (
+          <li className="flex gap-2 text-slate-700"><span className="text-teal-600">●</span>
+            <span>{fallbackLate
+              ? `No ${req.fallbackMode} doctor free yet — we keep looking every few minutes`
+              : <>If no clinic doctor accepts by <b>{req.fallbackAt ? clock(req.fallbackAt) : 'soon'}</b>, we'll also ask {req.fallbackMode === 'phone' ? 'phone' : 'video'} doctors (you agreed)</>}</span></li>
+        )}
       </ul>
+      {calm && <PushPrompt audience="patient" className="text-left" />}
       {pairId ? (
         <div className="text-left rounded-xl border border-teal-200 bg-teal-50/60 p-3 text-sm flex items-center gap-3">
           <Video className="w-5 h-5 text-teal-700 flex-none" />
           <div className="flex-1 min-w-0">
-            <div className="font-semibold text-slate-900">Also asking {pair?.mode === 'phone' ? 'phone' : pair ? 'video' : 'phone / video'} doctors{pair ? ` · sent to ${pair.sentTo}` : ''}</div>
+            <div className="font-semibold text-slate-900">Also asking {(pair?.mode ?? req.fallbackMode) === 'phone' ? 'phone' : (pair?.mode ?? req.fallbackMode) === 'video' ? 'video' : 'phone / video'} doctors{pair ? ` · sent to ${pair.sentTo}` : ''}</div>
             <div className="text-xs text-slate-600">Whoever accepts first — nearby or online — gets it; the other request closes by itself.</div>
           </div>
           <Link to={`/patient/ask?watch=${pairId}`} className="text-xs font-semibold text-teal-700 whitespace-nowrap">Live status</Link>
         </div>
-      ) : few && (
+      ) : offerCall && (
         <div className="text-left rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm space-y-2">
           <div className="font-semibold text-amber-900">
-            Only {req.sentTo} doctor{req.sentTo === 1 ? '' : 's'} near you {req.sentTo === 1 ? 'is' : 'are'} on Vyasa so far.
+            {few
+              ? `Only ${req.sentTo} doctor${req.sentTo === 1 ? '' : 's'} near you ${req.sentTo === 1 ? 'is' : 'are'} on Vyasa so far.`
+              : 'No clinic doctor has accepted yet. Talk to a doctor on a call instead?'}
           </div>
-          <p className="text-xs text-amber-900">Ask doctors across India by phone or video too — whoever accepts first, nearby or online, gets it, and the other request closes by itself.</p>
+          <p className="text-xs text-amber-900">Doctors across India take phone and video consults. Whoever accepts first, nearby or on a call, gets it, and the other request closes by itself.</p>
           <label className="flex gap-2 items-start text-xs text-slate-700">
             <input type="checkbox" className="mt-0.5" checked={pairConsent} onChange={e => { setPairConsent(e.target.checked); setPairError(''); }} />
             <span>I agree to consult by phone or video if such a doctor accepts. The doctor may ask me to visit in person if needed.</span>
@@ -243,6 +282,7 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
           {pairError && <p className="text-xs text-red-600">{pairError}</p>}
         </div>
       )}
+      {wantClinics && options && options.length > 0 && <ClinicsNearby clinics={options} />}
       <div className="text-left rounded-xl border border-slate-200 p-3 text-sm">
         <div className="text-xs text-slate-500">Your request</div>
         <div className="font-semibold text-slate-900">{req.complaint}</div>
@@ -261,7 +301,7 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
           {widening && <Loader2 className="w-4 h-4 animate-spin" />} Search wider now
         </button>
       )}
-      {maxed && <Link to="/patient/book" className="btn-secondary w-full justify-center">Choose a doctor yourself</Link>}
+      {maxed && !(wantClinics && options && options.length) && <Link to="/patient/book" className="btn-secondary w-full justify-center">Choose a doctor yourself</Link>}
       {confirming ? (
         <div className="rounded-xl border border-red-200 bg-red-50 p-3 space-y-2">
           <p className="text-sm font-semibold text-red-800">Stop searching and withdraw this request{pairId ? ' — and the linked phone / video one' : ''}?</p>
@@ -278,6 +318,37 @@ export function SearchingForDoctor({ initial, onAskAgain }: { initial: CareReque
         </button>
       )}
       <Link to="/patient" className="block text-sm font-semibold text-slate-500 hover:text-slate-800">Go home — keep searching in the background</Link>
+    </div>
+  );
+}
+
+/** No doctor has accepted yet: clinics near the patient — call them, or book a time yourself. */
+function ClinicsNearby({ clinics }: { clinics: CareOption[] }) {
+  return (
+    <div className="text-left rounded-xl border border-slate-200 p-3 space-y-2">
+      <div>
+        <div className="font-semibold text-slate-900 text-sm">Don't want to wait? Clinics near you</div>
+        <p className="text-xs text-slate-500">Call the clinic, or book a time with the doctor yourself. Your request stays open meanwhile.</p>
+      </div>
+      <ul className="divide-y divide-slate-100">
+        {clinics.map(c => {
+          const maps = c.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}` : `https://www.google.com/maps/search/${encodeURIComponent(`${c.clinicName} ${c.address}`)}`;
+          return (
+            <li key={`${c.slug}-${c.clinicName}`} className="py-2 space-y-1.5">
+              <div className="text-sm">
+                <span className="font-semibold text-slate-900">Dr. {bareDoctorName(c.doctorName)}</span>
+                {c.specialty && <span className="text-slate-500"> · {c.specialty}</span>}
+                <div className="text-xs text-slate-500">{c.clinicName}{c.km != null ? ` · ${c.km < 1 ? '<1' : Math.round(c.km)} km` : ''}{c.fee != null ? ` · ₹${c.fee}` : ''}</div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {c.phone && <a href={`tel:${c.phone}`} className="btn-primary btn-sm"><Phone className="w-3.5 h-3.5" /> Call clinic</a>}
+                {c.canBook && <Link to={`/patient/book?doctor=${encodeURIComponent(c.slug)}`} className="btn-secondary btn-sm"><CalendarClock className="w-3.5 h-3.5" /> Book a time</Link>}
+                <a href={maps} target="_blank" rel="noreferrer" className="btn-secondary btn-sm"><Navigation className="w-3.5 h-3.5" /> Directions</a>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

@@ -32,6 +32,9 @@ export default function AskDoctorsPage() {
   const [sent, setSent] = useState<CareRequest | null>(null);
   const [chosenMode, setMode] = useState<CareMode>(() => (['phone', 'video'].includes(new URLSearchParams(location.search).get('mode') ?? '') ? new URLSearchParams(location.search).get('mode') as CareMode : 'clinic'));
   const [consent, setConsent] = useState(false);
+  // A clinic visit: "if no clinic doctor accepts in time, ask phone / video doctors too" (ticking it is the consent).
+  const [fallbackOn, setFallbackOn] = useState(false);
+  const [fallbackMode, setFallbackMode] = useState<'phone' | 'video'>('phone');
   // ?doctor=<slug>: from a doctor's page — a phone / video request to that doctor only.
   const doctorSlug = new URLSearchParams(location.search).get('doctor') ?? '';
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
@@ -116,7 +119,8 @@ export default function AskDoctorsPage() {
     setError(''); setNone(false); setBusy(true); window.scrollTo({ top: 0 });
     try {
       setSent(await careApi.create({
-        mode, teleConsent: remote ? consent : undefined, doctorSlug: doctorSlug || undefined,
+        mode, teleConsent: remote ? consent : fallbackOn ? true : undefined, doctorSlug: doctorSlug || undefined,
+        fallbackMode: !remote && fallbackOn ? fallbackMode : null,
         profileId: f.profileId, specialty: f.specialty, complaint: f.complaint.trim(), date: f.date, window: f.window,
         lat: pin?.lat ?? null, lng: pin?.lng ?? null, city: f.city.trim(), pincode: f.pincode.replace(/\D/g, ''),
         radiusKm: f.radiusKm, maxFee: f.maxFee === '' ? null : Number(f.maxFee),
@@ -253,7 +257,7 @@ export default function AskDoctorsPage() {
               <span>I agree to consult by {mode === 'phone' ? 'phone' : 'video'}. I understand the doctor may ask me to visit in person if needed, and some medicines can only be prescribed after an in-person visit.</span>
             </label>
           </section>
-        ) : (
+        ) : (<>
           <section className="card p-4 space-y-3">
           <h2 className="font-bold text-slate-900">Where</h2>
           <button type="button" className="btn-secondary w-full justify-center" onClick={shareLocation} disabled={finding}>
@@ -288,8 +292,27 @@ export default function AskDoctorsPage() {
           </div>
           <p className="text-[11px] text-slate-500">Distance is used for clinics that have pinned their location; others are matched by city or pincode.</p>
         </section>
-
-        )}
+        <section className="card p-4 space-y-3">
+          <h2 className="font-bold text-slate-900">If no clinic doctor accepts</h2>
+          <label className="flex gap-2 items-start text-sm text-slate-700">
+            <input type="checkbox" className="mt-1" checked={fallbackOn} onChange={e => setFallbackOn(e.target.checked)} />
+            <span>
+              <b className="text-slate-900">Also ask doctors by phone or video</b> if nobody accepts in {f.window === 'now' ? '10' : '30'} minutes. Whoever accepts first, at a clinic or on a call, gets it.
+              <span className="block text-xs text-slate-500 mt-0.5">I agree to consult by phone or video if such a doctor accepts. The doctor may ask me to visit in person if needed.</span>
+            </span>
+          </label>
+          {fallbackOn && (
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Call type">
+              {([['phone', 'Phone call', Phone], ['video', 'Video call', Video]] as const).map(([m, label, Icon]) => (
+                <button key={m} type="button" role="radio" aria-checked={fallbackMode === m} onClick={() => setFallbackMode(m)}
+                  className={cn('rounded-lg border px-3 py-2 text-sm flex items-center justify-center gap-1.5', fallbackMode === m ? 'bg-teal-600 border-teal-600 text-white font-semibold' : 'border-slate-300 text-slate-700')}>
+                  <Icon className="w-4 h-4" /> {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+        </>)}
 
         {error && <p id="ask-error" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
         {none && (

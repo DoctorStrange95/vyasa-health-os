@@ -11,6 +11,7 @@ import { usePadStore } from '@/store/usePadStore';
 import { cn, localDate } from '@/lib/utils';
 import type { AppointmentEntry } from '@/types';
 import { showMrn } from '@/lib/mrn';
+import { NearbyRequests } from '@/components/doctor/NearbyRequests';
 
 const STATUS_STYLE: Record<string, string> = {
   scheduled: 'bg-blue-100 text-blue-700',
@@ -96,6 +97,9 @@ export default function ReceptionistDashboard() {
           <UserPlus className="w-4 h-4" /> Register New Patient
         </button>
       </div>
+
+      {/* Patients asking for one of this clinic's doctors (shows nothing when none are waiting) */}
+      <NearbyRequests />
 
       {/* Stats row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

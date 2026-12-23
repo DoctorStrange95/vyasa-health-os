@@ -83,7 +83,8 @@ export function AppLayout() {
     <div className="flex h-screen overflow-hidden bg-slate-50">
       <ConsentModal />
       {/* A patient nearby asking for a doctor pops up wherever the doctor is */}
-      {!isDemo && (user?.role === 'doctor' || user?.role === 'clinic_admin') && <IncomingCareRequest />}
+      {/* …and at the clinic's front desk, which can give the patient a time with the doctor */}
+      {!isDemo && ['doctor', 'clinic_admin', 'receptionist', 'clinic_manager'].includes(user?.role ?? '') && <IncomingCareRequest />}
       {!isDemo && (user?.role === 'doctor' || user?.role === 'clinic_admin') && <PaymentAlerts />}
       {/* A doctor's new ward medicine / test pops up in the hospital's pharmacy and lab */}
       {!isDemo && (user?.role === 'pharmacist' || user?.role === 'labtech') && <WardOrderAlert />}

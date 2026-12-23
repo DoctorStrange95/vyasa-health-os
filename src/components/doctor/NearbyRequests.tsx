@@ -8,6 +8,8 @@ import { Modal } from '@/components/ui/Modal';
 interface NearbyRequest {
   id: number; mode?: 'clinic' | 'phone' | 'video'; age: number | null; sex: string; specialty: string; complaint: string; date: string; window: string; windowLabel: string;
   distanceKm: number | null; area: string; clinicId: string | null; clinicName: string; expiresAt: string; createdAt: string;
+  /** The front desk's view: the clinic's doctors it went to (the desk accepts for one of them). */
+  doctors?: { id: number; name: string }[];
 }
 interface Accepted { patientName: string; patientPhone: string; date: string; time: string; mode?: 'clinic' | 'phone' | 'video'; meetingLink?: string | null }
 
@@ -31,6 +33,7 @@ function nowPlus10(): string {
 export function NearbyRequests({ onAccepted }: { onAccepted?: () => void }) {
   const [list, setList] = useState<NearbyRequest[]>([]);
   const [clinics, setClinics] = useState<{ id: string; name: string }[]>([]);
+  const [desk, setDesk] = useState(false);
   const [accepting, setAccepting] = useState<NearbyRequest | null>(null);
   const [done, setDone] = useState<Accepted | null>(null);
   const [note, setNote] = useState('');
@@ -40,8 +43,8 @@ export function NearbyRequests({ onAccepted }: { onAccepted?: () => void }) {
 
   useEffect(() => {
     let alive = true;
-    api.get<{ requests: NearbyRequest[]; clinics: { id: string; name: string }[] }>('/care-requests')
-      .then(r => { if (alive) { setList(r.requests); setClinics(r.clinics); } })
+    api.get<{ requests: NearbyRequest[]; clinics: { id: string; name: string }[]; desk?: boolean }>('/care-requests')
+      .then(r => { if (alive) { setList(r.requests); setClinics(r.clinics); setDesk(!!r.desk); } })
       .catch(() => { /* doctors only; others simply see nothing */ });
     return () => { alive = false; };
   }, [tick]);
@@ -63,14 +66,14 @@ export function NearbyRequests({ onAccepted }: { onAccepted?: () => void }) {
     <section className="mb-6 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 space-y-3">
       <div>
         <h2 className="font-bold text-slate-900 flex items-center gap-2"><MapPin className="w-5 h-5 text-indigo-600" /> Patients near you looking for a doctor</h2>
-        <p className="text-xs text-slate-600">The first doctor to accept gets the appointment. Name and phone are shown once you accept.</p>
+        <p className="text-xs text-slate-600">{desk ? "Sent to your clinic's doctors. Give the patient a time with one of them — the doctor is told at once." : 'The first doctor to accept gets the appointment. Name and phone are shown once you accept.'}</p>
       </div>
       {note && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{note}</p>}
       {done && (
         <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm flex gap-2">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-none" />
           <div className="flex-1">
-            <b>{done.patientName}</b> is booked with you{done.mode === 'phone' ? ' for a phone call' : done.mode === 'video' ? ' for a video call' : ''} on {dayLabel(done.date)} at {time12(done.time)}. It is in Today's OPD on that day.
+            <b>{done.patientName}</b> is booked{desk ? '' : ' with you'}{done.mode === 'phone' ? ' for a phone call' : done.mode === 'video' ? ' for a video call' : ''} on {dayLabel(done.date)} at {time12(done.time)}. It is in Today's OPD on that day.
             {done.mode === 'video' && done.meetingLink && <a href={done.meetingLink} target="_blank" rel="noreferrer" className="ml-2 text-violet-700 font-semibold">Join video</a>}
             {done.patientPhone && <a href={`tel:${done.patientPhone}`} className="ml-2 text-teal-700 font-semibold inline-flex items-center gap-1"><Phone className="w-3 h-3" />{done.mode === 'phone' ? 'Call patient' : done.patientPhone}</a>}
           </div>
@@ -86,19 +89,20 @@ export function NearbyRequests({ onAccepted }: { onAccepted?: () => void }) {
               {r.complaint}
             </div>
             <div className="text-xs text-slate-600">{[r.age != null ? `${r.age} yrs` : '', SEX(r.sex), r.specialty].filter(Boolean).join(' · ')}</div>
+            {desk && r.doctors?.length ? <div className="text-xs text-slate-700 mt-0.5">For {r.doctors.map(d => `Dr. ${d.name.replace(/^\s*dr\.?\s*/i, '')}`).join(' or ')}</div> : null}
             <div className="text-xs text-slate-500 mt-0.5">
               Wants: <b>{r.window === 'now' ? 'Now' : dayLabel(r.date)}</b>{r.window === 'now' ? ' (within 30 min)' : `, ${r.windowLabel.toLowerCase()}`}
               {(r.mode ?? 'clinic') === 'clinic' && <> · {r.distanceKm != null ? `about ${r.distanceKm < 1 ? '<1' : Math.round(r.distanceKm)} km from ${r.clinicName}` : `in ${r.area || 'your area'}`}</>}
             </div>
           </div>
           <div className="flex gap-2">
-            <button type="button" className="btn-secondary btn-sm" onClick={() => decline(r)}>Not now</button>
+            {!desk && <button type="button" className="btn-secondary btn-sm" onClick={() => decline(r)}>Not now</button>}
             <button type="button" className="btn-primary btn-sm" onClick={() => { setNote(''); setAccepting(r); }}>Accept</button>
           </div>
         </div>
       ))}
       {accepting && (
-        <AcceptModal request={accepting} clinics={clinics} onClose={() => setAccepting(null)}
+        <AcceptModal request={accepting} clinics={clinics} desk={desk} onClose={() => setAccepting(null)}
           onDone={a => { setAccepting(null); setDone(a); load(); onAccepted?.(); }}
           onTaken={msg => { setAccepting(null); setNote(msg); load(); }} />
       )}
@@ -106,12 +110,13 @@ export function NearbyRequests({ onAccepted }: { onAccepted?: () => void }) {
   );
 }
 
-function AcceptModal({ request: r, clinics, onClose, onDone, onTaken }: {
-  request: NearbyRequest; clinics: { id: string; name: string }[]; onClose: () => void; onDone: (a: Accepted) => void; onTaken: (msg: string) => void;
+function AcceptModal({ request: r, clinics, desk, onClose, onDone, onTaken }: {
+  request: NearbyRequest; clinics: { id: string; name: string }[]; desk: boolean; onClose: () => void; onDone: (a: Accepted) => void; onTaken: (msg: string) => void;
 }) {
   const [clinicId, setClinicId] = useState(r.clinicId && clinics.some(c => c.id === r.clinicId) ? r.clinicId : clinics[0]?.id ?? '');
   const [time, setTime] = useState(() => (r.window === 'now' ? nowPlus10() : DEFAULT_TIME[r.window] ?? '18:00'));
   const remote = r.mode === 'phone' || r.mode === 'video';
+  const [doctorId, setDoctorId] = useState<number>(r.doctors?.[0]?.id ?? 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -119,7 +124,7 @@ function AcceptModal({ request: r, clinics, onClose, onDone, onTaken }: {
     if (!clinicId) { setError('Choose the clinic'); return; }
     setBusy(true); setError('');
     try {
-      onDone(await api.post<Accepted>(`/care-requests/${r.id}/accept`, { clinicId, time }));
+      onDone(await api.post<Accepted>(`/care-requests/${r.id}/accept`, desk ? { doctorId, time } : { clinicId, time }));
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Could not accept';
       if (/already accepted|withdrawn/i.test(msg)) onTaken(msg); else setError(msg);
@@ -132,7 +137,15 @@ function AcceptModal({ request: r, clinics, onClose, onDone, onTaken }: {
         <button onClick={accept} disabled={busy} className="btn-primary">{busy && <Loader2 className="w-4 h-4 animate-spin" />} Accept & book</button></>}>
       <div className="space-y-3 text-sm">
         <p className="text-slate-700"><b>{r.complaint}</b> · {[r.age != null ? `${r.age} yrs` : '', SEX(r.sex)].filter(Boolean).join(', ')} · {dayLabel(r.date)}, {r.windowLabel.toLowerCase()}</p>
-        <div className={remote ? 'hidden' : ''}>
+        {desk && (r.doctors?.length ?? 0) > 0 && (
+          <div>
+            <label className="label">Doctor</label>
+            <select className="input" value={doctorId} onChange={e => setDoctorId(Number(e.target.value))}>
+              {r.doctors!.map(d => <option key={d.id} value={d.id}>Dr. {d.name.replace(/^\s*dr\.?\s*/i, '')}</option>)}
+            </select>
+          </div>
+        )}
+        <div className={remote || desk ? 'hidden' : ''}>
           <label className="label">Clinic</label>
           <select className="input" value={clinicId} onChange={e => setClinicId(e.target.value)}>
             {clinics.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -142,7 +155,7 @@ function AcceptModal({ request: r, clinics, onClose, onDone, onTaken }: {
           <label className="label">Time on {dayLabel(r.date)}</label>
           <input className="input" type="time" value={time} onChange={e => setTime(e.target.value)} />
         </div>
-        <p className="text-xs text-slate-500">The patient gets an email with your clinic's address and phone. They're added to your patients with an MRN, and the prescription you write reaches their app.</p>
+        <p className="text-xs text-slate-500">The patient gets an email with the clinic's address and phone.{desk ? ' The doctor is told at once.' : ''} They're added to your patients with an MRN, and the prescription you write reaches their app.</p>
         {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
       </div>
     </Modal>

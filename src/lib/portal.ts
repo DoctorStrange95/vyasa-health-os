@@ -272,17 +272,27 @@ export interface CareRequest {
   bookingId?: number | null;
   /** The doctor has finished the consultation this request led to. */
   done?: boolean;
+  /** The server keeps searching while the patient is away: when it next widens (null when it can't go further). */
+  nextWidenAt?: string | null; widenDone?: boolean;
+  /** A clinic visit: phone / video doctors are asked too, if no one accepts by fallbackAt (the patient agreed). */
+  fallbackMode?: 'phone' | 'video' | null; fallbackAt?: string | null;
   accepted: { doctorName: string; specialty: string; degrees?: string; photoUrl?: string; clinicName: string; clinicAddress: string; clinicPhone: string; time: string; lat: number | null; lng: number | null } | null;
 }
 export const careApi = {
-  create: (b: { mode: CareMode; teleConsent?: boolean; state?: string; doctorSlug?: string; profileId: string; specialty: string; complaint: string; date: string; window: CareWindow; lat?: number | null; lng?: number | null; city?: string; pincode?: string; radiusKm: number; maxFee?: number | null }) =>
+  create: (b: { mode: CareMode; teleConsent?: boolean; fallbackMode?: 'phone' | 'video' | null; state?: string; doctorSlug?: string; profileId: string; specialty: string; complaint: string; date: string; window: CareWindow; lat?: number | null; lng?: number | null; city?: string; pincode?: string; radiusKm: number; maxFee?: number | null }) =>
     api.post<CareRequest>('/portal/care-requests', b),
   mine: () => api.get<CareRequest[]>('/portal/care-requests'),
   cancel: (id: number) => api.post<{ ok: true }>(`/portal/care-requests/${id}/cancel`, {}),
   widen: (id: number) => api.post<{ added: number; radiusKm: number | null; maxed: boolean; wide?: boolean }>(`/portal/care-requests/${id}/widen`, {}),
   /** Few doctors nearby: ask phone / video doctors too (first to accept either wins). */
   alsoRemote: (id: number, mode: 'phone' | 'video') => api.post<CareRequest>(`/portal/care-requests/${id}/also-remote`, { mode, teleConsent: true }),
+  /** No one has accepted yet: clinics nearby to call or book. */
+  options: (id: number) => api.get<{ clinics: CareOption[] }>(`/portal/care-requests/${id}/options`),
 };
+export interface CareOption {
+  doctorName: string; specialty: string; slug: string; clinicName: string; address: string; phone: string;
+  fee: number | null; km: number | null; lat: number | null; lng: number | null; canBook: boolean;
+}
 
 // ─── Paying for a phone / video consult ──────────────────────────────────────
 export interface PaymentDue {
