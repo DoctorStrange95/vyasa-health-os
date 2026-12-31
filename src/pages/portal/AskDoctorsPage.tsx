@@ -21,7 +21,8 @@ const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en
 export default function AskDoctorsPage() {
   const [profiles, setProfiles] = useState<PatientProfile[]>([]);
   const [specialties, setSpecialties] = useState<string[]>([]);
-  const [f, setF] = useState({ profileId: '', specialty: '', complaint: '', date: istDay(0), window: 'any' as CareWindow, city: '', pincode: '', radiusKm: 10, maxFee: '' });
+  // ?problem=… (e.g. a "Fever" tile on the website) starts the form with the problem written in.
+  const [f, setF] = useState(() => ({ profileId: '', specialty: '', complaint: (new URLSearchParams(location.search).get('problem') ?? '').trim().slice(0, 300), date: istDay(0), window: 'any' as CareWindow, city: '', pincode: '', radiusKm: 10, maxFee: '' }));
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState('');
   const [finding, setFinding] = useState(false);
@@ -97,7 +98,14 @@ export default function AskDoctorsPage() {
       setProfiles(ps);
       setF(x => ({ ...x, profileId: pickActiveProfile(ps)?.id ?? '' }));
     }).catch(() => {});
-    bookingApi.doctors({}).then(d => { if (alive) setSpecialties(d.filters.specialties); }).catch(() => {});
+    bookingApi.doctors({}).then(d => {
+      if (!alive) return;
+      setSpecialties(d.filters.specialties);
+      // ?specialty=… picks the kind of doctor, but only one that doctors on Vyasa actually list.
+      const want = (new URLSearchParams(location.search).get('specialty') ?? '').trim().toLowerCase();
+      const match = want && d.filters.specialties.find(sp => sp.trim().toLowerCase() === want);
+      if (match) setF(x => (x.specialty ? x : { ...x, specialty: match }));
+    }).catch(() => {});
     return () => { alive = false; };
   }, []);
 
