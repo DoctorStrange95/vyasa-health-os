@@ -111,9 +111,9 @@ export default function AskDoctorsPage() {
   async function whoFor(gv: GuestWho, isNew: boolean): Promise<string> {
     let ps = (await portalApi.me()).profiles ?? [];
     const self = ps.find(p => p.relation === 'self');
+    const phone = gv.phone.replace(/\D/g, '').slice(-10);
     if (self) {
       const patch: Partial<PatientProfile> = {};
-      const phone = gv.phone.replace(/\D/g, '').slice(-10);
       if (isNew && gv.yourName.trim().length >= 2 && self.name !== gv.yourName.trim()) patch.name = gv.yourName.trim();
       if (!self.phone && phone.length === 10) patch.phone = phone;
       if (gv.forWhom === 'me') {
@@ -130,9 +130,15 @@ export default function AskDoctorsPage() {
     else {
       const name = gv.theirName.trim();
       const same = ps.find(p => p.relation !== 'self' && p.name.trim().toLowerCase() === name.toLowerCase());
-      if (same) id = same.id;
-      else {
-        const added = await portalApi.addProfile({ relation: gv.relation, name, age: Number(gv.theirAge), sex: gv.theirSex as PatientProfile['sex'] });
+      // The doctor calls the number on the patient's record: the one typed here, unless one is saved already.
+      if (same) {
+        id = same.id;
+        if (!same.phone && phone.length === 10) {
+          const up = await portalApi.updateProfile(same.id, { phone });
+          ps = ps.map(p => (p.id === up.id ? up : p));
+        }
+      } else {
+        const added = await portalApi.addProfile({ relation: gv.relation, name, age: Number(gv.theirAge), sex: gv.theirSex as PatientProfile['sex'], ...(phone.length === 10 ? { phone } : {}) });
         ps = [...ps, added]; id = added.id;
       }
     }
@@ -417,7 +423,7 @@ export default function AskDoctorsPage() {
             <h2 className="font-bold text-slate-900">{mode === 'phone' ? 'Phone consultation' : 'Video consultation'}</h2>
             <p className="text-sm text-slate-600">
               {mode === 'phone'
-                ? `The doctor who accepts calls you on ${guest ? 'the mobile number above' : 'your registered mobile number'}.`
+                ? `The doctor who accepts calls you on ${guest ? 'the mobile number above (already on Vyasa? the number saved in your account)' : 'your registered mobile number'}.`
                 : 'The doctor who accepts sends a video link. It opens in your browser or phone — no app or account needed.'}
               {' '}{doctorSlug ? `It goes to ${drName}.` : `It goes to doctors across India who take ${mode === 'phone' ? 'phone' : 'video'} consults — those online now first, then more every 30 seconds.`}
             </p>
