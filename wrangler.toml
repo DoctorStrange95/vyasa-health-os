@@ -1,3 +1,9 @@
 name = "vyasa-health-os"
 compatibility_date = "2026-06-06"
 pages_build_output_dir = "dist"
+
+# Email pictures (CRM campaigns and emails) are read straight from R2 by
+# functions/mail-img/[file].js — only the email-images/ folder, never other files.
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "vyasa-patient-files"
