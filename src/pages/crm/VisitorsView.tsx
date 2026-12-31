@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Link2, Loader2, MapPin, RefreshCw, Smartphone, TrendingDown } from 'lucide-react';
+import { Check, Copy, Link2, Loader2, Mail, MapPin, RefreshCw, Smartphone, TrendingDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { opsApi, type OpsVisitors, type VisitGroup, type VisitStep } from '@/lib/crm';
+import { opsApi, type OpsDrafts, type OpsVisitors, type VisitGroup, type VisitStep } from '@/lib/crm';
 
 const PERIODS: [number, string][] = [[1, 'Today'], [7, '7 days'], [30, '30 days'], [90, '90 days']];
 const pct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
@@ -41,6 +41,8 @@ export default function VisitorsView() {
       {error && !d ? <p className="text-sm text-red-600">{error}</p>
         : !d ? <div className="py-24 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-teal-500" /></div>
         : <Report d={d} />}
+
+      <Unfinished reload={reload} />
 
       <LinkMaker />
     </div>
@@ -316,6 +318,46 @@ function LinkMaker() {
           {copied ? <><Check className="w-3.5 h-3.5" /> Copied</> : <><Copy className="w-3.5 h-3.5" /> Copy link</>}
         </button>
       </div>
+    </section>
+  );
+}
+
+/** Consult forms people filled and agreed to send, but left at the sign-in step. Counts only; one reminder each. */
+function Unfinished({ reload }: { reload: number }) {
+  const [c, setC] = useState<OpsDrafts | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  useEffect(() => { opsApi.drafts().then(setC).catch(() => setC(null)); }, [reload]);
+  async function remind() {
+    if (!c?.canRemind || !window.confirm(`Send one reminder email to ${c.canRemind} ${c.canRemind === 1 ? 'person' : 'people'}? Each person gets it only once.`)) return;
+    setBusy(true); setNote('');
+    try { const r = await opsApi.remindDrafts(); setC(r); setNote(`Sent ${r.sent} reminder${r.sent === 1 ? '' : 's'}.`); }
+    catch (e) { setNote(e instanceof Error ? e.message : 'Could not send'); }
+    finally { setBusy(false); }
+  }
+  if (!c) return null;
+  return (
+    <section className="rounded-3xl bg-white border border-slate-200 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-bold text-slate-900 flex items-center gap-2"><Mail className="w-4 h-4 text-teal-600" /> Unfinished consult forms</h2>
+          <p className="text-sm text-slate-500">Filled the form and agreed to send, but didn't finish signing in. Kept 30 days.</p>
+        </div>
+        <button type="button" className="btn-primary btn-sm" disabled={busy || !c.canRemind} onClick={remind}>
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} Send reminders{c.canRemind ? ` (${c.canRemind})` : ''}
+        </button>
+      </div>
+      <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Tile value={c.open} label="Not finished" sub="Still waiting" />
+        <Tile value={c.withEmail} label="Have an email" sub={`${c.canRemind} not reminded yet`} />
+        <Tile value={c.phoneOnly} label="Mobile only" sub="Left before giving an email" />
+        <Tile value={c.finished} label="Finished later" sub={`${c.reminded} got a reminder`} good={c.finished > 0} />
+      </div>
+      {note && <p className="mt-3 text-sm font-semibold text-teal-700">{note}</p>}
+      <p className="mt-3 text-[11px] text-slate-400">
+        The email says only that their request isn't sent yet, with a button that opens their form filled in — no health details.
+        Each person is reminded once, and never within 30 minutes of leaving the form.
+      </p>
     </section>
   );
 }

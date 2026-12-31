@@ -300,8 +300,12 @@ export interface OpsVisitors {
   sources: VisitGroup[]; campaigns: VisitGroup[]; cities: VisitGroup[]; unknownCity: number; pages: VisitGroup[];
   chart: { day: string; visitors: number }[];
 }
+/** Consult forms visitors filled but didn't finish (counts only). */
+export interface OpsDrafts { open: number; withEmail: number; phoneOnly: number; canRemind: number; reminded: number; finished: number }
 export const opsApi = {
   visitors: (days: number) => api.get<OpsVisitors>(`/admin/crm/ops/visitors?days=${days}`),
+  drafts: () => api.get<OpsDrafts>('/admin/crm/ops/consult-drafts'),
+  remindDrafts: () => api.post<OpsDrafts & { sent: number }>('/admin/crm/ops/consult-drafts/remind', {}),
   live: () => api.get<OpsLive>('/admin/crm/ops/live'),
   stopSearch: (id: number) => api.post<{ ok: true; stopped: number[] }>(`/admin/crm/ops/searching/${id}/stop`, {}),
   places: () => api.get<{ places: OpsPlace[]; needHelp: number }>('/admin/crm/ops/attention'),

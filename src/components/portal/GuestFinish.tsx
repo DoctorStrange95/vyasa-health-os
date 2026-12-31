@@ -24,9 +24,11 @@ export interface GuestDetails { name: string; phone: string; age?: number; sex?:
  * code by email (no password to make up). Existing patients are simply signed in. Then `onDone` sends
  * the request — so the doctor's prescription and records land in their account.
  */
-export function GuestFinish({ details, onDone, onClose, onSignInInstead }: {
+export function GuestFinish({ details, onDone, onClose, onSignInInstead, onEmail }: {
   details: GuestDetails;
   onDone: (isNew: boolean) => void;
+  /** The email they typed (before the code is checked): kept with their saved form. */
+  onEmail?: (email: string) => void;
   onClose: () => void;
   onSignInInstead: () => void;
 }) {
@@ -94,6 +96,7 @@ export function GuestFinish({ details, onDone, onClose, onSignInInstead }: {
     e?.preventDefault();
     const em = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { setError('Enter a valid email address'); return; }
+    onEmail?.(em);
     setBusy('send'); setError('');
     try {
       const r = await portalApi.quickCode(em);

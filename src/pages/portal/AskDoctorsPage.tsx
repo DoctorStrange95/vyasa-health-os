@@ -28,6 +28,13 @@ function startWhen(): { date: string; window: CareWindow } {
 }
 /** A signed-out visitor's form, kept on this device while they sign in with a password elsewhere. */
 const DRAFT = 'vyasa.consultDraft';
+/** The same form saved on the server (for the reminder email): its key, while this tab is open. */
+const DRAFT_TOKEN = 'vyasa.consultDraftToken';
+const draftToken = () => { try { return sessionStorage.getItem(DRAFT_TOKEN); } catch { return null; } };
+const setDraftToken = (t: string | null) => { try { if (t) sessionStorage.setItem(DRAFT_TOKEN, t); else sessionStorage.removeItem(DRAFT_TOKEN); } catch { /* private mode */ } };
+type SavedForm = NonNullable<ReturnType<typeof readDraft>>;
+/** Saves go one after another, so the first save's key is used by the next (never two copies of one form). */
+let draftSaving: Promise<unknown> = Promise.resolve();
 type GuestWho = { forWhom: 'me' | 'other'; yourName: string; phone: string; age: string; sex: string; theirName: string; relation: Relation; theirAge: string; theirSex: string };
 const NO_GUEST: GuestWho = { forWhom: 'me', yourName: '', phone: '', age: '', sex: '', theirName: '', relation: 'parent', theirAge: '', theirSex: '' };
 const validAge = (a: string) => a !== '' && Number.isInteger(Number(a)) && Number(a) >= 0 && Number(a) <= 120;
@@ -60,6 +67,7 @@ export default function AskDoctorsPage() {
   const setGuest = <K extends keyof GuestWho>(k: K, v: GuestWho[K]) => setG(x => ({ ...x, [k]: v }));
   const [agree, setAgree] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [welcomeBack, setWelcomeBack] = useState(false);
   // A clinic visit: "if no clinic doctor accepts in time, ask phone / video doctors too" (ticking it is the consent).
   const [fallbackOn, setFallbackOn] = useState(false);
   const [fallbackMode, setFallbackMode] = useState<'phone' | 'video'>('phone');
@@ -115,8 +123,27 @@ export default function AskDoctorsPage() {
     for (const [k, v] of Object.entries(change)) { if (v == null) q.delete(k); else q.set(k, v); }
     return q.toString();
   }
+  const formNow = () => ({ f, mode: chosenMode, consent, fallbackOn, fallbackMode, g, pin, place });
   function saveDraft() {
-    try { sessionStorage.setItem(DRAFT, JSON.stringify({ f, mode: chosenMode, consent, fallbackOn, fallbackMode, g, pin, place })); } catch { /* private mode */ }
+    try { sessionStorage.setItem(DRAFT, JSON.stringify(formNow())); } catch { /* private mode */ }
+  }
+  /** On the server too, so the team can email "continue your request" if they don't finish (never blocks them). */
+  function saveServerDraft(email?: string) {
+    const form = formNow();
+    draftSaving = draftSaving.then(() => portalApi.saveConsultDraft({ token: draftToken(), form, ...(email ? { email } : {}) })
+      .then(r => setDraftToken(r.token)).catch(() => {}));
+  }
+  /** A saved form back on screen. Times already past move to the next possible one; the ticks are given again. */
+  function applySaved(d: SavedForm, ticks: boolean) {
+    const sf = d.f as Partial<typeof f>;
+    const remoteMode = d.mode === 'phone' || d.mode === 'video';
+    const when = !sf.date || sf.date < istDay(0) || !sf.window || windowOver(sf.date, sf.window) || (sf.window === 'now' && sf.date !== istDay(0))
+      ? (remoteMode ? { date: istDay(0), window: 'now' as CareWindow } : windowOver(istDay(0), 'any') ? { date: istDay(1), window: 'any' as CareWindow } : { date: istDay(0), window: 'any' as CareWindow })
+      : { date: sf.date, window: sf.window };
+    setF(x => ({ ...x, ...sf, ...when, profileId: x.profileId })); setMode(d.mode);
+    setFallbackOn(!!d.fallbackOn); setFallbackMode(d.fallbackMode ?? 'video'); if (d.g) setG({ ...NO_GUEST, ...d.g });
+    if (d.pin) { setPin(d.pin); setPlace(d.place); }
+    setConsent(ticks ? !!d.consent : false); setAgree(ticks);
   }
   /**
    * Signed in at the last step: the person the request is for. Their own profile gets what it lacks (never
@@ -186,7 +213,16 @@ export default function AskDoctorsPage() {
   useEffect(() => {
     let alive = true;
     const resume = params.get('resume') ? readDraft() : null;
-    if (useAuthStore.getState().user) portalApi.me().then(me => {
+    // From the "continue your request" email: the form they saved, from the server.
+    const link = params.get('draft');
+    const fromLink: Promise<SavedForm | null> = link
+      ? portalApi.consultDraft(link).then(r => {
+          const d = r.form as SavedForm | null;
+          if (!d || !d.g || !d.f) return null;
+          setDraftToken(link); return d;
+        }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'This link has expired'); return null; })
+      : Promise.resolve(null);
+    if (useAuthStore.getState().user) Promise.all([portalApi.me(), fromLink]).then(([me, saved]) => {
       if (!alive) return;
       const ps = me.profiles ?? [];
       setProfiles(ps);
@@ -194,13 +230,15 @@ export default function AskDoctorsPage() {
       // Back from signing in with a password: their form as it was, the person resolved, one look before sending.
       if (resume) {
         clearDraft();
-        setF(x => ({ ...x, ...resume.f, profileId: x.profileId })); setMode(resume.mode); setConsent(resume.consent);
-        setFallbackOn(resume.fallbackOn); setFallbackMode(resume.fallbackMode); setG(resume.g); setAgree(true);
-        if (resume.pin) { setPin(resume.pin); setPlace(resume.place); }
+        applySaved(resume, true);
         whoFor(resume.g, false).then(id => { if (alive && id) setConfirming(true); })
           .catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not add this person — choose who it is for below'); });
+      } else if (saved) {
+        applySaved(saved, false); setWelcomeBack(true);
+        whoFor(saved.g, false).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not add this person — choose who it is for below'); });
       }
     }).catch(() => {});
+    else void fromLink.then(saved => { if (alive && saved) { applySaved(saved, false); setWelcomeBack(true); } });
     bookingApi.doctors({}).then(d => {
       if (!alive) return;
       setSpecialties(d.filters.specialties);
@@ -274,7 +312,7 @@ export default function AskDoctorsPage() {
     const p = problem();
     if (p) { setConfirming(false); setError(p); return; }
     // Not signed in: the account first (one tap with Google, or an emailed code), then it goes.
-    if (guest) { setConfirming(false); setError(''); saveDraft(); setFinishing(true); return; }
+    if (guest) { setConfirming(false); setError(''); saveDraft(); saveServerDraft(); setFinishing(true); return; }
     await submit(f.profileId);
   }
 
@@ -290,6 +328,8 @@ export default function AskDoctorsPage() {
         radiusKm: f.radiusKm, maxFee: f.maxFee === '' ? null : Number(f.maxFee),
       });
       setSent(made);
+      const t = draftToken();
+      if (t) { setDraftToken(null); portalApi.consultDraftDone(t).catch(() => {}); }
       // The address now names this request: a refresh or Back shows the search, never an empty form to send twice.
       navigate(`/patient/ask?${withParams({ watch: String(made.id), resume: null })}`, { replace: true });
     } catch (e) {
@@ -333,6 +373,11 @@ export default function AskDoctorsPage() {
         {guest
           ? <a href="https://www.vyasaa.com" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600"><ArrowLeft className="w-4 h-4" /> Vyasa home</a>
           : <Link to="/patient" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600"><ArrowLeft className="w-4 h-4" /> Home</Link>}
+        {welcomeBack && (
+          <div className="rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
+            <b>Welcome back.</b> Your details are filled in — check them, tick to agree, and send.
+          </div>
+        )}
         {doctorSlug ? (
           <div className="card p-4 flex items-center gap-3">
             {doctor?.profilePhotoUrl
@@ -557,7 +602,8 @@ export default function AskDoctorsPage() {
             ...(g.forWhom === 'me' ? { age: Number(g.age), sex: g.sex } : {}) }}
           onDone={isNew => { void afterSignIn(isNew); }}
           onClose={() => setFinishing(false)}
-          onSignInInstead={signInInstead} />
+          onSignInInstead={signInInstead}
+          onEmail={em => saveServerDraft(em)} />
       )}
     </div>
   );

@@ -120,6 +120,10 @@ export const portalApi = {
     clearRef();
     return r;
   },
+  /** A signed-out visitor's consult form, saved so the team can send one "continue your request" email. */
+  saveConsultDraft: (body: { token?: string | null; form: object; email?: string }) => api.post<{ token: string }>('/portal/consult-draft', body),
+  consultDraft: (token: string) => api.get<{ form: unknown }>(`/portal/consult-draft/${encodeURIComponent(token)}`),
+  consultDraftDone: (token: string) => api.post<{ ok: true }>(`/portal/consult-draft/${encodeURIComponent(token)}/done`, {}),
   me: () => api.get<PortalMe>('/portal/me').then(m => {
     // Records just moved to family members: keep the note until the patient sees it on Health records.
     if (m.refiled?.length) { try { localStorage.setItem(REFILED_KEY, JSON.stringify(m.refiled)); } catch { /* private mode */ } }
