@@ -129,6 +129,8 @@ export type Channel = 'email' | 'inapp' | 'both';
 export interface Audience { segment?: string; role?: RoleGroup | ''; tag?: string; city?: string; stage?: Stage | '' }
 export interface Campaign {
   id: number; name: string; channel: Channel; subject: string; body: string; ctaLabel: string; ctaUrl: string; audience: Audience;
+  /** A picture across the top of the email (optional). */
+  imageUrl?: string; imageAlt?: string;
   /** Also sent as a phone alert (to people who switched alerts on). */
   push?: boolean;
   status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled'; scheduledAt: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null;
@@ -137,9 +139,14 @@ export interface Campaign {
 export interface CampaignDetail extends Campaign {
   recipients: { userId: number; name: string; email: string; role: string; status: string; error: string; sentAt: string | null; openedAt: string | null; clickedAt: string | null }[];
 }
-export type CampaignDraft = Pick<Campaign, 'name' | 'channel' | 'subject' | 'body' | 'ctaLabel' | 'ctaUrl' | 'audience' | 'push'>;
+export type CampaignDraft = Pick<Campaign, 'name' | 'channel' | 'subject' | 'body' | 'ctaLabel' | 'ctaUrl' | 'audience' | 'push' | 'imageUrl' | 'imageAlt'>;
 
+export interface DirectEmail { subject: string; body: string; imageUrl?: string; imageAlt?: string; ctaLabel?: string; ctaUrl?: string }
 export const campaignApi = {
+  /** Keep a picture for an email; returns the address the email uses. */
+  uploadImage: (data: string, name: string) => api.post<{ url: string }>('/admin/crm/campaigns/images', { data, name }),
+  /** One email from the team to one person, sent through Brevo. */
+  direct: (userId: number, d: DirectEmail) => api.post<{ ok: true; to: string }>(`/admin/crm/campaigns/direct/${userId}`, d),
   list: () => api.get<{ campaigns: Campaign[]; dailyCap: number; sentToday: number; unsubscribed: number }>('/admin/crm/campaigns'),
   get: (id: number) => api.get<CampaignDetail>(`/admin/crm/campaigns/${id}`),
   create: (d: CampaignDraft) => api.post<Campaign>('/admin/crm/campaigns', d),

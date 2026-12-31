@@ -6,6 +6,7 @@ import {
 import { cn } from '@/lib/utils';
 import { ago, crmApi, isPlaceholderEmail, ROLE_ONE, STAGE, type CrmClinic, type CrmDetail, type CrmEditable, type CrmPerson, type CrmProfile } from '@/lib/crm';
 import { NotifySheet } from './NotifySheet';
+import { EmailSheet } from './EmailSheet';
 import { AddDoctor, ConvertToHospital, TempPassword } from './HospitalSetup';
 
 /** "Doctor", "Staff · nurse", or — for a hospital's own login — "Hospital / clinic admin". */
@@ -224,6 +225,7 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
   const [fu, setFu] = useState({ due: todayIst(), note: '' });
   const [busy, setBusy] = useState('');
   const [notifying, setNotifying] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [converting, setConverting] = useState(false);
   const [passwording, setPasswording] = useState(false);
@@ -281,7 +283,7 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
             <div className="grid grid-cols-3 gap-2">
               <a href={phone ? `tel:${phone}` : undefined} className={cn('btn-secondary btn-sm justify-center', !phone && 'opacity-40 pointer-events-none')}><Phone className="w-4 h-4" /> Call</a>
               <a href={wa || undefined} target="_blank" rel="noreferrer" className={cn('btn-secondary btn-sm justify-center', !wa && 'opacity-40 pointer-events-none')}><MessageCircle className="w-4 h-4" /> WhatsApp</a>
-              <a href={mail ? `mailto:${mail}` : undefined} className={cn('btn-secondary btn-sm justify-center', !mail && 'opacity-40 pointer-events-none')}><Mail className="w-4 h-4" /> Email</a>
+              <button type="button" disabled={!mail} onClick={() => setEmailing(true)} className={cn('btn-secondary btn-sm justify-center', !mail && 'opacity-40 pointer-events-none')}><Mail className="w-4 h-4" /> Email</button>
             </div>
             <div className="text-xs text-slate-500 space-y-0.5">
               {p.phone && <div>📱 {p.phone}</div>}
@@ -411,6 +413,12 @@ export function PersonPanel({ id, onClose, onChanged }: { id: number; onClose: (
           </div>
         )}
       </div>
+      {emailing && p && mail && (
+        <div onClick={e => e.stopPropagation()}>
+          <EmailSheet person={{ id: p.id, name: p.name, email: mail, city: p.city, group: p.group }} onClose={() => setEmailing(false)}
+            onSent={subject => setD(x => x && { ...x, timeline: [{ at: new Date().toISOString(), kind: 'email', text: `Emailed: ${subject}` }, ...x.timeline] })} />
+        </div>
+      )}
       {notifying && p && (
         <div onClick={e => e.stopPropagation()}>
           <NotifySheet person={p} onClose={() => setNotifying(false)}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Bell, CalendarClock, CheckCircle2, Loader2, Mail, Send, Trash2, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { EmailPicture } from '@/components/crm/EmailPicture';
 import {
   CAMPAIGN_STATUS, campaignApi, crmApi, ROLE_LABEL, STAGE, STARTERS,
   type Audience, type CampaignDetail, type CampaignDraft, type Channel, type CrmList, type RoleGroup, type Stage,
@@ -17,7 +18,7 @@ const LINKS: [string, string][] = [
   ['https://app.vyasaa.com/partner/stock', 'Pharmacies: stock'],
   ['https://app.vyasaa.com/partner/billing', 'Pharmacies: billing'],
 ];
-const blank: CampaignDraft = { name: '', channel: 'email', subject: '', body: '', ctaLabel: '', ctaUrl: '', audience: { segment: 'all' }, push: false };
+const blank: CampaignDraft = { name: '', channel: 'email', subject: '', body: '', ctaLabel: '', ctaUrl: '', audience: { segment: 'all' }, push: false, imageUrl: '', imageAlt: '' };
 function personalise(t: string, name: string, city: string) {
   const bare = name.replace(/^\s*(dr\.?\s+)+/i, '').trim();
   return t.replace(/\{\s*name\s*\}/gi, name).replace(/\{\s*first_name\s*\}/gi, bare.split(/\s+/)[0] || 'there').replace(/\{\s*city\s*\}/gi, city || 'your city');
@@ -49,7 +50,7 @@ function Editor({ existing }: { existing: CampaignDetail | null }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [d, setD] = useState<CampaignDraft>(() => {
-    if (existing) return { name: existing.name, channel: existing.channel, subject: existing.subject, body: existing.body, ctaLabel: existing.ctaLabel, ctaUrl: existing.ctaUrl, audience: existing.audience, push: !!existing.push };
+    if (existing) return { name: existing.name, channel: existing.channel, subject: existing.subject, body: existing.body, ctaLabel: existing.ctaLabel, ctaUrl: existing.ctaUrl, audience: existing.audience, push: !!existing.push, imageUrl: existing.imageUrl ?? '', imageAlt: existing.imageAlt ?? '' };
     const s = STARTERS.find(x => x.key === params.get('starter'));
     return s ? { name: s.name, channel: s.channel, subject: s.subject, body: s.body, ctaLabel: s.ctaLabel, ctaUrl: s.ctaUrl, audience: s.audience } : blank;
   });
@@ -195,6 +196,7 @@ function Editor({ existing }: { existing: CampaignDetail | null }) {
             {d.ctaUrl && !LINKS.some(([u]) => u === d.ctaUrl) && (
               <input className="input" placeholder="https://…" value={d.ctaUrl} onChange={e => set({ ctaUrl: e.target.value })} aria-label="Custom link" />
             )}
+            {d.channel !== 'inapp' && <EmailPicture url={d.imageUrl ?? ''} alt={d.imageAlt ?? ''} onChange={v => set({ imageUrl: v.url, imageAlt: v.alt })} />}
           </section>
         </div>
 
@@ -206,6 +208,7 @@ function Editor({ existing }: { existing: CampaignDetail | null }) {
               <div className="p-4 bg-slate-50">
                 <div className="rounded-2xl bg-white shadow-sm border border-slate-100 overflow-hidden">
                   <div className="bg-[#0f2040] px-4 py-3 text-white text-sm font-bold">Vyasa</div>
+                  {d.imageUrl && <img src={d.imageUrl} alt={d.imageAlt ?? ''} className="block w-full" />}
                   <div className="p-4 space-y-2">
                     <div className="font-bold text-slate-900">{preview.subject}</div>
                     {preview.body.split(/\n{2,}/).map((p, k) => <p key={k} className="text-sm text-slate-700 whitespace-pre-line">{p}</p>)}
