@@ -58,8 +58,9 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         cleanupOutdatedCaches: true,
-        // Bumped Dec 2026: phones whose saved copy held a wrongly-saved file get a clean copy.
-        cacheId: 'vyasa-v1.9',
+        // Bumped Dec 2026 and again 1 Jan 2027: phones whose saved copy held a wrongly-saved file get a clean copy.
+        // (Since 1 Jan 2027 a missing /assets file answers 404 — public/assets/404.html — so it can't happen again.)
+        cacheId: 'vyasa-v2.0',
         // Push alerts: show them and open the right page when tapped.
         importScripts: ['push-sw.js'],
         runtimeCaching: [

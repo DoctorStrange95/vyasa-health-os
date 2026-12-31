@@ -28,6 +28,9 @@
 # answer is replaced on the next load. The offline copy (service worker) still
 # serves the files instantly.
 # Cloudflare's own cache must not keep them either (same reason; useAppStore-*.js, Dec 2026).
+# Since 1 Jan 2027 public/assets/404.html makes a missing /assets file answer 404 (Cloudflare Pages uses the
+# nearest 404.html), so a phone is never handed the app's page in place of a program file; page links still
+# open the app (index.html) as before.
 /assets/*
   Cache-Control: public, no-cache
   Cloudflare-CDN-Cache-Control: no-store
