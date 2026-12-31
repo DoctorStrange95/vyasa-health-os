@@ -7,7 +7,7 @@ import {
 } from '@/lib/portal';
 import { pickActiveProfile } from '@/lib/activeProfile';
 import { cn } from '@/lib/utils';
-import { PortalHeader } from './PortalParts';
+import { ConsentCheck, PortalHeader } from './PortalParts';
 import { GuestFinish } from '@/components/portal/GuestFinish';
 import { useAuthStore } from '@/store/useAuthStore';
 import { SearchingForDoctor, SendingRequest } from '@/components/portal/SearchingForDoctor';
@@ -39,7 +39,8 @@ type GuestWho = { forWhom: 'me' | 'other'; yourName: string; phone: string; age:
 const NO_GUEST: GuestWho = { forWhom: 'me', yourName: '', phone: '', age: '', sex: '', theirName: '', relation: 'parent', theirAge: '', theirSex: '' };
 const validAge = (a: string) => a !== '' && Number.isInteger(Number(a)) && Number(a) >= 0 && Number(a) <= 120;
 const SEX_CHOICES = [['M', 'Male'], ['F', 'Female'], ['Other', 'Other']] as const;
-const ACCEPT_ALL_MSG = 'Please tick "Accept all" to continue';
+const CONSENT_MSG = 'Please tick the consent for a phone / video consultation';
+const TERMS_MSG = 'Please agree to the Terms and Privacy Policy';
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -295,10 +296,10 @@ export default function AskDoctorsPage() {
     } else if (!f.profileId) return 'Choose who needs to see the doctor';
     if (f.complaint.trim().length < 3) return 'Write the problem in a few words';
     if (!remote && !pin && !f.city.trim() && f.pincode.replace(/\D/g, '').length !== 6) return 'Use your location, or enter your city or 6-digit pincode';
-    if (remote && !consent) return guest ? ACCEPT_ALL_MSG : 'Please tick the consent for a phone / video consultation';
+    if (remote && !consent) return CONSENT_MSG;
     if (f.window === 'now' && f.date !== istDay(0)) return '"Now" is for today — choose Today, or another time';
     if (windowOver(f.date, f.window)) return 'That part of the day is nearly over — choose Now, a later time or tomorrow';
-    if (guest && !agree) return ACCEPT_ALL_MSG;
+    if (guest && !agree) return TERMS_MSG;
     return '';
   }
 
@@ -499,11 +500,10 @@ export default function AskDoctorsPage() {
                 : 'The doctor who accepts sends a video link. It opens in your browser or phone — no app or account needed.'}
               {' '}{doctorSlug ? `It goes to ${drName}.` : `It goes to doctors across India who take ${mode === 'phone' ? 'phone' : 'video'} consults — those online now first, then more every 30 seconds.`}
             </p>
-            {/* A new visitor gives this with the one "Accept all" tick at the bottom. */}
-            {!guest && <label className="flex gap-2 items-start text-sm text-slate-700">
+            <label className="flex gap-2 items-start text-sm text-slate-700">
               <input type="checkbox" className="mt-1" checked={consent} onChange={e => setConsent(e.target.checked)} />
               <span>I agree to consult by {mode === 'phone' ? 'phone' : 'video'}. I understand the doctor may ask me to visit in person if needed, and some medicines can only be prescribed after an in-person visit.</span>
-            </label>}
+            </label>
           </section>
         ) : (<>
           <section className="card p-4 space-y-3">
@@ -583,7 +583,15 @@ export default function AskDoctorsPage() {
             </ComingSoon>
           </div>
         )}
-        {guest && <AcceptAll remote={remote ? mode as 'phone' | 'video' : null} checked={agree && (!remote || consent)} onChange={v => { setAgree(v); setConsent(v); if (v && error === ACCEPT_ALL_MSG) setError(''); }} />}
+        {guest && (
+          <div className="card p-4 space-y-3">
+            <ConsentCheck checked={agree} onChange={v => { setAgree(v); if (v && error === TERMS_MSG) setError(''); }} />
+            {/* Ticks every box on this page: the phone / video consent (or, for a clinic visit, "also ask phone / video
+                doctors") and the Terms. Each box can still be ticked or unticked on its own. */}
+            <AcceptAll checked={agree && (remote ? consent : fallbackOn)}
+              onChange={v => { setAgree(v); setConsent(v); setFallbackOn(v); if (v && (error === TERMS_MSG || error === CONSENT_MSG)) setError(''); }} />
+          </div>
+        )}
         <button type="button" className="btn-primary w-full justify-center" disabled={busy || directUnavailable || (!!doctorSlug && !doctor)} onClick={review}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {doctorSlug ? `Send to ${drName} — ${mode === 'phone' ? 'phone' : 'video'} call` : remote ? `Find a doctor for a ${mode === 'phone' ? 'phone' : 'video'} call` : 'Send to nearby doctors'}
         </button>
@@ -754,19 +762,12 @@ function GuestWhoFields({ g, set }: { g: GuestWho; set: <K extends keyof GuestWh
   );
 }
 
-/** A new visitor's one tick: the Terms and Privacy Policy, and (for a call) the phone / video consent — same words as before. */
-function AcceptAll({ remote, checked, onChange }: { remote: 'phone' | 'video' | null; checked: boolean; onChange: (v: boolean) => void }) {
+/** "Accept all": ticks every box above in one go. */
+function AcceptAll({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="card p-4 flex gap-3 items-start cursor-pointer">
-      <input type="checkbox" className="mt-1 w-5 h-5 flex-none accent-teal-600" checked={checked} onChange={e => onChange(e.target.checked)} />
-      <span className="text-sm text-slate-700">
-        <b className="text-slate-900">Accept all</b>
-        <span className="block text-xs text-slate-600 mt-0.5 leading-relaxed">
-          I agree to Vyasa's <a href="https://vyasaa.com/terms" target="_blank" rel="noreferrer" className="text-teal-700 font-semibold" onClick={e => e.stopPropagation()}>Terms</a> and{' '}
-          <a href="https://vyasaa.com/privacy" target="_blank" rel="noreferrer" className="text-teal-700 font-semibold" onClick={e => e.stopPropagation()}>Privacy Policy</a>, and to my details being stored to provide this service.
-          {remote && <> I agree to consult by {remote}. I understand the doctor may ask me to visit in person if needed, and some medicines can only be prescribed after an in-person visit.</>}
-        </span>
-      </span>
+    <label className="flex gap-2.5 items-center border-t border-slate-100 pt-3 cursor-pointer">
+      <input type="checkbox" className="w-5 h-5 flex-none accent-teal-600" checked={checked} onChange={e => onChange(e.target.checked)} />
+      <span className="text-sm font-bold text-slate-900">Accept all <span className="font-normal text-slate-500">— ticks every box above</span></span>
     </label>
   );
 }
