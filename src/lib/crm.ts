@@ -284,7 +284,17 @@ export interface OpsSettings {
 }
 export type PlanKind = 'doctor' | 'clinic' | 'pharmacy' | 'lab';
 export interface PlanPrice { price: number; list: number; on: boolean }
+export interface VisitStep { key: string; label: string; hint?: string; count: number }
+export interface VisitGroup { name: string; visitors: number; looked: number; signedIn: number; sent: number; proSignups: number }
+export interface OpsVisitors {
+  days: number; trackingSince: string | null;
+  totals: { visitors: number; views: number; phone: number; newPatients: number; sent: number };
+  funnel: VisitStep[]; proFunnel: VisitStep[];
+  sources: VisitGroup[]; campaigns: VisitGroup[]; cities: VisitGroup[]; unknownCity: number; pages: VisitGroup[];
+  chart: { day: string; visitors: number }[];
+}
 export const opsApi = {
+  visitors: (days: number) => api.get<OpsVisitors>(`/admin/crm/ops/visitors?days=${days}`),
   live: () => api.get<OpsLive>('/admin/crm/ops/live'),
   stopSearch: (id: number) => api.post<{ ok: true; stopped: number[] }>(`/admin/crm/ops/searching/${id}/stop`, {}),
   places: () => api.get<{ places: OpsPlace[]; needHelp: number }>('/admin/crm/ops/attention'),

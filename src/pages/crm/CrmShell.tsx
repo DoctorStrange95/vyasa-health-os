@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { MessageSquare, Building2, Activity, BellRing, HeartPulse, LayoutDashboard, LayoutGrid, LogOut, MapPin, Megaphone, Search, Settings, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { MessageSquare, Building2, Activity, Footprints, BellRing, HeartPulse, LayoutDashboard, LayoutGrid, LogOut, MapPin, Megaphone, Search, Settings, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { approvalsApi } from '@/lib/crm';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -8,6 +8,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 const NAV = [
   { to: '/crm', label: 'Overview', Icon: LayoutGrid, end: true },
   { to: '/crm/live', label: 'Live', Icon: Activity },
+  { to: '/crm/visitors', label: 'Visitors', Icon: Footprints },
   { to: '/crm/people', label: 'People', Icon: Users },
   { to: '/crm/approvals', label: 'Approvals', Icon: ShieldCheck },
   { to: '/crm/clinics', label: 'Clinics', Icon: Building2 },
