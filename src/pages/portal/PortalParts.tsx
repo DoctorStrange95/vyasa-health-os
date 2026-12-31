@@ -37,7 +37,23 @@ export function AuthFrame({ title, subtitle, children, wide, signInTo = '/login'
 export function PortalHeader({ subtitle, wide = false }: { subtitle: string; wide?: boolean }) {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const here = useLocation();
   const patient = user?.role === 'patient';
+  // Not signed in yet (the consult form, before its last step): the logo and a way to sign in.
+  if (!user) return (
+    <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div className={`${wide ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 py-3 flex items-center justify-between gap-3`}>
+        <a href="https://www.vyasaa.com" className="flex items-center gap-2 min-w-0" aria-label="Vyasa home">
+          <img src="/logo.svg" alt="" className="w-8 h-8 rounded-lg flex-none" />
+          <div className="min-w-0">
+            <div className="font-extrabold text-slate-900 leading-tight truncate">Vyasa</div>
+            <div className="text-xs text-teal-700 font-semibold">{subtitle}</div>
+          </div>
+        </a>
+        <Link to={`/login?as=patient&next=${encodeURIComponent(here.pathname + here.search)}`} className="btn-secondary btn-sm flex-none">Sign in</Link>
+      </div>
+    </header>
+  );
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
       <div className={`${wide ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 py-3 flex items-center justify-between gap-3`}>

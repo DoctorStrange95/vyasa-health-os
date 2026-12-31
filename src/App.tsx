@@ -2,7 +2,9 @@ import { IncomingCall } from '@/components/IncomingCall';
 import { CallProvider } from '@/components/call/CallProvider';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { lazyPage } from '@/lib/staleBuild';
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useAppSettings } from '@/hooks/useAppSettings';
+import { appSettingsKnown, loadAppSettings } from '@/lib/appSettings';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -239,6 +241,30 @@ function PortalOnly({ roles, children }: { roles: string[]; children: React.Reac
   return <>{children}</>;
 }
 
+/**
+ * "Consult a doctor" (/patient/ask). With CRM → Settings → "Patients fill the consult form before signing in"
+ * on, a signed-out visitor sees the form and signs in at its last step. Off, or for links that need the
+ * account (live status, change an earlier request): sign in first, as before.
+ */
+function ConsultGate({ children }: { children: React.ReactNode }) {
+  const user = useAuthStore(s => s.user);
+  const sessionExpired = useAuthStore(s => s.sessionExpired);
+  const isDemo = useAuthStore(s => s.isDemo);
+  const here = useLocation();
+  const settings = useAppSettings();
+  const q = new URLSearchParams(here.search);
+  const guest = !user && !sessionExpired && !q.get('watch') && !q.get('from');
+  const known = appSettingsKnown();
+  // Not loaded on this device yet: wait for it once. If it can't load, sign-in first (as before).
+  const [tried, setTried] = useState(false);
+  useEffect(() => { if (guest && !known) void loadAppSettings().finally(() => setTried(true)); }, [guest, known]);
+  if (guest && !known && !tried) return <div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>;
+  // The same element for a guest and a signed-in patient, so signing in at the last step keeps the form as it is.
+  const patient = !!user && user.role === 'patient' && !(sessionExpired && !isDemo);
+  if (patient || (guest && settings.guestConsult && !isDemo)) return <>{children}</>;
+  return <PortalOnly roles={['patient']}>{children}</PortalOnly>;
+}
+
 // Redirect to the correct home page based on role
 function RoleIndex() {
   const { user } = useAuthStore();
@@ -349,7 +375,7 @@ export default function App() {
           <Route path="/patient/readings" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><ReadingsPage /></Suspense></PortalOnly>} />
           <Route path="/patient/card" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><HealthCardPage /></Suspense></PortalOnly>} />
           <Route path="/patient/orders" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientOrdersPage /></Suspense></PortalOnly>} />
-          <Route path="/patient/ask" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><AskDoctorsPage /></Suspense></PortalOnly>} />
+          <Route path="/patient/ask" element={<ConsultGate><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><AskDoctorsPage /></Suspense></ConsultGate>} />
           <Route path="/patient/book" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><BookDoctorPage /></Suspense></PortalOnly>} />
           <Route path="/patient/invite" element={<PortalOnly roles={['patient']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PatientInvitePage /></Suspense></PortalOnly>} />
           <Route path="/partner" element={<PortalOnly roles={['pharmacy', 'lab']}><Suspense fallback={<div className="flex items-center justify-center h-screen"><Loader2 className="w-10 h-10 animate-spin text-teal-500" /></div>}><PartnerLayout /></Suspense></PortalOnly>}>

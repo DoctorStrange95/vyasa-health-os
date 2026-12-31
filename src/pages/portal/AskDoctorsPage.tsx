@@ -3,11 +3,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CalendarPlus, ChevronRight, Crosshair, Loader2, MapPin, Phone, Send, Stethoscope, Video } from 'lucide-react';
 import {
   bareDoctorName, bookingApi, careApi, portalApi, CARE_MODES, CARE_WINDOWS, RELATION_LABEL,
-  type CareMode, type CareRequest, type CareWindow, type DoctorProfile, type PatientProfile,
+  type CareMode, type CareRequest, type CareWindow, type DoctorProfile, type PatientProfile, type Relation,
 } from '@/lib/portal';
 import { pickActiveProfile } from '@/lib/activeProfile';
 import { cn } from '@/lib/utils';
-import { PortalHeader } from './PortalParts';
+import { ConsentCheck, PortalHeader } from './PortalParts';
+import { GuestFinish } from '@/components/portal/GuestFinish';
+import { useAuthStore } from '@/store/useAuthStore';
 import { SearchingForDoctor, SendingRequest } from '@/components/portal/SearchingForDoctor';
 import { ComingSoon } from '@/components/portal/ComingSoon';
 import { SearchSelect } from '@/components/ui/SearchSelect';
@@ -15,6 +17,13 @@ import { ApiError } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 
 const istDay = (offset: number) => new Date(Date.now() + 5.5 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+/** A signed-out visitor's form, kept on this device while they sign in with a password elsewhere. */
+const DRAFT = 'vyasa.consultDraft';
+type GuestWho = { forWhom: 'me' | 'other'; yourName: string; phone: string; age: string; sex: string; theirName: string; relation: Relation; theirAge: string; theirSex: string };
+const NO_GUEST: GuestWho = { forWhom: 'me', yourName: '', phone: '', age: '', sex: '', theirName: '', relation: 'parent', theirAge: '', theirSex: '' };
+const validAge = (a: string) => a !== '' && Number.isInteger(Number(a)) && Number(a) >= 0 && Number(a) <= 120;
+const SEX_CHOICES = [['M', 'Male'], ['F', 'Female'], ['Other', 'Other']] as const;
+
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** Patient asks doctors of a speciality nearby to see them in person; the first to accept gets the visit. */
@@ -34,6 +43,14 @@ export default function AskDoctorsPage() {
   const [sent, setSent] = useState<CareRequest | null>(null);
   const [chosenMode, setMode] = useState<CareMode>(() => (['phone', 'video'].includes(new URLSearchParams(location.search).get('mode') ?? '') ? new URLSearchParams(location.search).get('mode') as CareMode : 'clinic'));
   const [consent, setConsent] = useState(false);
+  // Not signed in (CRM → Settings → "Patients fill the consult form before signing in"): who it's for is typed here,
+  // and the account comes at the last step (GuestFinish), just before the request goes to doctors.
+  const user = useAuthStore(st => st.user);
+  const guest = !user;
+  const [g, setG] = useState<GuestWho>(NO_GUEST);
+  const setGuest = <K extends keyof GuestWho>(k: K, v: GuestWho[K]) => setG(x => ({ ...x, [k]: v }));
+  const [agree, setAgree] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   // A clinic visit: "if no clinic doctor accepts in time, ask phone / video doctors too" (ticking it is the consent).
   const [fallbackOn, setFallbackOn] = useState(false);
   const [fallbackMode, setFallbackMode] = useState<'phone' | 'video'>('phone');
@@ -83,6 +100,61 @@ export default function AskDoctorsPage() {
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from]);
+  function saveDraft() {
+    try { sessionStorage.setItem(DRAFT, JSON.stringify({ f, mode: chosenMode, consent, fallbackOn, fallbackMode, g, pin, place })); } catch { /* private mode */ }
+  }
+  /**
+   * Signed in at the last step: the person the request is for. Their own profile gets what it lacks (never
+   * overwriting what's there; a brand-new account takes the name typed on the form), or the family member is
+   * found by name or added once.
+   */
+  async function whoFor(gv: GuestWho, isNew: boolean): Promise<string> {
+    let ps = (await portalApi.me()).profiles ?? [];
+    const self = ps.find(p => p.relation === 'self');
+    if (self) {
+      const patch: Partial<PatientProfile> = {};
+      const phone = gv.phone.replace(/\D/g, '').slice(-10);
+      if (isNew && gv.yourName.trim().length >= 2 && self.name !== gv.yourName.trim()) patch.name = gv.yourName.trim();
+      if (!self.phone && phone.length === 10) patch.phone = phone;
+      if (gv.forWhom === 'me') {
+        if (self.age == null && validAge(gv.age)) patch.age = Number(gv.age);
+        if (!self.sex && gv.sex) patch.sex = gv.sex as PatientProfile['sex'];
+      }
+      if (Object.keys(patch).length) {
+        const up = await portalApi.updateProfile(self.id, patch);
+        ps = ps.map(p => (p.id === up.id ? up : p));
+      }
+    }
+    let id = '';
+    if (gv.forWhom === 'me') id = self?.id ?? '';
+    else {
+      const name = gv.theirName.trim();
+      const same = ps.find(p => p.relation !== 'self' && p.name.trim().toLowerCase() === name.toLowerCase());
+      if (same) id = same.id;
+      else {
+        const added = await portalApi.addProfile({ relation: gv.relation, name, age: Number(gv.theirAge), sex: gv.theirSex as PatientProfile['sex'] });
+        ps = [...ps, added]; id = added.id;
+      }
+    }
+    setProfiles(ps); setF(x => ({ ...x, profileId: id }));
+    return id;
+  }
+  /** GuestFinish signed them in: file it under the right person, then send it straight away. */
+  async function afterSignIn(isNew: boolean) {
+    setFinishing(false); setError(''); setBusy(true); window.scrollTo({ top: 0 });
+    let id = '';
+    try { id = await whoFor(g, isNew); }
+    catch (e) { setBusy(false); setError(e instanceof Error ? e.message : 'Could not save who this is for — choose below and send again'); return; }
+    if (!id) { setBusy(false); setError('Choose who needs to see the doctor, then send again'); return; }
+    clearDraft();
+    await submit(id);
+  }
+  function signInInstead() {
+    saveDraft();
+    const back = `/patient/ask?${new URLSearchParams([...new URLSearchParams(location.search)].filter(([k]) => k !== 'resume')).toString()}`.replace(/\?$/, '');
+    navigate(`/login?as=patient&next=${encodeURIComponent(`${back}${back.includes('?') ? '&' : '?'}resume=1`)}`);
+  }
+
   useEffect(() => {
     if (!watch) return;
     let alive = true;
@@ -92,11 +164,21 @@ export default function AskDoctorsPage() {
 
   useEffect(() => {
     let alive = true;
-    portalApi.me().then(me => {
+    const resume = params.get('resume') ? readDraft() : null;
+    if (useAuthStore.getState().user) portalApi.me().then(me => {
       if (!alive) return;
       const ps = me.profiles ?? [];
       setProfiles(ps);
       setF(x => ({ ...x, profileId: pickActiveProfile(ps)?.id ?? '' }));
+      // Back from signing in with a password: their form as it was, the person resolved, one look before sending.
+      if (resume) {
+        clearDraft();
+        setF(x => ({ ...x, ...resume.f, profileId: x.profileId })); setMode(resume.mode); setConsent(resume.consent);
+        setFallbackOn(resume.fallbackOn); setFallbackMode(resume.fallbackMode); setG(resume.g); setAgree(true);
+        if (resume.pin) { setPin(resume.pin); setPlace(resume.place); }
+        whoFor(resume.g, false).then(id => { if (alive && id) setConfirming(true); })
+          .catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not add this person — choose who it is for below'); });
+      }
     }).catch(() => {});
     bookingApi.doctors({}).then(d => {
       if (!alive) return;
@@ -142,11 +224,20 @@ export default function AskDoctorsPage() {
   }
 
   function problem(): string {
-    if (!f.profileId) return 'Choose who needs to see the doctor';
+    if (guest) {
+      if (g.yourName.trim().length < 2) return 'Enter your full name';
+      if (g.phone.replace(/\D/g, '').length !== 10) return 'Enter your 10-digit mobile number';
+      if (g.forWhom === 'me' && !validAge(g.age)) return 'Enter your age';
+      if (g.forWhom === 'me' && !g.sex) return 'Choose your sex';
+      if (g.forWhom === 'other' && g.theirName.trim().length < 2) return "Enter the patient's full name";
+      if (g.forWhom === 'other' && !validAge(g.theirAge)) return "Enter the patient's age";
+      if (g.forWhom === 'other' && !g.theirSex) return "Choose the patient's sex";
+    } else if (!f.profileId) return 'Choose who needs to see the doctor';
     if (f.complaint.trim().length < 3) return 'Write the problem in a few words';
     if (!remote && !pin && !f.city.trim() && f.pincode.replace(/\D/g, '').length !== 6) return 'Use your location, or enter your city or 6-digit pincode';
     if (remote && !consent) return 'Please tick the consent for a phone / video consultation';
     if (f.window === 'now' && f.date !== istDay(0)) return '"Now" is for today — choose Today, or another time';
+    if (guest && !agree) return 'Please agree to the Terms and Privacy Policy';
     return '';
   }
 
@@ -160,13 +251,19 @@ export default function AskDoctorsPage() {
   async function send() {
     const p = problem();
     if (p) { setConfirming(false); setError(p); return; }
+    // Not signed in: the account first (one tap with Google, or an emailed code), then it goes.
+    if (guest) { setConfirming(false); setError(''); saveDraft(); setFinishing(true); return; }
+    await submit(f.profileId);
+  }
+
+  async function submit(profileId: string) {
     // Straight to the searching screen; back to the form only if it fails.
     setConfirming(false); setError(''); setNone(false); setBusy(true); window.scrollTo({ top: 0 });
     try {
       setSent(await careApi.create({
         mode, teleConsent: remote ? consent : fallbackOn ? true : undefined, doctorSlug: doctorSlug || undefined,
         fallbackMode: !remote && fallbackOn ? fallbackMode : null,
-        profileId: f.profileId, specialty: f.specialty, complaint: f.complaint.trim(), date: f.date, window: f.window,
+        profileId, specialty: f.specialty, complaint: f.complaint.trim(), date: f.date, window: f.window,
         lat: pin?.lat ?? null, lng: pin?.lng ?? null, city: f.city.trim(), pincode: f.pincode.replace(/\D/g, ''),
         radiusKm: f.radiusKm, maxFee: f.maxFee === '' ? null : Number(f.maxFee),
       }));
@@ -180,7 +277,7 @@ export default function AskDoctorsPage() {
   if (busy && !sent) {
     return (
       <div className="min-h-screen bg-slate-50">
-        <PortalHeader subtitle="Patient account" />
+        <PortalHeader subtitle={guest ? 'Consult a doctor' : 'Patient account'} />
         <main className="max-w-md mx-auto px-4 py-6"><SendingRequest /></main>
       </div>
     );
@@ -206,9 +303,11 @@ export default function AskDoctorsPage() {
   const days = [0, 1, 2, 3, 4, 5, 6].map(istDay);
   return (
     <div className="min-h-screen bg-slate-50">
-      <PortalHeader subtitle="Patient account" />
+      <PortalHeader subtitle={guest ? 'Consult a doctor' : 'Patient account'} />
       <main className="max-w-2xl mx-auto px-4 py-5 space-y-4">
-        <Link to="/patient" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600"><ArrowLeft className="w-4 h-4" /> Home</Link>
+        {guest
+          ? <a href="https://www.vyasaa.com" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600"><ArrowLeft className="w-4 h-4" /> Vyasa home</a>
+          : <Link to="/patient" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600"><ArrowLeft className="w-4 h-4" /> Home</Link>}
         {doctorSlug ? (
           <div className="card p-4 flex items-center gap-3">
             {doctor?.profilePhotoUrl
@@ -260,7 +359,7 @@ export default function AskDoctorsPage() {
               );
             })}
             {!doctorSlug && (
-              <Link to="/patient/book" className="flex items-center gap-3 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 px-3 py-2.5 transition-colors">
+              <Link to={guest ? '/doctors' : '/patient/book'} className="flex items-center gap-3 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 px-3 py-2.5 transition-colors">
                 <span className="flex-none w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center"><CalendarPlus className="w-5 h-5" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold text-slate-900 text-sm">Choose a doctor yourself</span>
@@ -274,7 +373,8 @@ export default function AskDoctorsPage() {
 
         <section className="card p-4 space-y-3">
           <h2 className="font-bold text-slate-900">Who and what</h2>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Patient">
+          {guest && <GuestWhoFields g={g} set={setGuest} />}
+          {!guest && <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Patient">
             {profiles.map(p => (
               <button key={p.id} type="button" role="radio" aria-checked={f.profileId === p.id} onClick={() => set('profileId', p.id)}
                 className={cn('rounded-xl border px-3 py-2 text-sm text-left', f.profileId === p.id ? 'bg-teal-600 border-teal-600 text-white' : 'border-slate-300 text-slate-700')}>
@@ -282,7 +382,7 @@ export default function AskDoctorsPage() {
                 <div className={cn('text-[11px]', f.profileId === p.id ? 'text-teal-100' : 'text-slate-500')}>{RELATION_LABEL[p.relation]} · {p.age ?? '—'}y</div>
               </button>
             ))}
-          </div>
+          </div>}
           {!doctorSlug && <div>
             <label className="label">Kind of doctor</label>
             <SearchSelect value={f.specialty} onChange={v => set('specialty', v)} options={specialties} ariaLabel="Kind of doctor"
@@ -317,7 +417,7 @@ export default function AskDoctorsPage() {
             <h2 className="font-bold text-slate-900">{mode === 'phone' ? 'Phone consultation' : 'Video consultation'}</h2>
             <p className="text-sm text-slate-600">
               {mode === 'phone'
-                ? 'The doctor who accepts calls you on your registered mobile number.'
+                ? `The doctor who accepts calls you on ${guest ? 'the mobile number above' : 'your registered mobile number'}.`
                 : 'The doctor who accepts sends a video link. It opens in your browser or phone — no app or account needed.'}
               {' '}{doctorSlug ? `It goes to ${drName}.` : `It goes to doctors across India who take ${mode === 'phone' ? 'phone' : 'video'} consults — those online now first, then more every 30 seconds.`}
             </p>
@@ -404,19 +504,28 @@ export default function AskDoctorsPage() {
             </ComingSoon>
           </div>
         )}
+        {guest && <div className="card p-4"><ConsentCheck checked={agree} onChange={setAgree} /></div>}
         <button type="button" className="btn-primary w-full justify-center" disabled={busy || directUnavailable || (!!doctorSlug && !doctor)} onClick={review}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {doctorSlug ? `Send to ${drName} — ${mode === 'phone' ? 'phone' : 'video'} call` : remote ? `Find a doctor for a ${mode === 'phone' ? 'phone' : 'video'} call` : 'Send to nearby doctors'}
         </button>
       </main>
       {confirming && (
         <ConfirmRequest
-          who={profiles.find(p => p.id === f.profileId)} complaint={f.complaint.trim()} specialty={doctorSlug ? '' : f.specialty}
+          who={guest ? guestWho(g) : profiles.find(p => p.id === f.profileId)} complaint={f.complaint.trim()} specialty={doctorSlug ? '' : f.specialty}
           mode={mode} doctor={doctorSlug ? drName : ''} when={f.window === 'now' ? 'Now — within 30 minutes' : `${f.date === istDay(0) ? 'Today' : f.date === istDay(1) ? 'Tomorrow' : dayLabel(f.date)}, ${(CARE_WINDOWS.find(([w]) => w === f.window)?.[1] ?? 'any time').toLowerCase()}`}
           where={remote ? '' : [place?.label || f.city.trim(), f.pincode].filter(Boolean).join(' · ') || 'Your location'}
           withinKm={f.radiusKm} maxFee={f.maxFee}
           fallbackOn={fallbackOn} setFallbackOn={setFallbackOn} fallbackMode={fallbackMode} setFallbackMode={setFallbackMode}
           waitMin={5}
           onChange={() => setConfirming(false)} onSend={send} />
+      )}
+      {finishing && (
+        <GuestFinish
+          details={{ name: g.yourName.trim(), phone: g.phone.replace(/\D/g, '').slice(-10),
+            ...(g.forWhom === 'me' ? { age: Number(g.age), sex: g.sex } : {}) }}
+          onDone={isNew => { void afterSignIn(isNew); }}
+          onClose={() => setFinishing(false)}
+          onSignInInstead={signInInstead} />
       )}
     </div>
   );
@@ -477,5 +586,90 @@ function ConfirmRequest(p: {
       )}
       <p className="mt-4 text-xs text-slate-500">Doctors see the age, sex and problem. Your name and phone only after one accepts.</p>
     </Modal>
+  );
+}
+
+function readDraft(): { f: Record<string, unknown>; mode: CareMode; consent: boolean; fallbackOn: boolean; fallbackMode: 'phone' | 'video';
+  g: GuestWho; pin: { lat: number; lng: number } | null; place: { label: string; at: string; accuracy: number } | null } | null {
+  try { const d = JSON.parse(sessionStorage.getItem(DRAFT) || 'null'); return d && d.g && d.f ? d : null; } catch { return null; }
+}
+function clearDraft() { try { sessionStorage.removeItem(DRAFT); } catch { /* private mode */ } }
+
+/** "Is this right?" for someone not signed in yet: the person as typed. */
+function guestWho(g: GuestWho): PatientProfile {
+  const me = g.forWhom === 'me';
+  return { id: 'guest', relation: me ? 'self' : g.relation, name: (me ? g.yourName : g.theirName).trim(), dob: null,
+    age: validAge(me ? g.age : g.theirAge) ? Number(me ? g.age : g.theirAge) : null, sex: ((me ? g.sex : g.theirSex) || 'Other') as PatientProfile['sex'],
+    bloodGroup: '', allergies: [], phone: g.phone };
+}
+
+/** Who needs the doctor, typed by someone not signed in: themselves, or a family member (with their own name, age and sex). */
+function GuestWhoFields({ g, set }: { g: GuestWho; set: <K extends keyof GuestWho>(k: K, v: GuestWho[K]) => void }) {
+  const me = g.forWhom === 'me';
+  const sexButtons = (value: string, onPick: (v: string) => void, label: string) => (
+    <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label={label}>
+      {SEX_CHOICES.map(([v, l]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onPick(v)}
+          className={cn('rounded-lg border py-2 text-xs font-semibold', value === v ? 'bg-teal-600 border-teal-600 text-white' : 'border-slate-300 text-slate-600')}>{l}</button>
+      ))}
+    </div>
+  );
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Who needs the doctor?">
+        {([['me', 'Me'], ['other', 'Someone in my family']] as const).map(([v, l]) => (
+          <button key={v} type="button" role="radio" aria-checked={g.forWhom === v} onClick={() => set('forWhom', v)}
+            className={cn('rounded-xl border px-3 py-2.5 text-sm font-semibold', g.forWhom === v ? 'bg-teal-600 border-teal-600 text-white' : 'border-slate-300 text-slate-700')}>{l}</button>
+        ))}
+      </div>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="g-name">Your full name</label>
+          <input id="g-name" className="input" autoComplete="name" value={g.yourName} onChange={e => set('yourName', e.target.value)} placeholder="As on your ID" />
+        </div>
+        <div>
+          <label className="label" htmlFor="g-phone">Your mobile number</label>
+          <input id="g-phone" className="input" type="tel" inputMode="numeric" autoComplete="tel" value={g.phone}
+            onChange={e => set('phone', e.target.value.replace(/[^\d+\s]/g, ''))} placeholder="10-digit mobile" />
+        </div>
+      </div>
+      {me ? (
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label className="label" htmlFor="g-age">Your age (years)</label>
+            <input id="g-age" className="input" type="number" min={0} max={120} inputMode="numeric" value={g.age} onChange={e => set('age', e.target.value)} />
+          </div>
+          <div>
+            <span className="label">Sex</span>
+            {sexButtons(g.sex, v => set('sex', v), 'Your sex')}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-3">
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="label" htmlFor="g-their-name">Patient's full name</label>
+              <input id="g-their-name" className="input" value={g.theirName} onChange={e => set('theirName', e.target.value)} />
+            </div>
+            <div>
+              <label className="label" htmlFor="g-rel">They are your</label>
+              <select id="g-rel" className="input" value={g.relation} onChange={e => set('relation', e.target.value as Relation)}>
+                {(['parent', 'spouse', 'child', 'sibling', 'other'] as const).map(r => <option key={r} value={r}>{RELATION_LABEL[r]}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="label" htmlFor="g-their-age">Patient's age (years)</label>
+              <input id="g-their-age" className="input" type="number" min={0} max={120} inputMode="numeric" value={g.theirAge} onChange={e => set('theirAge', e.target.value)} />
+            </div>
+            <div>
+              <span className="label">Patient's sex</span>
+              {sexButtons(g.theirSex, v => set('theirSex', v), "Patient's sex")}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

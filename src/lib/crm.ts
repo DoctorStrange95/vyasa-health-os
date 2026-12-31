@@ -287,7 +287,7 @@ export interface OpsHealth {
 }
 export interface OpsSettings {
   freeUntil: string; proPaymentsEnabled: boolean; proPrice: number; proListPrice: number; campaignDailyCap: number; doctorCertificateRequired: boolean;
-  proPopupEnabled: boolean; plans: Record<PlanKind, PlanPrice>;
+  proPopupEnabled: boolean; guestConsult: boolean; plans: Record<PlanKind, PlanPrice>;
 }
 export type PlanKind = 'doctor' | 'clinic' | 'pharmacy' | 'lab';
 export interface PlanPrice { price: number; list: number; on: boolean }

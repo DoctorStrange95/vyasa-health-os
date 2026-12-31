@@ -18,6 +18,7 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
   ] },
   { title: 'Sign-up rules', rows: [
     { key: 'doctorCertificateRequired', label: 'Doctors must upload their registration certificate', help: 'At sign-up. Doctors invited by a clinic can always upload later.', kind: 'toggle' },
+    { key: 'guestConsult', label: 'Patients fill the consult form before signing in', help: 'On: a new visitor tells us the problem first; signing in (Google, or a code by email) is the last step, then the request goes to doctors. Off: they sign in first, as before.', kind: 'toggle' },
   ] },
 ];
 
@@ -40,7 +41,7 @@ export default function SettingsView() {
       const r = await opsApi.saveSetting(key, value);
       setData(d => d && { ...d, values: r.values, changed: { ...d.changed, [key]: { at: new Date().toISOString(), by: 'you' } } });
       setDraft(dr => { const n = { ...dr }; delete n[key]; return n; });
-      setAppSettings({ freeUntil: r.values.freeUntil, proPaymentsEnabled: r.values.proPaymentsEnabled, doctorCertificateRequired: r.values.doctorCertificateRequired, proPopupEnabled: r.values.proPopupEnabled });
+      setAppSettings({ freeUntil: r.values.freeUntil, proPaymentsEnabled: r.values.proPaymentsEnabled, doctorCertificateRequired: r.values.doctorCertificateRequired, proPopupEnabled: r.values.proPopupEnabled, guestConsult: r.values.guestConsult });
       setSaved(key); setTimeout(() => setSaved(s => (s === key ? null : s)), 2000);
     } catch (e) { setError({ key, text: e instanceof Error ? e.message : 'Could not save' }); }
     finally { setBusy(null); }

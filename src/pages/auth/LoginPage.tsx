@@ -17,6 +17,7 @@ import { SpecialtyCombobox } from '@/components/auth/SpecialtyCombobox';
 import { CertificateUpload, type CertificateFile } from '@/components/auth/CertificateUpload';
 import { useAppSettings } from '@/hooks/useAppSettings';
 import { looksLikeOrgName, ORG_NAME_HINT } from '@/lib/orgName';
+import { EmailCodeLogin } from '@/components/auth/EmailCodeLogin';
 import { MrnLogin } from '@/components/auth/MrnLogin';
 
 // ─── Static data ──────────────────────────────────────────────────────────────
@@ -155,6 +156,8 @@ export default function LoginPage() {
     return (params.get('next') ?? '').startsWith('/patient') ? 'patient' : null;
   })();
   const [mrnMode, setMrnMode] = useState(false);
+  // A patient without a password (or who forgot it): a 6-digit code by email instead.
+  const [codeMode, setCodeMode] = useState(false);
   const [chooseJoin, setChooseJoin] = useState(false);
   // A new person who used Google where the page can't tell who they are: ask once.
   const [googlePick, setGooglePick] = useState<{ token: string; email: string; name: string } | null>(null);
@@ -526,13 +529,13 @@ export default function LoginPage() {
             {(joinAs === null || joinAs === 'patient') && (
               <div role="tablist" aria-label="Sign in with" style={{ display: 'flex', gap: 4, background: '#f1f5f9', borderRadius: 10, padding: 3, marginBottom: 14 }}>
                 {([['email', 'Mobile or email'], ['mrn', 'Hospital card (MRN)']] as const).map(([k, l]) => (
-                  <button key={k} type="button" role="tab" aria-selected={(k === 'mrn') === mrnMode} onClick={() => { setMrnMode(k === 'mrn'); setError(''); }}
+                  <button key={k} type="button" role="tab" aria-selected={(k === 'mrn') === mrnMode} onClick={() => { setMrnMode(k === 'mrn'); setCodeMode(false); setError(''); }}
                     style={{ flex: 1, border: 'none', borderRadius: 8, padding: '8px 6px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
                       background: (k === 'mrn') === mrnMode ? 'white' : 'transparent', color: (k === 'mrn') === mrnMode ? '#0f172a' : '#64748b', boxShadow: (k === 'mrn') === mrnMode ? '0 1px 3px rgba(0,0,0,0.08)' : 'none' }}>{l}</button>
                 ))}
               </div>
             )}
-            {mrnMode ? <MrnLogin onDone={afterLogin} /> : (
+            {mrnMode ? <MrnLogin onDone={afterLogin} /> : codeMode ? <EmailCodeLogin initialEmail={email} onDone={afterLogin} onBack={() => setCodeMode(false)} /> : (
             <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <Field
                 label="Mobile number or email"
@@ -574,6 +577,12 @@ export default function LoginPage() {
                 {loading && <Loader2 style={{ width: 16, height: 16, animation: 'spin 1s linear infinite' }} />}
                 {loading ? 'Signing in…' : 'Sign in →'}
               </button>
+              {(joinAs === null || joinAs === 'patient') && (
+                <button type="button" onClick={() => { setCodeMode(true); setError(''); }}
+                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: '#0d9488', alignSelf: 'center' }}>
+                  {joinAs === 'patient' ? 'No password? Email me a sign-in code' : 'Patient without a password? Email me a sign-in code'}
+                </button>
+              )}
             </form>
             )}
 

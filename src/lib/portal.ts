@@ -112,6 +112,14 @@ export const portalApi = {
     return r;
   },
   resetPassword: (email: string, code: string, password: string) => api.post<{ ok: true }>('/portal/reset-password', { email, code, password }),
+  /** A patient by email code only: the code signs in an existing patient, or starts a new account. */
+  quickCode: (email: string, intent?: 'signin') => api.post<{ ok: true; existing: boolean }>('/portal/quick-code', { email, intent }),
+  /** The code from the email → signed in. A new account needs the name; mobile, age and sex fill their own profile. */
+  quickVerify: async (body: { email: string; code: string; name?: string; phone?: string; age?: number; sex?: string }) => {
+    const r = await api.post<AuthResponse & { isNew: boolean }>('/portal/quick-verify', { ...body, refCode: pendingRef(), refSource: pendingRefSource() });
+    clearRef();
+    return r;
+  },
   me: () => api.get<PortalMe>('/portal/me').then(m => {
     // Records just moved to family members: keep the note until the patient sees it on Health records.
     if (m.refiled?.length) { try { localStorage.setItem(REFILED_KEY, JSON.stringify(m.refiled)); } catch { /* private mode */ } }
