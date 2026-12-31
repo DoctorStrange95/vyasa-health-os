@@ -17,6 +17,15 @@ import { ApiError } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 
 const istDay = (offset: number) => new Date(Date.now() + 5.5 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+/** As the server decides (careMatch windowEnd): a part of the day with under 30 minutes left can't be asked for. */
+const windowOver = (date: string, w: CareWindow) =>
+  w !== 'now' && new Date(`${date}T${w === 'morning' ? '12:00' : w === 'afternoon' ? '17:00' : '21:00'}:00+05:30`).getTime() < Date.now() + 30 * 60_000;
+/** Where the form starts: a call "now"; a clinic visit today, or tomorrow once today is over. */
+function startWhen(): { date: string; window: CareWindow } {
+  const m = new URLSearchParams(location.search).get('mode');
+  if (m === 'phone' || m === 'video') return { date: istDay(0), window: 'now' };
+  return windowOver(istDay(0), 'any') ? { date: istDay(1), window: 'any' } : { date: istDay(0), window: 'any' };
+}
 /** A signed-out visitor's form, kept on this device while they sign in with a password elsewhere. */
 const DRAFT = 'vyasa.consultDraft';
 type GuestWho = { forWhom: 'me' | 'other'; yourName: string; phone: string; age: string; sex: string; theirName: string; relation: Relation; theirAge: string; theirSex: string };
@@ -31,7 +40,7 @@ export default function AskDoctorsPage() {
   const [profiles, setProfiles] = useState<PatientProfile[]>([]);
   const [specialties, setSpecialties] = useState<string[]>([]);
   // ?problem=… (e.g. a "Fever" tile on the website) starts the form with the problem written in.
-  const [f, setF] = useState(() => ({ profileId: '', specialty: '', complaint: (new URLSearchParams(location.search).get('problem') ?? '').trim().slice(0, 300), date: istDay(0), window: 'any' as CareWindow, city: '', pincode: '', radiusKm: 10, maxFee: '' }));
+  const [f, setF] = useState(() => ({ profileId: '', specialty: '', complaint: (new URLSearchParams(location.search).get('problem') ?? '').trim().slice(0, 300), ...startWhen(), city: '', pincode: '', radiusKm: 10, maxFee: '' }));
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState('');
   const [finding, setFinding] = useState(false);
@@ -100,6 +109,12 @@ export default function AskDoctorsPage() {
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from]);
+  /** This page's address with some parameters set or removed (doctor, mode and the rest kept). */
+  function withParams(change: Record<string, string | null>): string {
+    const q = new URLSearchParams(location.search);
+    for (const [k, v] of Object.entries(change)) { if (v == null) q.delete(k); else q.set(k, v); }
+    return q.toString();
+  }
   function saveDraft() {
     try { sessionStorage.setItem(DRAFT, JSON.stringify({ f, mode: chosenMode, consent, fallbackOn, fallbackMode, g, pin, place })); } catch { /* private mode */ }
   }
@@ -243,6 +258,7 @@ export default function AskDoctorsPage() {
     if (!remote && !pin && !f.city.trim() && f.pincode.replace(/\D/g, '').length !== 6) return 'Use your location, or enter your city or 6-digit pincode';
     if (remote && !consent) return 'Please tick the consent for a phone / video consultation';
     if (f.window === 'now' && f.date !== istDay(0)) return '"Now" is for today — choose Today, or another time';
+    if (windowOver(f.date, f.window)) return 'That part of the day is nearly over — choose Now, a later time or tomorrow';
     if (guest && !agree) return 'Please agree to the Terms and Privacy Policy';
     return '';
   }
@@ -266,13 +282,16 @@ export default function AskDoctorsPage() {
     // Straight to the searching screen; back to the form only if it fails.
     setConfirming(false); setError(''); setNone(false); setBusy(true); window.scrollTo({ top: 0 });
     try {
-      setSent(await careApi.create({
+      const made = await careApi.create({
         mode, teleConsent: remote ? consent : fallbackOn ? true : undefined, doctorSlug: doctorSlug || undefined,
         fallbackMode: !remote && fallbackOn ? fallbackMode : null,
         profileId, specialty: f.specialty, complaint: f.complaint.trim(), date: f.date, window: f.window,
         lat: pin?.lat ?? null, lng: pin?.lng ?? null, city: f.city.trim(), pincode: f.pincode.replace(/\D/g, ''),
         radiusKm: f.radiusKm, maxFee: f.maxFee === '' ? null : Number(f.maxFee),
-      }));
+      });
+      setSent(made);
+      // The address now names this request: a refresh or Back shows the search, never an empty form to send twice.
+      navigate(`/patient/ask?${withParams({ watch: String(made.id), resume: null })}`, { replace: true });
     } catch (e) {
       if (e instanceof ApiError && e.status === 404 && !doctorSlug) setNone(true);
       else setError(e instanceof Error ? e.message : 'Could not send the request');
@@ -298,7 +317,7 @@ export default function AskDoctorsPage() {
             // Back to the form with their details kept — they can widen the distance or change the time.
             prefill(sent);
             setSent(null); setNone(false); setError('');
-            if (watch) navigate('/patient/ask', { replace: true });
+            if (watch) navigate(`/patient/ask?${withParams({ watch: null })}`.replace(/\?$/, ''), { replace: true });
             window.scrollTo({ top: 0 });
           }} />
         </main>
@@ -351,7 +370,11 @@ export default function AskDoctorsPage() {
                 : m === 'clinic' ? 'Doctors near you reply with a time' : m === 'phone' ? 'A doctor calls you — doctors across India, online first' : 'Talk face to face online — no app needed';
               return (
                 <button key={m} type="button" role="radio" aria-checked={on}
-                  onClick={() => { setMode(m); if (m !== 'clinic' && f.window === 'any' && f.date === istDay(0)) set('window', 'now'); if (m === 'clinic' && f.window === 'now') set('window', 'any'); }}
+                  onClick={() => {
+                    setMode(m);
+                    if (m !== 'clinic' && f.window === 'any' && f.date === istDay(0)) set('window', 'now');
+                    if (m === 'clinic' && f.window === 'now') setF(x => (windowOver(x.date, 'any') ? { ...x, date: istDay(1), window: 'any' } : { ...x, window: 'any' }));
+                  }}
                   className={cn('flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left transition-colors', on ? 'border-teal-600 bg-teal-50' : 'border-slate-200 bg-white hover:border-slate-300')}>
                   <span className={cn('flex-none w-10 h-10 rounded-xl flex items-center justify-center', on ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-500')}><Icon className="w-5 h-5" /></span>
                   <span className="min-w-0 flex-1">
@@ -411,10 +434,13 @@ export default function AskDoctorsPage() {
             ))}
           </div>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Time of day">
-            {CARE_WINDOWS.filter(([w]) => w !== 'now' || f.date === istDay(0)).map(([w, l]) => (
-              <button key={w} type="button" role="radio" aria-checked={f.window === w} onClick={() => set('window', w)}
-                className={cn('rounded-lg border px-3 py-2 text-sm', f.window === w ? 'bg-teal-600 border-teal-600 text-white font-semibold' : 'border-slate-300 text-slate-700')}>{l}</button>
-            ))}
+            {CARE_WINDOWS.filter(([w]) => w !== 'now' || f.date === istDay(0)).map(([w, l]) => {
+              const over = windowOver(f.date, w);
+              return (
+                <button key={w} type="button" role="radio" aria-checked={f.window === w} disabled={over} title={over ? 'Over for today' : undefined} onClick={() => set('window', w)}
+                  className={cn('rounded-lg border px-3 py-2 text-sm', f.window === w ? (over ? 'border-red-300 bg-red-50 text-red-700 font-semibold' : 'bg-teal-600 border-teal-600 text-white font-semibold') : over ? 'border-slate-200 text-slate-300 line-through' : 'border-slate-300 text-slate-700')}>{l}</button>
+              );
+            })}
           </div>
         </section>
 
