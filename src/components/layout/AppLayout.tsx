@@ -22,12 +22,15 @@ import { SoundPrompt } from '@/components/SoundPrompt';
 import { armRinger, ringUntilSeen } from '@/lib/ringer';
 import { onRealtime } from '@/lib/socket';
 import { WardOrderAlert } from '@/components/ipd/WardOrderAlert';
+import { useCompactChrome } from '@/store/useCompactChrome';
 
 export function AppLayout() {
   const { sidebarCollapsed, mobileSidebarOpen, closeMobileSidebar, quickRegisterOpen, quickRxModalOpen } = useAppStore();
   const { user, isDemo, sessionExpired } = useAuthStore();
   const recoverable = useAppStore(s => s.recoverable);
   const outboxCount = useAppStore(s => s.outbox.length);
+  // Phones, writing a consult note and scrolling down: the top bar and alerts bar step aside (see ConsultPage).
+  const compactChrome = useCompactChrome(s => s.compact);
   const recoverUnsynced = useAppStore(s => s.recoverUnsynced);
   const dismissRecoverable = useAppStore(s => s.dismissRecoverable);
   const syncClinicsFromApi = usePadStore(s => s.syncClinicsFromApi);
@@ -104,11 +107,11 @@ export function AppLayout() {
           sidebarCollapsed && 'lg:ml-16'
         )}
       >
-        <Topbar />
+        <div className={cn(compactChrome && 'hidden')}><Topbar /></div>
         {!isDemo && user && user.role !== 'superadmin' && (
           <>
             <TempPasswordNotice />
-            <div className="px-4 pt-3 lg:px-6"><PushPrompt audience={user.role === 'doctor' || user.role === 'clinic_admin' ? 'doctor' : 'staff'} /></div>
+            <div className={cn('px-4 pt-3 lg:px-6', compactChrome && 'hidden')}><PushPrompt audience={user.role === 'doctor' || user.role === 'clinic_admin' ? 'doctor' : 'staff'} /></div>
             {['doctor', 'clinic_admin', 'receptionist', 'clinic_manager'].includes(user.role) && <div className="px-4 pt-3 lg:px-6"><SoundPrompt /></div>}
           </>
         )}

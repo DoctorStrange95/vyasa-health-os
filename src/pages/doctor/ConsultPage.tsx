@@ -48,6 +48,7 @@ import { api, isApiEnabled, trackEvent } from '@/lib/api';
 import { connectSocket, joinPatientRoom, leavePatientRoom } from '@/lib/socket';
 import type { VaccineEntry, ProcedureEntry, AttachmentEntry, VisitRecord, LabOrder, Vitals, Medication } from '@/types';
 import { glanceShared, useReferralCare } from '@/lib/referralCare';
+import { useCompactChrome } from '@/store/useCompactChrome';
 import { tempMrn, showMrn } from '@/lib/mrn';
 import { AskSpecialist } from '@/components/ipd/IpdCarePanel';
 import { whatsAppWithLink } from '@/lib/patientLink';
@@ -499,6 +500,9 @@ export default function ConsultPage() {
   // shortcut). They stay visible even though they are still empty.
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const headerRef = useRef<HTMLDivElement>(null);
+  // While a tab's jump is under way the phone header keeps its size (see `compact` below), so the
+  // section still lands just below it.
+  const compactHoldUntil = useRef(0);
   // On a computer the patient panel (At a glance, past visits) stays in view while the note
   // scrolls. It used to stick at the very top, under the pinned header, so its top was hidden
   // and its bottom ran past the screen. It now sticks just below the header and is as tall as
@@ -523,9 +527,55 @@ export default function ConsultPage() {
     if (ro) { ro.observe(head); if (box) ro.observe(box); }
     return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', measure); if (ro) ro.disconnect(); };
   }, [patient?.id]);
+
+  // Phones: while the doctor scrolls down through the note, the pinned header slims to one row
+  // (patient's name + section tabs) and the app's top bar and alerts bar step aside, so about
+  // twice the room is left for writing. Scrolling up a little, or being near the top, brings it
+  // all back. Computers and tablets: unchanged.
+  const [compact, setCompact] = useState(false);
+  const setCompactChrome = useCompactChrome(s => s.setCompact);
+  useEffect(() => {
+    const head = headerRef.current;
+    if (!head) return;
+    let box: HTMLElement | null = head.parentElement;
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    const phone = window.matchMedia('(max-width: 639px)');
+    const pos = () => (box ? box.scrollTop : window.pageYOffset);
+    let last = pos();
+    let on = false;
+    let quietUntil = 0;
+    const apply = (v: boolean) => {
+      if (v === on) return;
+      on = v;
+      // Slimming moves the page: the scroll events that causes are not the doctor's, so ignore them briefly.
+      quietUntil = Date.now() + 400;
+      setCompact(v);
+      setCompactChrome(v);
+    };
+    const onScroll = () => {
+      const y = pos();
+      if (Date.now() < quietUntil || Date.now() < compactHoldUntil.current) { last = y; return; }
+      if (!phone.matches || y < 120) { apply(false); last = y; return; }
+      if (y - last > 12) { apply(true); last = y; }        // writing on, further down
+      else if (last - y > 24) { apply(false); last = y; }  // a deliberate move back up
+    };
+    const onPhoneChange = () => { if (!phone.matches) apply(false); };
+    const target: HTMLElement | Window = box ?? window;
+    target.addEventListener('scroll', onScroll, { passive: true });
+    if (phone.addEventListener) phone.addEventListener('change', onPhoneChange); else phone.addListener(onPhoneChange);
+    return () => {
+      target.removeEventListener('scroll', onScroll);
+      if (phone.removeEventListener) phone.removeEventListener('change', onPhoneChange); else phone.removeListener(onPhoneChange);
+      // Leaving the page (or another patient): everything back as it was.
+      setCompact(false);
+      setCompactChrome(false);
+    };
+  }, [patient?.id, setCompactChrome]);
   const scrollToId = (id: string) => {
     const el = document.getElementById(id);
-    if (el) scrollBelowHeader(el, headerRef.current);
+    if (!el) return;
+    compactHoldUntil.current = Date.now() + 1200;
+    scrollBelowHeader(el, headerRef.current);
   };
   const revealAndScroll = (sid: string, target?: string) => {
     setRevealed(r => (r.has(sid) ? r : new Set(r).add(sid)));
@@ -1303,7 +1353,7 @@ export default function ConsultPage() {
     <div className="flex flex-col h-full">
       {/* ─── Sticky header ─────────────────────────────────────────────────── */}
       <div ref={headerRef} className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
-        <div className="px-3 py-2.5 flex items-center gap-2">
+        <div className={cn('px-3 flex items-center gap-2', compact ? 'py-1' : 'py-2.5')}>
           <button onClick={() => navigate(-1)} className="btn-ghost p-1.5 rounded-lg flex-shrink-0">
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -1333,14 +1383,14 @@ export default function ConsultPage() {
               <button onClick={() => setEditingPatient(false)} className="text-slate-400 hover:text-slate-600"><X className="w-3.5 h-3.5" /></button>
             </div>
           ) : (
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 min-w-0 flex-1">
-              <div className="w-7 h-7 rounded-lg bg-navy-800 flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
+            <div className={cn('flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 min-w-0 flex-1', compact ? 'py-1' : 'py-1.5')}>
+              <div className={cn('w-7 h-7 rounded-lg bg-navy-800 flex items-center justify-center text-white text-xs font-bold flex-shrink-0', compact && 'hidden')}
                 style={{ background: '#0a1628' }}>
                 {patient.name.charAt(0)}
               </div>
               <div className="min-w-[5.5rem] flex-auto">
                 <div className="font-semibold text-slate-900 text-sm truncate leading-tight">{patient.name}</div>
-                <div className="text-[11px] text-slate-500 leading-tight truncate">{patientAge}y · {patient.gender} · {showMrn(patient.mrn)}{' · '}
+                <div className={cn('text-[11px] text-slate-500 leading-tight truncate', compact && 'hidden')}>{patientAge}y · {patient.gender} · {showMrn(patient.mrn)}{' · '}
                   {patient.phone
                     ? <a href={`tel:${patient.phone}`} className="text-teal-700 font-semibold">{patient.phone}</a>
                     : <button type="button" onClick={() => setProfileOpen('phone')} className="text-amber-700 font-semibold hover:underline">+ Add phone</button>}
@@ -1373,7 +1423,8 @@ export default function ConsultPage() {
             </span>
           )}
 
-          <div className="flex items-center gap-1.5 flex-shrink-0">
+          {/* Slim (phone, writing): Save and Print stay in the bottom bar, the calculator in the tabs row */}
+          <div className={cn('flex items-center gap-1.5 flex-shrink-0', compact && 'hidden')}>
             {isIPD && patient && (
               <button onClick={() => setAskingSpecialist(true)} title="Ask a specialist of the hospital for an opinion"
                 className="flex items-center gap-2 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs flex-shrink-0">
@@ -1402,7 +1453,7 @@ export default function ConsultPage() {
 
         {/* Mobile clinic selector (header chip hides it below sm) */}
         {!isIPD && clinics.length > 1 && (
-          <div className="sm:hidden px-3 pb-2 flex items-center gap-2">
+          <div className={cn('sm:hidden px-3 pb-2 flex items-center gap-2', compact && 'hidden')}>
             <span className="text-[11px] text-slate-400 font-medium flex-shrink-0">Clinic</span>
             <select value={activeClinic?.id ?? ''} onChange={e => setSelectedClinicId(e.target.value)}
               className="flex-1 min-w-0 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg px-2 py-1 outline-none">
@@ -1412,7 +1463,7 @@ export default function ConsultPage() {
         )}
 
         {/* Progress bar */}
-        <div className="px-4 pb-2 flex items-center gap-2">
+        <div className={cn('px-4 pb-2 flex items-center gap-2', compact && 'hidden')}>
           <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden">
             <div className="h-full rounded-full bg-teal-500 transition-all duration-500" style={{ width: `${completePct}%` }} />
           </div>
@@ -1486,24 +1537,6 @@ export default function ConsultPage() {
               Clinical Calculator
             </button>
 
-            {/* Phones: the specialty shortcuts live in this one row (the second row shows on wider screens) */}
-            <div className="flex sm:hidden items-center gap-1.5">
-              <div className="w-px h-5 bg-slate-200 mx-1 flex-shrink-0" />
-              {ALL_SPECIALTY_MODULES.map(key => {
-                const isOpen = openModules.has(key);
-                const color = SPECIALTY_COLORS[key];
-                return (
-                  <button key={key} type="button" onClick={() => openSpecialty(key)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap"
-                    style={isOpen ? { borderColor: color, background: `${color}15`, color } : { borderColor: '#e2e8f0', color: '#64748b' }}>
-                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: isOpen ? color : '#cbd5e1' }} />
-                    {MODULE_META[key].short}
-                    {isOpen && <span className="ml-0.5 text-[10px] opacity-60">✕</span>}
-                  </button>
-                );
-              })}
-            </div>
-
             {/* Scroll to Body Diagram chip */}
             <button
               type="button"
@@ -1516,8 +1549,9 @@ export default function ConsultPage() {
           </div>
         </div>
 
-        {/* ── Specialty modules row (2nd chip bar; on phones these sit in the row above) ── */}
-        <div className="hidden sm:block overflow-x-auto border-t border-slate-100 bg-white">
+        {/* ── Specialty modules row (2nd chip bar) — on phones too, and in the slim phone header:
+             it used to sit at the far end of the tabs row on phones, out of sight until swiped to ── */}
+        <div className="overflow-x-auto border-t border-slate-100 bg-white">
           <div className="flex items-center gap-1.5 px-3 py-2 min-w-max">
             <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mr-1 flex-shrink-0">Specialty</span>
             {ALL_SPECIALTY_MODULES.map(key => {
