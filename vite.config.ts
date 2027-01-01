@@ -19,15 +19,28 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    // Older phones (Android 5+, iPhone iOS 11+): the app's code is rewritten so their older
-    // browsers can run it. Newer phones keep loading the normal files; only very old browsers
-    // download the extra "-legacy" copy.
+    // Older phones: the app's code is rewritten so their older browsers can run it. Newer phones
+    // keep loading the normal files; only very old browsers download the extra "-legacy" copy.
+    // Reaches back to Chrome 49 / iPhone iOS 10 (2016): many old Android phones never update
+    // Chrome or open links in their built-in browser, and the first copy (Chrome 61+, Jan 2027)
+    // still showed them a white screen. Older than this the page's styling itself can't work.
     legacy({
-      targets: ['chrome >= 61', 'android >= 61', 'safari >= 11', 'ios >= 11', 'samsung >= 8', 'firefox >= 60', 'edge >= 79'],
+      targets: ['chrome >= 49', 'android >= 49', 'safari >= 10', 'ios >= 10', 'samsung >= 5', 'firefox >= 52', 'edge >= 15'],
       // Newer phones get no add-ons: the app uses no feature they lack (checked Jan 2027), so
       // they keep downloading exactly what they did before. Old phones get theirs in the legacy copy.
       modernPolyfills: false,
     }),
+    // The style file is one file shared by every phone. The plugin above would lower it to the
+    // same 2016 browsers, which drops the richer colours newer iPhones and Macs show. Keep it at
+    // the Chrome 61 / iOS 11 level it was checked at (Jan 2027): newer phones see no change, and
+    // old phones already get their styling fixes from vite.old-phones.ts. Must come after legacy().
+    {
+      name: 'vyasa-keep-css-target',
+      config(config) {
+        config.build ??= {}
+        config.build.cssTarget = ['chrome61', 'edge79', 'firefox60', 'ios11', 'safari11']
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',

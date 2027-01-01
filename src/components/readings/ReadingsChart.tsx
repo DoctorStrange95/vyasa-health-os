@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { watchWidth } from '../../lib/watchWidth';
 
 /**
  * One reading on the chart: its time, a value per series (same order as `series`),
@@ -36,9 +37,7 @@ export function ReadingsChart({ points, series, from, to, unit, guides = [], hei
   const [now] = useState(() => Date.now());
   useEffect(() => {
     const el = box.current; if (!el) return;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.max(260, Math.round(e.contentRect.width))));
-    ro.observe(el);
-    return () => ro.disconnect();
+    return watchWidth(el, w => setWidth(Math.max(260, Math.round(w))));
   }, []);
 
   const pts = [...points].sort((a, b) => a.t - b.t);

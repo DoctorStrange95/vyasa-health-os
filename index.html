@@ -36,14 +36,23 @@
   <body>
     <div id="root"></div>
     <script>
-      // White-screen guard. Runs before the app's own files: if the app hasn't started
-      // after 8 seconds (a phone's saved copy of Vyasa is broken, e.g. a file was saved
-      // wrongly during an update), throw that saved copy away and load the fresh version.
-      // At most once every 10 minutes, so a real outage can't cause a reload loop.
+      // White-screen guard. Runs before the app's own files, and is written for the oldest
+      // browsers (no arrow functions, no let/const) so it works even where the app can't.
+      // 1. If the app hasn't started after 8 seconds (a phone's saved copy of Vyasa is broken,
+      //    e.g. a file was saved wrongly during an update), throw that saved copy away and load
+      //    the fresh version. At most once every 10 minutes, so a real outage can't cause a
+      //    reload loop.
+      // 2. If it still hasn't started after 20 seconds, show a short message (the browser is
+      //    probably too old, or the internet very slow) instead of a white screen. It names the
+      //    browser, so a screenshot tells us what the phone runs. It goes away by itself if the
+      //    app starts after all.
       (function () {
-        setTimeout(function () {
+        function started() {
           var root = document.getElementById('root');
-          if (window.__vyasaStarted || (root && root.childElementCount)) return;
+          return !!(window.__vyasaStarted || (root && root.childElementCount));
+        }
+        setTimeout(function () {
+          if (started()) return;
           var key = 'vyasa-heal-at';
           try {
             if (Date.now() - Number(localStorage.getItem(key) || 0) < 600000) return;
@@ -58,6 +67,43 @@
           }
           Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
         }, 8000);
+
+        function browserName() {
+          var ua = navigator.userAgent || '', m;
+          var os = (m = ua.match(/Android [0-9.]+/)) ? m[0] : (m = ua.match(/OS ([0-9_]+) like Mac/)) ? 'iOS ' + m[1].replace(/_/g, '.') : '';
+          var b = (m = ua.match(/UCBrowser\/([0-9.]+)/)) ? 'UC Browser ' + m[1] :
+            (m = ua.match(/(?:OPR|Opera)\/([0-9]+)/)) ? 'Opera ' + m[1] :
+            (m = ua.match(/SamsungBrowser\/([0-9]+)/)) ? 'Samsung Internet ' + m[1] :
+            (m = ua.match(/(?:Chrome|CriOS)\/([0-9]+)/)) ? 'Chrome ' + m[1] :
+            (m = ua.match(/Firefox\/[0-9]+/)) ? m[0].replace('/', ' ') :
+            (m = ua.match(/Version\/([0-9.]+).*Safari/)) ? 'Safari ' + m[1] : '';
+          return [b, os].join(' · ').replace(/^ · | · $/g, '') || ua.slice(0, 120);
+        }
+        setTimeout(function () {
+          if (started() || document.getElementById('vyasa-help')) return;
+          var box = document.createElement('div');
+          box.id = 'vyasa-help';
+          box.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;overflow:auto;background:#f1f5f9;font-family:-apple-system,Roboto,Arial,sans-serif;color:#0f2040;padding:32px 20px;box-sizing:border-box');
+          box.innerHTML =
+            '<div style="max-width:420px;margin:0 auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.08)">' +
+              '<img src="/logo.svg" alt="" width="40" height="40" style="display:block;margin-bottom:12px">' +
+              '<p style="margin:0 0 8px;font-size:19px;font-weight:700">Vyasa couldn\u2019t open on this browser</p>' +
+              '<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#475569">This usually means the phone\u2019s browser is out of date (or the internet is very slow).</p>' +
+              '<p style="margin:0 0 6px;font-size:15px;line-height:1.5"><b>Android:</b> update <b>Google Chrome</b> from the Play Store, then open app.vyasaa.com in Chrome.</p>' +
+              '<p style="margin:0 0 18px;font-size:15px;line-height:1.5"><b>iPhone:</b> update iOS in Settings \u2192 General \u2192 Software Update.</p>' +
+              '<button type="button" id="vyasa-help-retry" style="display:block;width:100%;padding:13px;border:0;border-radius:12px;background:#0d9488;color:#fff;font-size:16px;font-weight:700">Try again</button>' +
+              '<a href="https://www.vyasaa.com" style="display:block;text-align:center;margin-top:14px;font-size:14px;color:#0f766e">Back to vyasaa.com</a>' +
+              '<p style="margin:18px 0 0;font-size:12px;color:#94a3b8">Your browser: <span id="vyasa-help-ua"></span></p>' +
+            '</div>';
+          document.body.appendChild(box);
+          document.getElementById('vyasa-help-ua').appendChild(document.createTextNode(browserName()));
+          document.getElementById('vyasa-help-retry').onclick = function () { location.reload(); };
+          var poll = setInterval(function () {
+            if (!started()) return;
+            clearInterval(poll);
+            if (box.parentNode) box.parentNode.removeChild(box);
+          }, 1000);
+        }, 20000);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

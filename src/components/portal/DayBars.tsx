@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { watchWidth } from '../../lib/watchWidth';
 
 /** Rounded 4px top on a bar anchored to the baseline. */
 function barPath(x: number, y: number, w: number, h: number) {
@@ -33,9 +34,7 @@ export function DayBars({ data, format = String, axisFormat, unit, unitOne, heig
   const [hover, setHover] = useState<number | null>(null);
   useEffect(() => {
     const el = box.current; if (!el) return;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.max(240, Math.round(e.contentRect.width))));
-    ro.observe(el);
-    return () => ro.disconnect();
+    return watchWidth(el, w => setWidth(Math.max(240, Math.round(w))));
   }, []);
 
   const left = 44, bottom = 22, top = 8;

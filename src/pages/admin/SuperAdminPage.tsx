@@ -1234,11 +1234,7 @@ export default function SuperAdminPage() {
     setDoctorsLoading(true);
     setDoctorsError(false);
     try {
-      // 20-second timeout so it never hangs forever on Render cold start
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 20000);
       const data = await api.get<DoctorOverview[]>('/admin/doctors/overview');
-      clearTimeout(timer);
       setDoctors(data);
     } catch {
       setDoctorsError(true);
