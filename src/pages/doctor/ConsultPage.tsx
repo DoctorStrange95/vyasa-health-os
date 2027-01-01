@@ -499,6 +499,30 @@ export default function ConsultPage() {
   // shortcut). They stay visible even though they are still empty.
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const headerRef = useRef<HTMLDivElement>(null);
+  // On a computer the patient panel (At a glance, past visits) stays in view while the note
+  // scrolls. It used to stick at the very top, under the pinned header, so its top was hidden
+  // and its bottom ran past the screen. It now sticks just below the header and is as tall as
+  // the room left, both measured (the header's height changes with screen width and wrapping).
+  const [glanceFit, setGlanceFit] = useState<{ top: number; maxH: number } | null>(null);
+  useEffect(() => {
+    const head = headerRef.current;
+    if (!head) return;
+    let box: HTMLElement | null = head.parentElement;
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    const measure = () => {
+      const view = box ? box.clientHeight : window.innerHeight;
+      const top = head.offsetHeight + 8;
+      const maxH = Math.max(240, view - top - 8);
+      setGlanceFit(f => (f && f.top === top && f.maxH === maxH ? f : { top, maxH }));
+    };
+    const frame = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    // The header grows or shrinks (rows wrapping, editing the patient's name), and the page area
+    // does when a bar above it comes or goes (e.g. "Turn on the ring"): follow both where the browser can tell us.
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro) { ro.observe(head); if (box) ro.observe(box); }
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', measure); if (ro) ro.disconnect(); };
+  }, [patient?.id]);
   const scrollToId = (id: string) => {
     const el = document.getElementById(id);
     if (el) scrollBelowHeader(el, headerRef.current);
@@ -1526,10 +1550,14 @@ export default function ConsultPage() {
       </div>
 
       {/* ─── Body ──────────────────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto px-0 py-3 sm:p-4 pb-32 sm:pb-20">
+      {/* The whole app page scrolls (this box just grows), so it must not be a scroll box of its own:
+          as one (overflow-y-auto) it kept the patient panel beside the note from staying in view.
+          overflow-x-clip still trims anything too wide, as before, without making it one. */}
+      <div className="flex-1 overflow-x-clip px-0 py-3 sm:p-4 pb-32 sm:pb-20">
        <div className="lg:flex lg:items-start lg:gap-4">
         {/* The patient's background, read first: beside today's note on a computer, folded above it on a phone */}
-        <aside className="mb-3 lg:mb-0 lg:w-72 lg:flex-shrink-0 lg:sticky lg:top-0 lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">
+        <aside className="mb-3 lg:mb-0 lg:w-72 lg:flex-shrink-0 lg:sticky lg:top-[var(--glance-top,0px)] lg:max-h-[var(--glance-max,calc(100vh-14rem))] lg:overflow-y-auto"
+          style={glanceFit ? { '--glance-top': `${glanceFit.top}px`, '--glance-max': `${glanceFit.maxH}px` } as React.CSSProperties : undefined}>
           <AtAGlance patient={patient} earlier={glanceEarlier} running={isIPD ? roundRx : running} elsewhere={notedBefore} vitals={vitals[patient.id] ?? []}
             labs={labOrders[patient.id] ?? []} replies={repliesHere} allergyNote={draft.allergiesNote} shared={shared}
             onGo={w => {
