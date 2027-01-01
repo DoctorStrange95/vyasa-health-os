@@ -238,6 +238,28 @@ function PreviousVisitsPanel({ visits, labs, openKey = 0, onRepeat }: {
 
 // Context that provides the current sectionOrder so Section/SortableItem can
 // look up their own CSS order index without prop drilling.
+/**
+ * Scrolls so `el` starts just below the consult page's pinned header (patient, tabs, specialty row).
+ * A plain scrollIntoView put the section at the very top of the page, under that header (about
+ * 200px of it hidden on a computer, 150px on a phone). The header's height is read at the moment
+ * of the tap, since it differs between phone and computer and when its rows wrap.
+ */
+function scrollBelowHeader(el: HTMLElement, header: HTMLElement | null) {
+  // The box that actually scrolls: the app's page area (or the window if none does).
+  let box: HTMLElement | null = el.parentElement;
+  while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+  // Where the header's bottom sits once it is pinned (at the top of that box).
+  const headerBottom = (box ? box.getBoundingClientRect().top : 0) + (header ? header.offsetHeight : 0);
+  const by = el.getBoundingClientRect().top - headerBottom - 8;
+  if (box) {
+    const top = box.scrollTop + by;
+    try { box.scrollTo({ top, behavior: 'smooth' }); } catch { box.scrollTop = top; }
+  } else {
+    const top = window.pageYOffset + by;
+    try { window.scrollTo({ top, behavior: 'smooth' }); } catch { window.scrollTo(0, top); }
+  }
+}
+
 const SectionOrderCtx = createContext<string[]>([]);
 // Quick mode shows only what most OPD visits need; the rest stays one tap away.
 const QUICK_SECTIONS = new Set(['s-cc', 's-dx', 's-rx', 's-advice']);
@@ -476,10 +498,16 @@ export default function ConsultPage() {
   // Sections opened on purpose while in Quick mode (e.g. via the Body Diagram
   // shortcut). They stay visible even though they are still empty.
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
-  const revealAndScroll = (sid: string) => {
+  const headerRef = useRef<HTMLDivElement>(null);
+  const scrollToId = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) scrollBelowHeader(el, headerRef.current);
+  };
+  const revealAndScroll = (sid: string, target?: string) => {
     setRevealed(r => (r.has(sid) ? r : new Set(r).add(sid)));
     // Wait a frame so a section that was hidden has rendered before scrolling.
-    setTimeout(() => document.getElementById(sid)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    // `target` is a spot inside the section (e.g. one specialty's block); the section itself if it isn't there.
+    setTimeout(() => scrollToId(target && document.getElementById(target) ? target : sid), 60);
   };
   const [printFromSave, setPrintFromSave] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
@@ -1139,6 +1167,14 @@ export default function ConsultPage() {
       return next;
     });
   }
+  // A specialty button in the header: opening it goes straight to that specialty's block in
+  // Examination (not the top of Examination, which starts with the body diagram). Closing it
+  // (the ✕) just closes it, without moving the page.
+  function openSpecialty(key: SpecialtyKey) {
+    const opening = !openModules.has(key);
+    toggleModule(key);
+    if (opening) revealAndScroll('s-exam', `s-mod-${key}`);
+  }
 
   const filled = {
     vitals: Object.values(draft.vitals).some(Boolean),
@@ -1242,7 +1278,7 @@ export default function ConsultPage() {
   return (
     <div className="flex flex-col h-full">
       {/* ─── Sticky header ─────────────────────────────────────────────────── */}
-      <div className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
+      <div ref={headerRef} className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
         <div className="px-3 py-2.5 flex items-center gap-2">
           <button onClick={() => navigate(-1)} className="btn-ghost p-1.5 rounded-lg flex-shrink-0">
             <ArrowLeft className="w-5 h-5" />
@@ -1400,9 +1436,7 @@ export default function ConsultPage() {
               <button
                 key={s.id}
                 type="button"
-                onClick={() => {
-                  document.getElementById(s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
+                onClick={() => scrollToId(s.id)}
                 className={cn(
                   'flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap',
                   s.dot
@@ -1435,7 +1469,7 @@ export default function ConsultPage() {
                 const isOpen = openModules.has(key);
                 const color = SPECIALTY_COLORS[key];
                 return (
-                  <button key={key} type="button" onClick={() => { toggleModule(key); revealAndScroll('s-exam'); }}
+                  <button key={key} type="button" onClick={() => openSpecialty(key)}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap"
                     style={isOpen ? { borderColor: color, background: `${color}15`, color } : { borderColor: '#e2e8f0', color: '#64748b' }}>
                     <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: isOpen ? color : '#cbd5e1' }} />
@@ -1467,10 +1501,7 @@ export default function ConsultPage() {
               const isOpen = openModules.has(key);
               const color = SPECIALTY_COLORS[key];
               return (
-                <button key={key} type="button" onClick={() => {
-                  toggleModule(key);
-                  revealAndScroll('s-exam');
-                }}
+                <button key={key} type="button" onClick={() => openSpecialty(key)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap"
                   style={isOpen
                     ? { borderColor: color, background: `${color}15`, color }
@@ -1503,7 +1534,7 @@ export default function ConsultPage() {
             labs={labOrders[patient.id] ?? []} replies={repliesHere} allergyNote={draft.allergiesNote} shared={shared}
             onGo={w => {
               if (w === 'files') setShowFiles(true);
-              else if (w === 'replies') document.getElementById('referral-replies')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              else if (w === 'replies') scrollToId('referral-replies');
               else revealAndScroll(w);
             }}>
             <PreviousVisitsPanel patientId={patient.id} visits={[...(visits[patient.id] ?? []), ...shared.visits]}
@@ -1809,7 +1840,7 @@ export default function ConsultPage() {
                   {ALL_SPECIALTY_MODULES.filter(key => openModules.has(key)).map(key => {
                     const color = SPECIALTY_COLORS[key];
                     return (
-                      <div key={key}>
+                      <div key={key} id={`s-mod-${key}`}>
                         <div className="flex items-center justify-between px-4 py-2.5"
                           style={{ borderLeft: `3px solid ${color}`, background: `${color}08` }}>
                           <span className="text-xs font-bold text-slate-700 tracking-wide">

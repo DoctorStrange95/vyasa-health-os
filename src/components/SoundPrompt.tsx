@@ -11,7 +11,22 @@ import { onSoundChange, soundChosen, soundOn, testRing } from '@/lib/ringer';
  */
 export function SoundPrompt({ className = '' }: { className?: string }) {
   const [on, setOn] = useState(() => soundOn() || soundChosen());
-  useEffect(() => onSoundChange(setOn), []);
+  useEffect(() => onSoundChange(nowOn => {
+    if (!nowOn) { setOn(false); return; }
+    // Sound turns on the moment a finger or mouse button goes down. Removing the bar right then
+    // moved everything below it up mid-tap, so that first tap missed the button it was on (or
+    // landed on the one below). Remove it once the tap has finished; after a key press (no
+    // click follows), shortly after.
+    let done = false;
+    const hide = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('click', hide, true);
+      setTimeout(() => setOn(true), 0); // after the click has reached its button
+    };
+    window.addEventListener('click', hide, true);
+    setTimeout(hide, 1500);
+  }), []);
   if (on) return null;
   return (
     <div className={`rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white px-3 py-2 sm:px-4 sm:py-3 flex flex-wrap items-center gap-2 sm:gap-3 ${className}`} role="region" aria-label="Sound for new bookings">
