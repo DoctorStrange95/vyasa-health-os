@@ -6,7 +6,7 @@ import { useClinicLocations } from '@/lib/useClinicLocations';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { editTimeLeft, formatTimeLeft } from '@/lib/visitEdit';
 import {
-  ChevronDown, ChevronUp, CheckCircle2, Printer, Send, Save, Plus, ArrowLeft, FileText, Loader2, Activity, Pill, FlaskConical, ClipboardList, MessageCircle, X, BedDouble, Share2, Syringe, Scissors, Upload, Camera, Calculator, Pencil, GripVertical, UserPlus,
+  ChevronDown, ChevronUp, CheckCircle2, Printer, Send, Save, Plus, ArrowLeft, FileText, Loader2, Activity, Pill, FlaskConical, ClipboardList, MessageCircle, X, BedDouble, Share2, Syringe, Scissors, Upload, Camera, Calculator, Pencil, GripVertical, UserPlus, History,
 } from 'lucide-react';
 import {
   DndContext, closestCenter, KeyboardSensor, PointerSensor,
@@ -664,11 +664,16 @@ export default function ConsultPage() {
       // The reason written at booking or registration is the complaint, not a diagnosis.
       const booked = complaintOf(todayApt?.reason).toLowerCase();
       const standingDx = patient.diagnosis ?? '';
+      // The patient record's diagnosis is written once (the first booking reason or the admission
+      // diagnosis) and never updated by later visits. A new OPD visit therefore starts with an empty
+      // diagnosis, and the Diagnosis box offers the last visit's one as a one-tap suggestion.
+      // Admitted patients keep it: their admission diagnosis (a ward round then carries on from the last round).
+      const admitted = patient.status === 'IPD' || patient.status === 'Critical';
 
       setDraft(d => ({
         ...d,
         allergiesNote: patient.allergies?.join(', ') ?? '',
-        diagnosis: booked && standingDx.trim().toLowerCase() === booked ? '' : standingDx,
+        diagnosis: !admitted ? d.diagnosis : booked && standingDx.trim().toLowerCase() === booked ? '' : standingDx,
         // Only auto-fill currentMeds if it's still empty (don't overwrite what doctor typed)
         // OPD lists running medicines in the prescription box; this field is for ones from elsewhere.
         currentMeds: d.currentMeds.trim() || !(patient.status === 'IPD' || patient.status === 'Critical') ? d.currentMeds : (prevActiveMeds || d.currentMeds),
@@ -1313,6 +1318,8 @@ export default function ConsultPage() {
   // "At a glance" also reads what was shared through referrals, each item marked with whose it is.
   const shared = glanceShared(care, referredHere, patientId ?? '');
   const glanceEarlier = [...earlierVisits, ...shared.visits].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  // The most recent earlier visit that has a diagnosis: offered under an empty Diagnosis box (OPD).
+  const lastDx = isIPD ? undefined : glanceEarlier.find(v => (v.diagnosis ?? '').trim());
   const inRx = new Set(draft.rxRows.map(r => drugKey(r.drug)).filter(Boolean));
   function bringIn(drugs: PickedDrug[]) {
     const have = new Set(inRx);
@@ -1981,6 +1988,23 @@ export default function ConsultPage() {
               <label className="text-xs font-medium text-slate-600 mb-1 block">Primary Diagnosis *</label>
               <input value={draft.diagnosis} onChange={e => set('diagnosis', e.target.value)}
                 className="input w-full" placeholder="e.g. Type 2 Diabetes Mellitus with Hypertension" />
+              {lastDx && !draft.diagnosis.trim() && (
+                <button type="button"
+                  onClick={() => setDraft(d => ({
+                    ...d,
+                    diagnosis: lastDx.diagnosis ?? '',
+                    icdCode: d.icdCode.trim() ? d.icdCode : (lastDx.icdCode ?? ''),
+                    secondaryDx: d.secondaryDx.trim() ? d.secondaryDx : (lastDx.secondaryDx ?? ''),
+                  }))}
+                  className="mt-1.5 w-full text-left flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-dashed border-teal-300 bg-teal-50/60 hover:bg-teal-50 text-xs text-slate-600">
+                  <History className="w-3.5 h-3.5 text-teal-600 flex-shrink-0" />
+                  <span className="min-w-0 truncate">
+                    Last visit{lastDx.date ? `, ${new Date(lastDx.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(new Date(lastDx.date).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })}` : ''}:{' '}
+                    <span className="font-semibold text-slate-800">{lastDx.diagnosis}</span>
+                  </span>
+                  <span className="ml-auto flex-shrink-0 font-semibold text-teal-700">Use</span>
+                </button>
+              )}
             </div>
             <div>
               <label className="text-xs font-medium text-slate-600 mb-1 block">ICD-10 Code</label>
