@@ -23,6 +23,19 @@ export function QuickRxModal() {
     phone: '', email: '', complaint: '',
   });
   const searchRef = useRef<HTMLInputElement>(null);
+  // Opening the new-patient form carries over what was typed in the search: a name fills Name,
+  // a phone number fills Phone (an MRN / Vyasa ID is not carried over). Never over what the form already has.
+  const openNewPatient = () => {
+    const typed = query.trim();
+    const digits = typed.replace(/[\s+-]/g, '');
+    setForm(f => {
+      if (/^\d{10,12}$/.test(digits)) return f.phone ? f : { ...f, phone: digits.slice(-10) };
+      if (/[a-z]/i.test(typed) && !/\d/.test(typed)) return f.name ? f : { ...f, name: typed };
+      return f;
+    });
+    setMode('new');
+    setTimeout(() => (document.getElementById('qrx-name') as HTMLInputElement)?.focus(), 50);
+  };
   const [backendResults, setBackendResults] = useState<Patient[]>([]);
   const [searching, setSearching] = useState(false);
 
@@ -130,7 +143,7 @@ export function QuickRxModal() {
               mode === 'search' ? 'text-teal-600 border-b-2 border-teal-500 bg-teal-50' : 'text-slate-500 hover:text-slate-700')}>
             <Search className="w-3.5 h-3.5" /> Existing Patient
           </button>
-          <button onClick={() => { setMode('new'); setTimeout(() => (document.getElementById('qrx-name') as HTMLInputElement)?.focus(), 50); }}
+          <button onClick={openNewPatient}
             className={cn('flex-1 py-2.5 text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors',
               mode === 'new' ? 'text-teal-600 border-b-2 border-teal-500 bg-teal-50' : 'text-slate-500 hover:text-slate-700')}>
             <UserPlus className="w-3.5 h-3.5" /> New Patient
@@ -165,7 +178,7 @@ export function QuickRxModal() {
               {results.length === 0 ? (
                 <div className="text-center py-6 text-slate-400 text-sm">
                   No patients found
-                  <button onClick={() => setMode('new')} className="block mx-auto mt-2 text-teal-600 font-semibold hover:underline text-sm">
+                  <button onClick={openNewPatient} className="block mx-auto mt-2 text-teal-600 font-semibold hover:underline text-sm">
                     Register new patient →
                   </button>
                 </div>

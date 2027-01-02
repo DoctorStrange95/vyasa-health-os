@@ -319,7 +319,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
     // prescription 'None' asserts the patient has no allergies.
     const allergies = esc(draft.allergiesNote || patient.allergies?.join(', ') || 'Not recorded');
     const currentMeds = esc(draft.currentMeds || 'Not recorded');
-    const consultTypeLabel = draft.consultationType === 'video' ? 'Teleconsultation · Video' : draft.consultationType === 'phone' ? 'Teleconsultation · Phone' : draft.consultationType === 'offline' ? 'In-Person Visit' : '';
+    // Only a phone / video consult is named on the paper (those come through Vyasa, so they can
+    // be shown to be so); an in-person visit carries no label.
+    const consultTypeLabel = draft.consultationType === 'video' ? 'Teleconsultation · Video' : draft.consultationType === 'phone' ? 'Teleconsultation · Phone' : '';
 
     const patientHtml = `
       <div style="padding:12px 20px 8px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
@@ -637,21 +639,127 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
         setTimeout(resolve, 2000);
       });
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
-      const canvas = await html2canvas(idoc.body, { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', width: 794, windowWidth: 794 });
-      const imgData = canvas.toDataURL('image/jpeg', 0.92);
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: [794, canvas.height / 2] });
-      pdf.addImage(imgData, 'JPEG', 0, 0, 794, canvas.height / 2);
       const fileName = `Prescription_${(patient.name || 'Patient').replace(/[^\w]+/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      const opts = { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', width: 794, windowWidth: 794 };
+
+      // The clinic footer is pinned to the bottom of the page. What fits on one A4 page is drawn
+      // as it always was. Longer: A4 pages, broken between lines (never through a line or a
+      // medicine row), each with the footer at its foot — as the printed paper — so nothing
+      // runs on under the footer (it used to hide the signature's degree line and the notes).
+      const PAGE = 1123;
+      const win = iframe.contentWindow!;
+      const kids = Array.from(idoc.body.children) as HTMLElement[];
+      const footer = kids.find(el => win.getComputedStyle(el).position === 'fixed');
+      const footH = footer ? Math.ceil(footer.getBoundingClientRect().height) : 0;
+      const contentEnd = Math.ceil(Math.max(0, ...kids.filter(el => el !== footer).map(el => el.getBoundingClientRect().bottom)));
+      if (!footer || contentEnd + footH + 12 <= PAGE) {
+        const canvas = await html2canvas(idoc.body, opts);
+        const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: [794, canvas.height / 2] });
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 794, canvas.height / 2);
+        return new File([pdf.output('blob')], fileName, { type: 'application/pdf' });
+      }
+
+      // Lay the page out in A4 pages first: anything that would reach into the footer's place is
+      // moved to the top of the next page — a whole line, medicine row or side-by-side row, never
+      // part of one — so each page break falls in blank paper.
+      const TOP_GAP = 24; // a little space above the text on pages after the first
+      const usable = PAGE - footH - 12;
+      const isFlow = (el: Element) => /^(flex|inline-flex|grid|inline-grid)$/.test(win.getComputedStyle(el).display);
+      const unitOf = (el: HTMLElement): HTMLElement => {
+        const row = el.closest('tr');
+        let unit: HTMLElement = row ?? el;
+        // Side by side (complaints | diagnosis, the name | date row…): the whole row moves.
+        for (let a = unit.parentElement; a && a !== idoc.body; a = a.parentElement) if (isFlow(a)) unit = a;
+        // A bold word or a link inside a line: the line moves.
+        while (unit.parentElement && unit.parentElement !== idoc.body && /^inline/.test(win.getComputedStyle(unit).display) && unit.tagName !== 'TR') unit = unit.parentElement;
+        return unit;
+      };
+      const units: HTMLElement[] = [];
+      idoc.body.querySelectorAll<HTMLElement>('*').forEach(el => {
+        if (footer.contains(el)) return;
+        const solid = /^(IMG|SVG|CANVAS|TR)$/i.test(el.tagName)
+          || Array.from(el.childNodes).some(n => n.nodeType === 3 && (n.textContent ?? '').trim());
+        if (!solid) return;
+        const u = unitOf(el);
+        if (!units.includes(u) && !units.some(o => o.contains(u))) units.push(u);
+      });
+      for (const u of units) {
+        const r = u.getBoundingClientRect();
+        if (r.height <= 0 || r.height > usable - TOP_GAP) continue; // taller than a page: it runs on
+        const page = Math.floor(r.top / PAGE);
+        const pageTop = page * PAGE + (page ? TOP_GAP : 0);
+        const push = r.bottom > page * PAGE + usable ? (page + 1) * PAGE + TOP_GAP - r.top
+          : r.top < pageTop ? pageTop - r.top : 0;
+        if (push <= 0) continue;
+        if (u.tagName === 'TR') {
+          const gap = idoc.createElement('tr');
+          gap.innerHTML = `<td colspan="50" style="height:${push}px;padding:0;border:0;"></td>`;
+          u.parentElement!.insertBefore(gap, u);
+        } else {
+          const gap = idoc.createElement('div');
+          gap.style.height = `${push}px`;
+          u.parentElement!.insertBefore(gap, u);
+        }
+      }
+      const end = Math.ceil(Math.max(0, ...kids.filter(el => el !== footer).map(el => el.getBoundingClientRect().bottom)));
+      const pageCount = Math.max(1, Math.ceil(end / PAGE));
+      const fullH = pageCount * PAGE;
+
+      // The footer, drawn exactly as on a one-page prescription (the rest hidden).
+      kids.forEach(el => { if (el !== footer) el.style.visibility = 'hidden'; });
+      const footShot = await html2canvas(idoc.body, { ...opts, windowHeight: PAGE, height: PAGE });
+      kids.forEach(el => { if (el !== footer) el.style.visibility = ''; });
+      // The body without the footer, the full height of all the pages.
+      footer.style.display = 'none';
+      idoc.body.style.minHeight = `${fullH}px`;
+      iframe.style.height = `${fullH}px`;
+      const body = await html2canvas(idoc.body, { ...opts, windowHeight: fullH, height: fullH });
+
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: [794, PAGE] });
+      const sheet = document.createElement('canvas');
+      sheet.width = 794 * 2; sheet.height = PAGE * 2;
+      const ctx = sheet.getContext('2d')!;
+      const footTop = (PAGE - footH) * 2;
+      for (let i = 0; i < pageCount; i++) {
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, sheet.width, sheet.height);
+        ctx.drawImage(body, 0, i * PAGE * 2, body.width, PAGE * 2, 0, 0, body.width, PAGE * 2);
+        ctx.fillRect(0, footTop - 6, sheet.width, sheet.height - footTop + 6);
+        ctx.drawImage(footShot, 0, footTop, footShot.width, footH * 2, 0, footTop, footShot.width, footH * 2);
+        if (i) pdf.addPage([794, PAGE], 'portrait');
+        pdf.addImage(sheet.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 794, PAGE);
+      }
       return new File([pdf.output('blob')], fileName, { type: 'application/pdf' });
     } finally {
       iframe.remove();
     }
   }
 
+  // A phone or tablet that can hand a PDF file to another app (WhatsApp, email…).
+  const canShareFile = () => {
+    try {
+      return typeof navigator !== 'undefined' && !!navigator.canShare && window.matchMedia('(pointer: coarse)').matches
+        && navigator.canShare({ files: [new File(['%PDF'], 'check.pdf', { type: 'application/pdf' })] });
+    } catch { return false; }
+  };
+  const [preparing, setPreparing] = useState<'share' | 'whatsapp' | null>(null);
+
+  // WhatsApp: on a phone the PDF file itself goes, as with Share (WhatsApp links can't carry a
+  // file). On a computer, or if the phone can't hand over files, WhatsApp opens at the
+  // patient's chat with the written prescription and a link to the PDF.
+  function doWhatsApp() {
+    const choice: ShareChoice = { hiddenRx: [...hiddenRx], diagnosis: ps.diagnosis, rx: ps.rx, advice: ps.advice, followup: ps.followup };
+    const viaLink = () => { onWhatsApp?.(makePdfFile, choice); onClose(); };
+    if (!canShareFile()) { viaLink(); return; }
+    void doSharePdf('whatsapp', viaLink);
+  }
+
   // Share the PDF file itself through the phone's share sheet (WhatsApp, email…), with the
-  // "join Vyasa" line as the caption. Desktop: download. Anything fails: the print dialog.
-  async function doSharePdf() {
-    trackEvent('rx_shared_pdf', { rx_count: draft.rxRows.filter(r => r.drug.trim()).length });
+  // "join Vyasa" line as the caption. Desktop: download. Anything fails: the print dialog
+  // (from the WhatsApp button: the WhatsApp message with the PDF link instead).
+  async function doSharePdf(via: 'share' | 'whatsapp' = 'share', onFail?: () => void) {
+    if (preparing) return; // already getting one ready — a second tap would open a second sheet
+    trackEvent('rx_shared_pdf', { rx_count: draft.rxRows.filter(r => r.drug.trim()).length, ...(via === 'whatsapp' ? { via } : {}) });
+    setPreparing(via);
     try {
       // The patient's own sign-in link goes with the PDF: everything about them opens in Vyasa,
       // and they can set up their profile — made while the PDF is drawn, so no extra wait.
@@ -670,6 +778,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
       try { await navigator.clipboard.writeText(text); } catch { /* not allowed here */ }
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title, text });
+        if (via === 'whatsapp') onClose();
+      } else if (onFail) {
+        onFail();
       } else {
         const url = URL.createObjectURL(file);
         const a = document.createElement('a');
@@ -678,8 +789,10 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return; // they closed the share sheet
-      console.warn('[vyasa] PDF share failed, falling back to print:', err);
-      doPrint();
+      console.warn('[vyasa] PDF share failed, falling back:', err);
+      if (onFail) onFail(); else doPrint();
+    } finally {
+      setPreparing(null);
     }
   }
 
@@ -752,9 +865,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
           {ps.ageSex && <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
             {[patientAge ? `${patientAge} Yrs` : '', patient.gender === 'M' ? 'Male' : patient.gender === 'F' ? 'Female' : patient.gender || ''].filter(Boolean).join(', ')}
           </div>}
-          {draft.consultationType && (
+          {(draft.consultationType === 'video' || draft.consultationType === 'phone') && (
             <div style={{ fontSize: 11, color: '#0d9488', marginTop: 3, fontWeight: 600 }}>
-              ◉ {draft.consultationType === 'video' ? 'Teleconsultation · Video' : draft.consultationType === 'phone' ? 'Teleconsultation · Phone' : 'In-Person Visit'}
+              ◉ {draft.consultationType === 'video' ? 'Teleconsultation · Video' : 'Teleconsultation · Phone'}
             </div>
           )}
           <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>
@@ -1092,15 +1205,15 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
             <button onClick={doPrint} disabled={loadingIssuer} className="btn-primary btn-sm flex-1 justify-center whitespace-nowrap">
               <Printer className="w-3.5 h-3.5" /> {loadingIssuer ? 'Loading…' : 'Print'}
             </button>
-            <button onClick={doSharePdf} disabled={loadingIssuer} className="btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-indigo-700 border-indigo-300 hover:bg-indigo-50">
-              <Share2 className="w-3.5 h-3.5" /> Share PDF
+            <button onClick={() => void doSharePdf()} disabled={loadingIssuer || !!preparing} className="btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-indigo-700 border-indigo-300 hover:bg-indigo-50">
+              <Share2 className="w-3.5 h-3.5" /> {preparing === 'share' ? 'Preparing…' : 'Share PDF'}
             </button>
             {onWhatsApp && (
-              <button onClick={() => { onWhatsApp(makePdfFile, { hiddenRx: [...hiddenRx], diagnosis: ps.diagnosis, rx: ps.rx, advice: ps.advice, followup: ps.followup }); onClose(); }} title={patient.phone ? `Opens WhatsApp for ${patient.phone} with the prescription PDF, their login link and the join-Vyasa link` : 'Opens WhatsApp with the prescription PDF, their login link and the join-Vyasa link'}
+              <button onClick={doWhatsApp} disabled={!!preparing} title={patient.phone ? `Opens WhatsApp for ${patient.phone} with the prescription PDF, their login link and the join-Vyasa link` : 'Opens WhatsApp with the prescription PDF, their login link and the join-Vyasa link'}
                 className={highlightWhatsApp
                   ? 'btn-primary btn-sm flex-1 justify-center whitespace-nowrap !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-700 ring-2 ring-emerald-300 animate-pulse'
                   : 'btn-secondary btn-sm flex-1 justify-center whitespace-nowrap text-emerald-700 border-emerald-300 hover:bg-emerald-50'}>
-                <Send className="w-3.5 h-3.5" /> WhatsApp
+                <Send className="w-3.5 h-3.5" /> {preparing === 'whatsapp' ? 'Preparing…' : 'WhatsApp'}
               </button>
             )}
           </div>
