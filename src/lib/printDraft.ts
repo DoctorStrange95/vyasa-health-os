@@ -51,6 +51,7 @@ export function visitToPrintDraft(visit: SavedVisit | null | undefined) {
     allergiesNote: v.allergiesNote,
     currentMeds: v.currentMeds,
     differentials: v.differentials,
+    privateNote: v.privateNote,
     consultationType: v.consultationType,
   };
 }

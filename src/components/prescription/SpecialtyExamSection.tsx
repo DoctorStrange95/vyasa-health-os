@@ -420,7 +420,7 @@ function PsychiatryFields({ data, onChange }: { data: Data; onChange: (k: string
       <div className="flex items-start gap-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200">
         <span className="text-amber-600 mt-0.5">🔒</span>
         <p className="text-xs text-amber-700 font-medium leading-relaxed">
-          Clinical notes only — <strong>never printed in the Rx or sent via WhatsApp</strong>.
+          Clinical notes — <strong>printed only if you tick "Psychiatry notes"</strong> in What to include on the prescription.
         </p>
       </div>
       <div><Lbl>Mental Status Examination (MSE)</Lbl><Txt field="psych_mse" data={data} onChange={onChange} rows={3} placeholder="Appearance, behaviour, speech, mood/affect, thought, perception, cognition, insight, judgement…" /></div>

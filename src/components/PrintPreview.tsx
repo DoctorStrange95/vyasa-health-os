@@ -52,6 +52,10 @@ interface PrintSections {
   substitution: boolean;
   /** The note lines at the bottom (from the pad settings). */
   notes: boolean;
+  /** The psychiatry exam — off unless the doctor ticks it. */
+  psychNotes: boolean;
+  /** The consult page's private note — off unless the doctor ticks it. */
+  privateNote: boolean;
 }
 
 /** What the doctor chose to leave out — the WhatsApp message follows the same choice as the PDF. */
@@ -62,6 +66,8 @@ const ALL_ON: PrintSections = {
   complaint: true, hopi: true, pastHistory: true, vitalsRow: true, specialtyExam: true, examSection: true, diagnosis: true, rx: true,
   investigation: true, advice: true, followup: true, vaccines: true, procedures: true, referral: true, ageSex: true, ongoing: true,
   allergies: true, substitution: true, notes: true,
+  // Kept for the doctor unless chosen: a patient's copy and older saved choices leave them off.
+  psychNotes: false, privateNote: false,
 };
 function usualSections(): PrintSections {
   try {
@@ -75,6 +81,8 @@ function usualSections(): PrintSections {
 }
 
 interface ConsultDraft {
+  /** The doctor's own note — printed only when ticked in What to include. */
+  privateNote?: string;
   chiefComplaint: string;
   hopi: string;
   diagnosis: string;
@@ -356,9 +364,14 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
   const generalText = onExam('general') ? examAll.general : '';
   const systemicText = onExam('systemic') ? examAll.systemic : '';
   const bodyLines = onExam('body') ? examAll.body : [];
-  const specModules = specialtyModulesWritten(draft.specialtyExam);
-  const specPrint = ps.specialtyExam
-    ? specialtyPrintRows(draft.specialtyExam, new Set(specModules.map(([m]) => m).filter(m => !shown(`spec:${m}`)))) : [];
+  // Psychiatry has its own tick (off unless chosen), so it is not among the specialty sub-ticks.
+  const specModules = specialtyModulesWritten(draft.specialtyExam).filter(([m]) => m !== 'psychiatry');
+  const specPrint = ps.specialtyExam || ps.psychNotes
+    ? specialtyPrintRows(draft.specialtyExam, new Set([
+      ...(ps.specialtyExam ? specModules.map(([m]) => m).filter(m => !shown(`spec:${m}`)) : specModules.map(([m]) => m).concat('other')),
+      ...(ps.psychNotes ? [] : ['psychiatry']),
+    ])) : [];
+  const privateNote = ps.privateNote ? draft.privateNote?.trim() ?? '' : '';
   const printedNotes = ps.notes ? noteLines : [];
   const allRx = (draftIn.rxRows ?? []).filter(r => r.drug?.trim());
   const [sectionsOpen, setSectionsOpen] = useState(false);
@@ -406,6 +419,8 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
     { key: 'allergies', label: 'Drug Allergies' },
     { key: 'substitution', label: 'Substitution Instruction' },
     { key: 'notes', label: 'Note lines' },
+    { key: 'psychNotes', label: 'Psychiatry notes' },
+    { key: 'privateNote', label: 'Private note' },
   ];
 
   // Build a fully self-contained HTML doc with INLINE styles so it prints
@@ -586,6 +601,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
     }
     if (ps.referral && draft.referredTo) {
       extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">Referral</div><div style="font-size:12px;color:#374151;">Referred to: <strong>${esc(draft.referredTo)}</strong></div></div>`;
+    }
+    if (privateNote) {
+      extraBody += `<div style="padding:8px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">Doctor's Note</div><div style="font-size:12px;color:#374151;white-space:pre-line;">${esc(privateNote)}</div></div>`;
     }
     if (extraBody) extraBody += `<div style="border-top:1px solid #e2e8f0;margin:12px 20px 0;"></div>`;
 
@@ -1147,6 +1165,12 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
           <div style={{ fontSize: 12, color: '#374151' }}>Referred to: <strong>{draft.referredTo}</strong></div>
         </div>
       )}
+      {privateNote && (
+        <div style={{ padding: '8px 20px 0' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Doctor's Note</div>
+          <div style={{ fontSize: 12, color: '#374151', whiteSpace: 'pre-line' }}>{privateNote}</div>
+        </div>
+      )}
 
       <hr style={{ margin: '14px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
 
@@ -1410,7 +1434,7 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
                     </div>
                     )];
                   })}
-                  <div className="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100 flex items-center gap-1">The private note is never included.</div>
+                  <div className="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100 flex items-center gap-1">Psychiatry notes and the private note print only when ticked.</div>
                   <button type="button" onClick={() => { localStorage.setItem(USUAL_KEY, JSON.stringify({ ...ps, v: 2 })); setSavedUsual(true); setTimeout(() => setSavedUsual(false), 1800); }}
                     className="w-full text-left px-3 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50 border-t border-slate-100">
                     {savedUsual ? '✓ Kept as your usual' : 'Keep these sections as my usual'}

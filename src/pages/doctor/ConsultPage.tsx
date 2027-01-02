@@ -2535,7 +2535,7 @@ export default function ConsultPage() {
             )}
             <div className="sm:col-span-2">
               <label className="text-xs font-medium text-slate-600 mb-1 block">
-                Private Note <span className="text-slate-400 font-normal">(not printed)</span>
+                Private Note <span className="text-slate-400 font-normal">(printed only if ticked in What to include)</span>
               </label>
               <textarea value={draft.privateNote} onChange={e => set('privateNote', e.target.value)}
                 rows={2} className="input resize-none w-full text-sm bg-amber-50 border-amber-200"

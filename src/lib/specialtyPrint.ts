@@ -3,8 +3,8 @@
  * the printed prescription and its PDF: each box under the name the doctor sees on the consult
  * page — never the stored key ("iop_re") — in the order of the screen, with dates written out.
  *
- * Psychiatry stays off the paper: its section tells the doctor the notes are "never printed in the
- * Rx or sent via WhatsApp".
+ * Psychiatry notes print only when the doctor ticks "Psychiatry notes" in What to include (off
+ * unless chosen): the prescription view leaves the 'psychiatry' exam out otherwise.
  */
 
 const LABELS: Record<string, string> = {
@@ -42,12 +42,13 @@ const LABELS: Record<string, string> = {
   dent_tooth_fdi: 'Tooth No. (FDI)', dent_diagnosis: 'Dental Diagnosis', dent_procedure: 'Procedure Done',
   dent_material: 'Material Used', dent_local_anaesthetic: 'Local Anaesthetic', dent_xray_type: 'Radiograph Type',
   dent_ohi_score: 'OHI Score', dent_xray_findings: 'Radiographic Findings', dent_post_op: 'Post-op Instructions',
+  // Psychiatry (printed only when the doctor chooses)
+  psych_mse: 'Mental Status Examination (MSE)', psych_scale_name: 'Assessment Scale', psych_scale_score: 'Score',
+  psych_dsm5_dx: 'DSM-5 Diagnosis', psych_suicidal_ideation: 'Suicidal Ideation', psych_risk_level: 'Risk Level',
+  psych_safety_plan: 'Safety Plan', psych_therapy_goal: 'Psychotherapy / Next Session Goal',
 };
 const ORDER = Object.keys(LABELS);
 const DATES = new Set(['obg_lmp', 'obg_edd']);
-
-/** Never on the paper (see above). */
-export const isPrivateSpecialtyKey = (key: string) => key.startsWith('psych_');
 
 /** A key from an older version, not in the list: "orth_rom" → "Orth rom". */
 const plain = (key: string) => { const s = key.replace(/_/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
@@ -67,11 +68,12 @@ const MODULES: [string, string, string[]][] = [
   ['paediatrics', 'Paediatrics', ['paed_']],
   ['surgery', 'Surgery', ['surg_']],
   ['dentistry', 'Dental', ['dent_']],
+  ['psychiatry', 'Psych', ['psych_']],
 ];
 export const specialtyModuleOf = (key: string) => MODULES.find(([, , pre]) => pre.some(p => key.startsWith(p)))?.[0] ?? 'other';
 
 const written = (data?: Record<string, string>) => Object.entries(data ?? {})
-  .filter(([k, v]) => !isPrivateSpecialtyKey(k) && typeof v === 'string' && v.trim());
+  .filter(([, v]) => typeof v === 'string' && v.trim());
 
 /** The exams with something written in them, in screen order, as [module, name]. */
 export function specialtyModulesWritten(data?: Record<string, string>): [string, string][] {
@@ -80,8 +82,8 @@ export function specialtyModulesWritten(data?: Record<string, string>): [string,
   return have.has('other') ? [...list, ['other', 'Other findings']] : list;
 }
 
-/** The specialty findings to print, as [name, value] in screen order — private ones left out,
- *  and any exam the doctor left off this copy. */
+/** The specialty findings to print, as [name, value] in screen order — leaving out any exam the
+ *  doctor left off this copy. */
 export function specialtyPrintRows(data?: Record<string, string>, leaveOut?: Set<string>): [string, string][] {
   if (!data) return [];
   const rank = (k: string) => { const i = ORDER.indexOf(k); return i < 0 ? ORDER.length : i; };
