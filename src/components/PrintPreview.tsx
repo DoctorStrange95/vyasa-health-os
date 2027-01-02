@@ -1,7 +1,8 @@
 import { useRef, useState, useEffect } from 'react';
 import { joinVyasaLine } from '@/lib/patientLink';
 import { useAuthStore } from '@/store/useAuthStore';
-import { usePadStore, orgAddress, padHeadings, padNoteLines, DEFAULT_PAD, type OrgInfo } from '@/store/usePadStore';
+import { usePadStore, orgAddress, padHeadings, padNoteLines, DEFAULT_PAD, DEFAULT_NOTE_LINES, type OrgInfo } from '@/store/usePadStore';
+import { specialtyPrintRows, specialtyModulesWritten } from '@/lib/specialtyPrint';
 import { api, trackEvent } from '@/lib/api';
 import { Printer, Send, X, ChevronDown, Settings2, Share2, Handshake } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -39,10 +40,18 @@ interface PrintSections {
   procedures: boolean;
   referral: boolean;
   examSection: boolean;
+  /** Known conditions and past medical / surgical / family / social history. */
+  pastHistory: boolean;
   /** Patient's age and sex under the name. */
   ageSex: boolean;
   /** The "Ongoing Medication" line. */
   ongoing: boolean;
+  /** The "Drug Allergies" line. */
+  allergies: boolean;
+  /** "Substitution Instruction" under the medicines. */
+  substitution: boolean;
+  /** The note lines at the bottom (from the pad settings). */
+  notes: boolean;
 }
 
 /** What the doctor chose to leave out — the WhatsApp message follows the same choice as the PDF. */
@@ -50,11 +59,19 @@ export interface ShareChoice { hiddenRx: string[]; diagnosis: boolean; rx: boole
 
 const USUAL_KEY = 'vyasa-print-sections';
 const ALL_ON: PrintSections = {
-  complaint: true, hopi: false, vitalsRow: true, specialtyExam: true, examSection: true, diagnosis: true, rx: true,
+  complaint: true, hopi: true, pastHistory: true, vitalsRow: true, specialtyExam: true, examSection: true, diagnosis: true, rx: true,
   investigation: true, advice: true, followup: true, vaccines: true, procedures: true, referral: true, ageSex: true, ongoing: true,
+  allergies: true, substitution: true, notes: true,
 };
 function usualSections(): PrintSections {
-  try { return { ...ALL_ON, ...(JSON.parse(localStorage.getItem(USUAL_KEY) ?? '{}') as Partial<PrintSections>) }; } catch { return ALL_ON; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(USUAL_KEY) ?? '{}') as Partial<PrintSections> & { v?: number };
+    // Saved before version 2, "History (HOPI)" came along switched off (it was off for everyone
+    // then), not by the doctor's choice: what is written now prints.
+    if (saved.v !== 2) delete saved.hopi;
+    delete saved.v;
+    return { ...ALL_ON, ...saved };
+  } catch { return ALL_ON; }
 }
 
 interface ConsultDraft {
@@ -84,6 +101,8 @@ interface ConsultDraft {
   socialHistory?: string;
   allergiesNote?: string;
   currentMeds?: string;
+  /** Ward round differentials (DDs). */
+  differentials?: string;
   consultationType?: 'offline' | 'video' | 'phone';
 }
 
@@ -163,6 +182,86 @@ export function formatReferral(r?: { specialty?: string; doctorName?: string; re
   return `${who || 'Specialist'}${urgency}${reason}`;
 }
 
+/**
+ * A prescription longer than one A4 page (794 × 1123 px), laid out in A4 pages for the printer
+ * and the PDF alike. The clinic footer is fixed to the foot of every page, so anything that would
+ * reach into its place moves to the top of the next page — a whole line, medicine row or
+ * side-by-side row, never part of one — and the footer only ever covers blank paper. Each page is
+ * numbered, and pages after the first name the patient, so a loose page still says whose it is.
+ * One page or less: nothing is touched, and null comes back.
+ */
+function layOutA4Pages(idoc: Document, win: Window, who: string): { footer: HTMLElement; footH: number; pageCount: number } | null {
+  const PAGE = 1123;
+  const kids = Array.from(idoc.body.children) as HTMLElement[];
+  const footer = kids.find(el => win.getComputedStyle(el).position === 'fixed');
+  if (!footer) return null;
+  const footH = Math.ceil(footer.getBoundingClientRect().height);
+  const contentEnd = () => Math.ceil(Math.max(0, ...kids.filter(el => el !== footer).map(el => el.getBoundingClientRect().bottom)));
+  if (contentEnd() + footH + 12 <= PAGE) return null;
+
+  // A printer repeats a table's heading row at the top of every page, right over the patient
+  // line there; the pages are laid out here, so the heading stays once, as in the PDF.
+  idoc.querySelectorAll<HTMLElement>('thead').forEach(t => { t.style.display = 'table-row-group'; });
+  const TOP_GAP = 46;               // room for the patient line on pages after the first
+  const usable = PAGE - footH - 32; // room for the page number above the footer
+  const isFlow = (el: Element) => /^(flex|inline-flex|grid|inline-grid)$/.test(win.getComputedStyle(el).display);
+  const unitOf = (el: HTMLElement): HTMLElement => {
+    let unit: HTMLElement = el.closest('tr') ?? el;
+    // Side by side (complaints | diagnosis, the name | date row…): the whole row moves.
+    for (let a = unit.parentElement; a && a !== idoc.body; a = a.parentElement) if (isFlow(a)) unit = a;
+    // A bold word inside a line: the line moves — but a heading set above other blocks (a
+    // <span> title over its rows) is a line of its own, not its whole block.
+    const inline = (e: Element) => /^inline/.test(win.getComputedStyle(e).display);
+    while (unit.tagName !== 'TR' && unit.parentElement && unit.parentElement !== idoc.body && inline(unit)
+      && !Array.from(unit.parentElement.children).some(c => !inline(c))) unit = unit.parentElement;
+    return unit;
+  };
+  const units: HTMLElement[] = [];
+  idoc.body.querySelectorAll<HTMLElement>('*').forEach(el => {
+    if (footer.contains(el)) return;
+    const solid = /^(IMG|SVG|CANVAS|TR)$/i.test(el.tagName)
+      || Array.from(el.childNodes).some(n => n.nodeType === 3 && (n.textContent ?? '').trim());
+    if (!solid) return;
+    const u = unitOf(el);
+    if (!units.includes(u)) units.push(u);
+  });
+  // A block before the lines inside it: moved whole when it fits on a page; if it is taller than
+  // a page it runs on, and its own lines are then each kept whole.
+  units.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  for (const u of units) {
+    const r = u.getBoundingClientRect();
+    if (r.height <= 0 || r.height > usable - TOP_GAP) continue; // taller than a page: it runs on
+    const page = Math.floor(r.top / PAGE);
+    const pageTop = page * PAGE + (page ? TOP_GAP : 0);
+    const push = r.bottom > page * PAGE + usable ? (page + 1) * PAGE + TOP_GAP - r.top
+      : r.top < pageTop ? pageTop - r.top : 0;
+    if (push <= 0) continue;
+    if (u.tagName === 'TR') {
+      const gap = idoc.createElement('tr');
+      gap.innerHTML = `<td colspan="50" style="height:${push}px;padding:0;border:0;"></td>`;
+      u.parentElement!.insertBefore(gap, u);
+    } else {
+      const gap = idoc.createElement('div');
+      gap.style.height = `${push}px`;
+      u.parentElement!.insertBefore(gap, u);
+    }
+  }
+  const pageCount = Math.max(1, Math.ceil(contentEnd() / PAGE));
+  for (let i = 0; i < pageCount; i++) {
+    const num = idoc.createElement('div');
+    num.textContent = `Page ${i + 1} of ${pageCount}`;
+    num.style.cssText = `position:absolute;right:20px;top:${i * PAGE + PAGE - footH - 26}px;font-size:11px;color:#64748b;`;
+    idoc.body.appendChild(num);
+    if (i && who) {
+      const head = idoc.createElement('div');
+      head.textContent = who;
+      head.style.cssText = `position:absolute;left:20px;right:20px;top:${i * PAGE + 16}px;font-size:11px;color:#64748b;padding-bottom:6px;border-bottom:1px solid #e2e8f0;`;
+      idoc.body.appendChild(head);
+    }
+  }
+  return { footer, footH, pageCount };
+}
+
 export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicAddress, clinicPhone, onClose, onWhatsApp, highlightWhatsApp, sendVisitId, onEndConsult, specialtyExam: _specialtyExam, vaccines = [], procedures = [], revisedAt, visitDate, embedded, issuer: issuerProp, patientCopy, printVisit }: PrintPreviewProps) {
   const me = useAuthStore(s => s.user?.id);
   let draft = draftIn;
@@ -193,7 +292,11 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
   const eSignUrl = issuer ? issuer.eSignUrl : padStore.eSignUrl;
   const org = issuer ? issuer.org : padStore.org;
   const H = padHeadings(pad as { headings?: Record<string, string> });
-  const noteLines = padNoteLines(pad as { noteLines?: string[] });
+  // The ready-made "provisional … an in-person visit is advised" line belongs on a phone / video
+  // consult only — on an in-person visit it contradicts itself. A doctor's own wording stays.
+  const teleconsult = draftIn.consultationType === 'video' || draftIn.consultationType === 'phone';
+  const noteLines = padNoteLines(pad as { noteLines?: string[] })
+    .filter(l => teleconsult || l !== DEFAULT_NOTE_LINES[1]);
   const padX = pad as { quote?: string; showQuote?: boolean; timings?: string; showTimings?: boolean; customFields?: { label: string; value: string }[] };
   const quote = padX.showQuote !== false && padX.quote?.trim() ? padX.quote.trim() : '';
   const timings = padX.showTimings !== false && padX.timings?.trim() ? padX.timings.trim() : '';
@@ -223,6 +326,40 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
   const [hiddenRx, setHiddenRx] = useState<Set<string>>(new Set());
   const [savedUsual, setSavedUsual] = useState(false);
   if (hiddenRx.size) draft = { ...draft, rxRows: (draft.rxRows ?? []).filter(r => !hiddenRx.has(r.id)) };
+  // Past history as written on the consult page — the known conditions ticked there say "printed on Rx".
+  // Parts of a section left off this copy (a past-history line, the systemic exam, one specialty
+  // exam…) — like a medicine, for this prescription only. The paper, the PDF and the preview all
+  // read the parts below, so what is ticked is what prints.
+  const [hiddenParts, setHiddenParts] = useState<Set<string>>(new Set());
+  const shown = (part: string) => !hiddenParts.has(part);
+  const togglePart = (part: string) => setHiddenParts(h => { const n = new Set(h); if (n.has(part)) n.delete(part); else n.add(part); return n; });
+  const pastAll = ([
+    ['Known conditions', (draft.comorbidities ?? []).join(', ')],
+    ['Medical', draft.pastMedical ?? ''],
+    ['Surgical', draft.pastSurgical ?? ''],
+    ['Family', draft.familyHistory ?? ''],
+    ['Social', draft.socialHistory ?? ''],
+  ] as [string, string][]).map(([k, v]) => [k, v.trim()] as [string, string]).filter(([, v]) => v);
+  const pastLines = ps.pastHistory ? pastAll.filter(([k]) => shown(`past:${k}`)) : [];
+  // Examination: the general signs from the body chart ("General: pallor present.") go under
+  // General Examination; the rest of the body chart is written out on its own lines.
+  const examLines = buildExamSummary(draft);
+  const signsLine = examLines.find(l => l.startsWith('General: ')) ?? '';
+  const examAll = {
+    general: [draft.generalExam?.trim(), signsLine.replace(/^General: (.)/, (_, c: string) => c.toUpperCase())].filter(Boolean).join('\n'),
+    systemic: draft.systemicExam?.trim() ?? '',
+    body: examLines.filter(l => l !== signsLine),
+  };
+  const examParts = ([['general', 'General examination'], ['systemic', 'Systemic examination'], ['body', 'Body chart findings']] as const)
+    .filter(([k]) => examAll[k].length > 0);
+  const onExam = (k: keyof typeof examAll) => ps.examSection && shown(`exam:${k}`);
+  const generalText = onExam('general') ? examAll.general : '';
+  const systemicText = onExam('systemic') ? examAll.systemic : '';
+  const bodyLines = onExam('body') ? examAll.body : [];
+  const specModules = specialtyModulesWritten(draft.specialtyExam);
+  const specPrint = ps.specialtyExam
+    ? specialtyPrintRows(draft.specialtyExam, new Set(specModules.map(([m]) => m).filter(m => !shown(`spec:${m}`)))) : [];
+  const printedNotes = ps.notes ? noteLines : [];
   const allRx = (draftIn.rxRows ?? []).filter(r => r.drug?.trim());
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [sendingTo, setSendingTo] = useState(false);
@@ -252,6 +389,7 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
   const SECTION_LABELS: { key: keyof PrintSections; label: string }[] = [
     { key: 'complaint', label: 'Chief Complaint' },
     { key: 'hopi', label: 'History (HOPI)' },
+    { key: 'pastHistory', label: 'Past History' },
     { key: 'vitalsRow', label: 'Vitals Row' },
     { key: 'examSection', label: 'Examination' },
     { key: 'specialtyExam', label: 'Specialty Exam' },
@@ -265,6 +403,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
     { key: 'referral', label: 'Referral' },
     { key: 'ongoing', label: 'Ongoing Medication' },
     { key: 'ageSex', label: 'Age & sex' },
+    { key: 'allergies', label: 'Drug Allergies' },
+    { key: 'substitution', label: 'Substitution Instruction' },
+    { key: 'notes', label: 'Note lines' },
   ];
 
   // Build a fully self-contained HTML doc with INLINE styles so it prints
@@ -329,8 +470,8 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
           <div style="font-size:14px;font-weight:700;color:#0f172a;">${ptName}</div>
           ${ps.ageSex ? `<div style="font-size:12px;color:#64748b;margin-top:1px;">${esc(ptAgeGender)}</div>` : ''}
           ${consultTypeLabel ? `<div style="font-size:11px;color:#0d9488;margin-top:3px;font-weight:600;">◉ ${esc(consultTypeLabel)}</div>` : ''}
-          <div style="font-size:12px;color:#475569;margin-top:8px;"><strong>Drug Allergies</strong> • ${allergies}</div>
-          ${ps.ongoing ? `<div style="font-size:12px;color:#475569;margin-top:2px;"><strong>Ongoing Medication</strong> • ${currentMeds}</div>` : ''}
+          ${ps.allergies ? `<div style="font-size:12px;color:#475569;margin-top:8px;"><strong>Drug Allergies</strong> • ${allergies}</div>` : ''}
+          ${ps.ongoing ? `<div style="font-size:12px;color:#475569;margin-top:${ps.allergies ? 2 : 8}px;"><strong>Ongoing Medication</strong> • ${currentMeds}</div>` : ''}
         </div>
         <div style="text-align:right;font-size:12px;color:#475569;flex-shrink:0;white-space:nowrap;">
           <strong>Date : ${esc(dateStr)}</strong>
@@ -347,7 +488,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
       ps.vitalsRow && draft.vitals.hr     ? `Pulse: <b>${esc(draft.vitals.hr)}/min</b>` : '',
       ps.vitalsRow && draft.vitals.temp   ? `Temp: <b>${esc(draft.vitals.temp)}${tempUnit(draft.vitals.temp)}</b>` : '',
       ps.vitalsRow && draft.vitals.spo2   ? `SpO₂: <b>${esc(draft.vitals.spo2)}%</b>` : '',
+      ps.vitalsRow && draft.vitals.rr     ? `RR: <b>${esc(draft.vitals.rr)}/min</b>` : '',
       ps.vitalsRow && draft.vitals.weight ? `Wt: <b>${esc(draft.vitals.weight)} kg</b>` : '',
+      ps.vitalsRow && draft.vitals.height ? `Ht: <b>${esc(draft.vitals.height)} cm</b>` : '',
       ps.vitalsRow && bmiVal              ? `BMI: <b>${esc(bmiVal)}</b>` : '',
     ].filter(Boolean);
     const vitalsHtml = vitalsItems.length ? `
@@ -380,6 +523,7 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
             <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">${esc(H.dx)}</div>
             <div style="font-size:12px;color:#374151;">${esc(draft.diagnosis)}${draft.icdCode ? ` (${esc(draft.icdCode)})` : ''}</div>
             ${draft.secondaryDx ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${esc(draft.secondaryDx)}</div>` : ''}
+            ${draft.differentials?.trim() ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">DDs: ${esc(draft.differentials.trim())}</div>` : ''}
           </div>` : ''}
         </div>
       </div>
@@ -420,9 +564,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
             <tbody>${rows}</tbody>
           </table>
         </div>
-        <div style="padding:8px 20px 0;font-size:12px;color:#475569;">
+        ${ps.substitution ? `<div style="padding:8px 20px 0;font-size:12px;color:#475569;">
           <strong>Substitution Instruction</strong><br/>Apply the generic equivalent wherever applicable
-        </div>
+        </div>` : ''}
         <div style="border-top:1px solid #e2e8f0;margin:12px 20px 0;"></div>`;
     })() : '';
 
@@ -445,23 +589,25 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
     }
     if (extraBody) extraBody += `<div style="border-top:1px solid #e2e8f0;margin:12px 20px 0;"></div>`;
 
+    // ── PAST HISTORY ────────────────────────────────────────────────────────
+    const pastHtml = pastLines.length ? `
+      <div style="padding:10px 20px 0;">
+        <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Past History</div>
+        ${pastLines.map(([k, v]) => `<div style="margin-bottom:3px;font-size:12px;color:#374151;white-space:pre-line;"><strong style="color:#475569;">${esc(k)}:</strong> ${esc(v)}</div>`).join('')}
+      </div>
+      <div style="border-top:1px solid #e2e8f0;margin:10px 20px 0;"></div>` : '';
+
     // ── EXAMINATION ─────────────────────────────────────────────────────────
     let examHtml = '';
-    const hasSysExam = ps.examSection && draft.systemicExam;
-    const hasSpecExam = ps.specialtyExam && draft.specialtyExam && Object.values(draft.specialtyExam).some(v => typeof v === 'string' ? v.trim() : v);
-    // Body diagram findings, written out ("R knee tender, swollen; L4–L5 tender …").
-    // The general-signs line ("General: pallor present.") prints under General Examination.
-    const allBody = ps.examSection ? buildExamSummary(draft) : [];
-    const signsLine = allBody.find(l => l.startsWith('General: ')) ?? '';
-    const bodyLines = allBody.filter(l => l !== signsLine);
-    const generalText = [draft.generalExam?.trim(), signsLine.replace(/^General: (.)/, (_, c: string) => c.toUpperCase())].filter(Boolean).join('\n');
+    const hasSysExam = !!systemicText;
+    const hasSpecExam = specPrint.length > 0;
     if (generalText || hasSysExam || hasSpecExam || bodyLines.length) {
       examHtml += `<div style="padding:10px 20px 0;"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">${esc(H.exam)}</div>`;
       if (generalText) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">General Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;white-space:pre-line;">${esc(generalText)}</div></div>`;
-      if (hasSysExam) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">Systemic Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;white-space:pre-line;">${esc(draft.systemicExam)}</div></div>`;
+      if (hasSysExam) examHtml += `<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">Systemic Examination</span><div style="font-size:12px;color:#374151;margin-top:2px;white-space:pre-line;">${esc(systemicText)}</div></div>`;
       if (bodyLines.length) examHtml += `<div style="margin-bottom:4px;">${bodyLines.map(l => `<div style="font-size:12px;color:#374151;margin-top:2px;">${esc(l)}</div>`).join('')}</div>`;
       if (hasSpecExam) {
-        const specRows = Object.entries(draft.specialtyExam!).filter(([, v]) => v?.trim()).map(([k, v]) =>
+        const specRows = specPrint.map(([k, v]) =>
           `<div style="margin-bottom:3px;font-size:12px;color:#374151;"><strong style="color:#475569;">${esc(k)}:</strong> ${esc(v)}</div>`
         ).join('');
         if (specRows) examHtml += `<div><span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">Specialty Findings</span><div style="margin-top:2px;">${specRows}</div></div>`;
@@ -535,15 +681,15 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
       <div style="border-top:1.5px solid #e2e8f0;margin:8px 20px;"></div>`;
 
     // ── DISCLAIMER NOTES ────────────────────────────────────────────────────
-    const noteHtml = noteLines.length ? `
+    const noteHtml = printedNotes.length ? `
       <div style="padding:8px 20px;">
         <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:4px;">${esc(H.note)}</div>
-        ${noteLines.map((n, i) => `<div style="font-size:11px;color:#64748b;margin-bottom:3px;">${noteLines.length > 1 ? `${i + 1}. ` : ''}${esc(n)}</div>`).join('')}
+        ${printedNotes.map((n, i) => `<div style="font-size:11px;color:#64748b;margin-bottom:3px;">${printedNotes.length > 1 ? `${i + 1}. ` : ''}${esc(n)}</div>`).join('')}
       </div>` : '';
 
     // ── CLINIC FOOTER ───────────────────────────────────────────────────────
     const footerHtml = `
-      <div style="position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:3px solid ${theme};padding:6px 20px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div style="position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:3px solid ${theme};padding:6px 20px 18px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <div style="font-size:10px;color:#475569;flex:1;">
           ${cName ? `<div style="font-weight:600;color:#374151;">${esc(cName)}</div>` : ''}
           ${pad.email ? `<div>Email: <span style="color:${theme};">${esc(pad.email)}</span></div>` : ''}
@@ -569,6 +715,7 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
         ${patientHtml}
         ${vitalsHtml}
         ${complaintHtml}
+        ${pastHtml}
         ${examHtml}
         ${rxHtml}
         ${vaccinesHtml}
@@ -607,6 +754,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
     const go = () => {
       if (printed) return;
       printed = true;
+      // Longer than a page: A4 pages, so nothing prints under the footer (it used to hide
+      // the last medicines or lines of a page). One page: printed as it always was.
+      try { layOutA4Pages(doc, win, [patient.name, patient.mrn].filter(Boolean).join(' · ')); } catch { /* print it as it is */ }
       win.addEventListener('afterprint', () => setTimeout(remove, 500));
       win.focus();
       win.print();
@@ -642,74 +792,25 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
       const fileName = `Prescription_${(patient.name || 'Patient').replace(/[^\w]+/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`;
       const opts = { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', width: 794, windowWidth: 794 };
 
-      // The clinic footer is pinned to the bottom of the page. What fits on one A4 page is drawn
-      // as it always was. Longer: A4 pages, broken between lines (never through a line or a
-      // medicine row), each with the footer at its foot — as the printed paper — so nothing
-      // runs on under the footer (it used to hide the signature's degree line and the notes).
+      // One page or less: drawn as it always was. Longer: A4 pages (see layOutA4Pages), each
+      // drawn with the footer at its foot — as the printed paper.
       const PAGE = 1123;
-      const win = iframe.contentWindow!;
-      const kids = Array.from(idoc.body.children) as HTMLElement[];
-      const footer = kids.find(el => win.getComputedStyle(el).position === 'fixed');
-      const footH = footer ? Math.ceil(footer.getBoundingClientRect().height) : 0;
-      const contentEnd = Math.ceil(Math.max(0, ...kids.filter(el => el !== footer).map(el => el.getBoundingClientRect().bottom)));
-      if (!footer || contentEnd + footH + 12 <= PAGE) {
+      const laid = layOutA4Pages(idoc, iframe.contentWindow!, [patient.name, patient.mrn].filter(Boolean).join(' · '));
+      if (!laid) {
         const canvas = await html2canvas(idoc.body, opts);
         const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: [794, canvas.height / 2] });
         pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 794, canvas.height / 2);
         return new File([pdf.output('blob')], fileName, { type: 'application/pdf' });
       }
-
-      // Lay the page out in A4 pages first: anything that would reach into the footer's place is
-      // moved to the top of the next page — a whole line, medicine row or side-by-side row, never
-      // part of one — so each page break falls in blank paper.
-      const TOP_GAP = 24; // a little space above the text on pages after the first
-      const usable = PAGE - footH - 12;
-      const isFlow = (el: Element) => /^(flex|inline-flex|grid|inline-grid)$/.test(win.getComputedStyle(el).display);
-      const unitOf = (el: HTMLElement): HTMLElement => {
-        const row = el.closest('tr');
-        let unit: HTMLElement = row ?? el;
-        // Side by side (complaints | diagnosis, the name | date row…): the whole row moves.
-        for (let a = unit.parentElement; a && a !== idoc.body; a = a.parentElement) if (isFlow(a)) unit = a;
-        // A bold word or a link inside a line: the line moves.
-        while (unit.parentElement && unit.parentElement !== idoc.body && /^inline/.test(win.getComputedStyle(unit).display) && unit.tagName !== 'TR') unit = unit.parentElement;
-        return unit;
-      };
-      const units: HTMLElement[] = [];
-      idoc.body.querySelectorAll<HTMLElement>('*').forEach(el => {
-        if (footer.contains(el)) return;
-        const solid = /^(IMG|SVG|CANVAS|TR)$/i.test(el.tagName)
-          || Array.from(el.childNodes).some(n => n.nodeType === 3 && (n.textContent ?? '').trim());
-        if (!solid) return;
-        const u = unitOf(el);
-        if (!units.includes(u) && !units.some(o => o.contains(u))) units.push(u);
-      });
-      for (const u of units) {
-        const r = u.getBoundingClientRect();
-        if (r.height <= 0 || r.height > usable - TOP_GAP) continue; // taller than a page: it runs on
-        const page = Math.floor(r.top / PAGE);
-        const pageTop = page * PAGE + (page ? TOP_GAP : 0);
-        const push = r.bottom > page * PAGE + usable ? (page + 1) * PAGE + TOP_GAP - r.top
-          : r.top < pageTop ? pageTop - r.top : 0;
-        if (push <= 0) continue;
-        if (u.tagName === 'TR') {
-          const gap = idoc.createElement('tr');
-          gap.innerHTML = `<td colspan="50" style="height:${push}px;padding:0;border:0;"></td>`;
-          u.parentElement!.insertBefore(gap, u);
-        } else {
-          const gap = idoc.createElement('div');
-          gap.style.height = `${push}px`;
-          u.parentElement!.insertBefore(gap, u);
-        }
-      }
-      const end = Math.ceil(Math.max(0, ...kids.filter(el => el !== footer).map(el => el.getBoundingClientRect().bottom)));
-      const pageCount = Math.max(1, Math.ceil(end / PAGE));
+      const { footer, footH, pageCount } = laid;
       const fullH = pageCount * PAGE;
+      const others = (Array.from(idoc.body.children) as HTMLElement[]).filter(el => el !== footer);
 
       // The footer, drawn exactly as on a one-page prescription (the rest hidden).
-      kids.forEach(el => { if (el !== footer) el.style.visibility = 'hidden'; });
+      others.forEach(el => { el.style.visibility = 'hidden'; });
       const footShot = await html2canvas(idoc.body, { ...opts, windowHeight: PAGE, height: PAGE });
-      kids.forEach(el => { if (el !== footer) el.style.visibility = ''; });
-      // The body without the footer, the full height of all the pages.
+      others.forEach(el => { el.style.visibility = ''; });
+      // The pages without the footer, the full height of all of them.
       footer.style.display = 'none';
       idoc.body.style.minHeight = `${fullH}px`;
       iframe.style.height = `${fullH}px`;
@@ -870,10 +971,10 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
               ◉ {draft.consultationType === 'video' ? 'Teleconsultation · Video' : 'Teleconsultation · Phone'}
             </div>
           )}
-          <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>
+          {ps.allergies && <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>
             <strong>Drug Allergies</strong> • {draft.allergiesNote || (patient.allergies?.join(', ')) || 'Not recorded'}
-          </div>
-          {ps.ongoing && <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+          </div>}
+          {ps.ongoing && <div style={{ fontSize: 12, color: '#475569', marginTop: ps.allergies ? 2 : 8 }}>
             <strong>Ongoing Medication</strong> • {draft.currentMeds || 'Not recorded'}
           </div>}
         </div>
@@ -887,14 +988,16 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
       <hr style={{ margin: '0 20px', border: 'none', borderTop: '1px solid #e2e8f0' }} />
 
       {/* ── Vitals ── */}
-      {ps.vitalsRow && (draft.vitals.bp || draft.vitals.hr || draft.vitals.temp || draft.vitals.spo2 || draft.vitals.weight) && (
+      {ps.vitalsRow && (draft.vitals.bp || draft.vitals.hr || draft.vitals.temp || draft.vitals.spo2 || draft.vitals.rr || draft.vitals.weight || draft.vitals.height) && (
         <>
           <div style={{ padding: '8px 20px', fontSize: 12, color: '#475569', display: 'flex', flexWrap: 'wrap' as const, gap: '0 14px', background: '#f8fafc' }}>
             {draft.vitals.bp && <span>BP: <strong>{draft.vitals.bp}</strong></span>}
             {draft.vitals.hr && <span>Pulse: <strong>{draft.vitals.hr}/min</strong></span>}
             {draft.vitals.temp && <span>Temp: <strong>{draft.vitals.temp}{tempUnit(draft.vitals.temp)}</strong></span>}
             {draft.vitals.spo2 && <span>SpO₂: <strong>{draft.vitals.spo2}%</strong></span>}
+            {draft.vitals.rr && <span>RR: <strong>{draft.vitals.rr}/min</strong></span>}
             {draft.vitals.weight && <span>Wt: <strong>{draft.vitals.weight} kg</strong></span>}
+            {draft.vitals.height && <span>Ht: <strong>{draft.vitals.height} cm</strong></span>}
             {bmiVal && <span>BMI: <strong>{bmiVal}</strong></span>}
           </div>
           <hr style={{ margin: '0 20px', border: 'none', borderTop: '1px solid #e2e8f0' }} />
@@ -930,6 +1033,7 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>{H.dx}</div>
                   <div style={{ fontSize: 12, color: '#374151' }}>{draft.diagnosis}{draft.icdCode ? ` (${draft.icdCode})` : ''}</div>
                   {draft.secondaryDx && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{draft.secondaryDx}</div>}
+                  {draft.differentials?.trim() && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>DDs: {draft.differentials.trim()}</div>}
                 </div>
               )}
             </div>
@@ -937,6 +1041,19 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
           </>
         );
       })()}
+
+      {/* ── Past history ── */}
+      {pastLines.length > 0 && (
+        <>
+          <div style={{ padding: '10px 20px 0' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Past History</div>
+            {pastLines.map(([k, v]) => (
+              <div key={k} style={{ fontSize: 12, color: '#374151', marginBottom: 3, whiteSpace: 'pre-line' }}><strong style={{ color: '#475569' }}>{k}:</strong> {v}</div>
+            ))}
+          </div>
+          <hr style={{ margin: '10px 20px 0', border: 'none', borderTop: '1px solid #e2e8f0' }} />
+        </>
+      )}
 
       {/* ── Medication table ── */}
       {ps.rx && draft.rxRows.filter(r => r.drug.trim()).length > 0 && (
@@ -992,9 +1109,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
             </tbody>
           </table>
           )}
-          <div style={{ marginTop: 10, fontSize: 11.5, color: '#64748b' }}>
+          {ps.substitution && <div style={{ marginTop: 10, fontSize: 11.5, color: '#64748b' }}>
             <strong style={{ color: '#475569' }}>Substitution:</strong> apply the generic equivalent wherever applicable
-          </div>
+          </div>}
         </div>
       )}
 
@@ -1035,12 +1152,7 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
 
       {/* ── Examination ── */}
       {(() => {
-        const allBody = ps.examSection ? buildExamSummary(draft) : [];
-        const signsLine = allBody.find(l => l.startsWith('General: ')) ?? '';
-        const bodyLines = allBody.filter(l => l !== signsLine);
-        const generalText = ps.examSection ? [draft.generalExam?.trim(), signsLine.replace(/^General: (.)/, (_, c: string) => c.toUpperCase())].filter(Boolean).join('\n') : '';
-        const systemicText = ps.examSection ? draft.systemicExam?.trim() : '';
-        const specRows = ps.specialtyExam && draft.specialtyExam ? Object.entries(draft.specialtyExam).filter(([, v]) => v?.trim()) : [];
+        const specRows = specPrint;
         if (!generalText && !systemicText && !bodyLines.length && !specRows.length) return null;
         return (
         <>
@@ -1151,11 +1263,11 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
       <hr style={{ margin: '8px 20px', border: 'none', borderTop: '1.5px solid #e2e8f0' }} />
 
       {/* ── Disclaimer ── */}
-      {noteLines.length > 0 && (
+      {printedNotes.length > 0 && (
         <div style={{ padding: '8px 20px 16px' }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{H.note}</div>
-          {noteLines.map((n, i) => (
-            <div key={i} style={{ fontSize: 11, color: '#64748b', marginBottom: 3 }}>{noteLines.length > 1 ? `${i + 1}. ` : ''}{n}</div>
+          {printedNotes.map((n, i) => (
+            <div key={i} style={{ fontSize: 11, color: '#64748b', marginBottom: 3 }}>{printedNotes.length > 1 ? `${i + 1}. ` : ''}{n}</div>
           ))}
         </div>
       )}
@@ -1268,7 +1380,9 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
                       </span>
                       <span className={cn('flex-1 text-left', !ps[key] && 'line-through')}>{label}</span>
                     </button>
-                  )).flatMap((el, i) => (SECTION_LABELS[i].key === 'rx' && ps.rx && allRx.length > 1 ? [el, (
+                  )).flatMap((el, i) => {
+                    const key = SECTION_LABELS[i].key;
+                    if (key === 'rx' && ps.rx && allRx.length > 1) return [el, (
                     <div key="rx-each" className="ml-9 mr-3 mb-1 border-l border-slate-200 pl-2">
                       {allRx.map(r => (
                         <label key={r.id} className="flex items-center gap-2 py-0.5 text-xs text-slate-600 cursor-pointer">
@@ -1277,9 +1391,27 @@ export function PrintPreview({ patient, draft: draftIn, pad, clinicName, clinicA
                         </label>
                       ))}
                     </div>
-                  )] : [el]))}
+                    )];
+                    // The parts of a section, when more than one is written: each can be left off.
+                    const parts: [string, string][] =
+                      key === 'pastHistory' && ps.pastHistory ? pastAll.map(([k]) => [`past:${k}`, k])
+                      : key === 'examSection' && ps.examSection ? examParts.map(([k, label]) => [`exam:${k}`, label])
+                      : key === 'specialtyExam' && ps.specialtyExam ? specModules.map(([m, name]) => [`spec:${m}`, name])
+                      : [];
+                    if (parts.length < 2) return [el];
+                    return [el, (
+                    <div key={`${key}-each`} className="ml-9 mr-3 mb-1 border-l border-slate-200 pl-2">
+                      {parts.map(([part, label]) => (
+                        <label key={part} className="flex items-center gap-2 py-0.5 text-xs text-slate-600 cursor-pointer">
+                          <input type="checkbox" checked={shown(part)} onChange={() => togglePart(part)} />
+                          <span className={cn('truncate', !shown(part) && 'line-through text-slate-400')}>{label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    )];
+                  })}
                   <div className="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100 flex items-center gap-1">The private note is never included.</div>
-                  <button type="button" onClick={() => { localStorage.setItem(USUAL_KEY, JSON.stringify(ps)); setSavedUsual(true); setTimeout(() => setSavedUsual(false), 1800); }}
+                  <button type="button" onClick={() => { localStorage.setItem(USUAL_KEY, JSON.stringify({ ...ps, v: 2 })); setSavedUsual(true); setTimeout(() => setSavedUsual(false), 1800); }}
                     className="w-full text-left px-3 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50 border-t border-slate-100">
                     {savedUsual ? '✓ Kept as your usual' : 'Keep these sections as my usual'}
                   </button>

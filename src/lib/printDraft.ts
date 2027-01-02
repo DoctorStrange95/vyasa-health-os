@@ -50,6 +50,7 @@ export function visitToPrintDraft(visit: SavedVisit | null | undefined) {
     socialHistory: v.socialHistory,
     allergiesNote: v.allergiesNote,
     currentMeds: v.currentMeds,
+    differentials: v.differentials,
     consultationType: v.consultationType,
   };
 }

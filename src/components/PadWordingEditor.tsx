@@ -32,13 +32,18 @@ export function PadWordingEditor() {
           <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">No notes — the "Note:" section is left off the prescription.</p>
         )}
         {lines.map((l, i) => (
-          <div key={i} className="flex items-start gap-2">
+          <div key={i}>
+          <div className="flex items-start gap-2">
             <span className="text-xs text-slate-400 w-4 pt-2.5 text-right">{i + 1}.</span>
             <textarea rows={2} value={l} maxLength={300} aria-label={`Note ${i + 1}`}
               onChange={e => setLines(lines.map((x, j) => (j === i ? e.target.value : x)))}
               className="input text-sm resize-y flex-1" />
             <button type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))} aria-label={`Remove note ${i + 1}`}
               className="p-2 rounded-lg text-red-500 hover:bg-red-50 mt-0.5"><Trash2 className="w-4 h-4" /></button>
+          </div>
+          {l.trim() === DEFAULT_NOTE_LINES[1] && (
+            <p className="text-[11px] text-slate-500 ml-6 mt-0.5">Printed only on phone and video consults.</p>
+          )}
           </div>
         ))}
         <div className="flex flex-wrap gap-2">
